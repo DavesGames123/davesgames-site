@@ -1,5 +1,5 @@
 /* ============================================================================
-   PHOTON CAUSTICS  ·  stylesheet
+   PHOTON CAUSTICS 2D  ·  stylesheet
    ----------------------------------------------------------------------------
    One WebGL2 canvas fills the stage. Type comes from lib/sci.css: Inter for
    the controls, STIX Two Text for titles and the caption, the system mono
@@ -7,7 +7,7 @@
    left, over the canvas; main.js frames the subject in the part that the
    panel does not cover (function clearRect).
 
-     grep -n 'STAGE'      the canvas and the caption
+     grep -n 'STAGE'      the canvas, the caption, the link to the other page
      grep -n 'PANEL'      the control column
      grep -n 'CONTROLS'   scene cards, sliders, segments
      grep -n 'TOUCH'      target and text sizes for any touch screen
@@ -44,6 +44,9 @@ html.in-frame #gear{top:14px}
 #caption{position:absolute;right:16px;bottom:12px;font-family:var(--sci-serif);font-size:0.95rem;color:#a9b2bf;pointer-events:none;text-align:right;text-shadow:0 1px 3px #000}
 #caption i{font-style:italic}
 #caption .n{font-variant-numeric:tabular-nums}
+#xlink{position:absolute;top:10px;right:14px;z-index:5;font-size:0.76rem;color:var(--acc);text-decoration:none;padding:6px 10px;border:1px solid var(--line-b);border-radius:8px;background:rgba(10,12,16,0.72)}
+#xlink:hover{border-color:var(--acc);color:#d8eeff}
+.about a.xl{color:var(--acc)}
 #nogl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--sci-serif);font-size:1.1rem;color:var(--dim)}
 #nogl[hidden]{display:none}
 
@@ -117,13 +120,13 @@ section[hidden]{display:none}
   .pagetitle{font-size:1rem}
   #gear,body.panel-closed #gear{display:none}
   #caption{font-size:0.82rem;right:12px;bottom:8px}
+  #xlink{top:8px;right:10px;padding:9px 11px}
 
   #dock{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:45;gap:8px;align-items:center;
     padding:8px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
     background:rgba(10,12,16,0.96);border-top:1px solid var(--line-b)}
   #dock > button{flex:0 0 48px;height:48px;border:1px solid var(--line-b);border-radius:12px;background:var(--bg2);color:var(--ink);font-size:1.05rem}
   #dock > button.on{border-color:var(--acc);color:var(--acc);background:rgba(159,212,255,0.08)}
-  #dock > #dockView{font-size:0.86rem;font-weight:600}
   #dock > button.name{flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 14px;font-family:var(--sci-serif);font-size:1rem;text-align:left}
   #dock > button.name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #dock > button.name i{font-style:normal;color:var(--dim);font-family:var(--sci-sans)}
@@ -153,10 +156,11 @@ section[hidden]{display:none}
   #sheetGrip{display:none}
   #panelClose{display:block;position:sticky;top:10px;margin:10px 0 0 auto;z-index:2;background:var(--bg2)}
   #caption{bottom:auto;top:8px}
+  #xlink{right:auto;left:10px}
 }
 @media(prefers-reduced-motion:reduce){#panel,.topbar{transition:none}}
 
 /* SAVER. main.js sets html.saver in screensaver mode. */
-html.saver .topbar,html.saver #panel,html.saver #dock,html.saver #gear,html.saver #caption{display:none!important}
+html.saver .topbar,html.saver #xlink,html.saver #panel,html.saver #dock,html.saver #gear,html.saver #caption{display:none!important}
 html.saver #stage{top:0;bottom:0}
 html.saver #gl{cursor:none}
