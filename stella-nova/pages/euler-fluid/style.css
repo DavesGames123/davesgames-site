@@ -36,3 +36,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 				transition: opacity .2s;
 			}
 		
+
+/* Site rule: an element with the hidden attribute stays hidden, also when
+   a rule above gives it a display value. */
+[hidden] { display: none !important; }
