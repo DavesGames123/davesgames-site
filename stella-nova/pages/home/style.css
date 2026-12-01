@@ -663,6 +663,18 @@ main { position: relative; }
   .ins-head, .ins-blurb, .ins-cta, .ins-grid, .ins-list { grid-column: 1; grid-row: auto; }
   .ins-grid { grid-template-columns: repeat(4, 1fr); }
 }
+/* Browser demo panel (#play). The frame keeps 16:9 and holds the /play/
+   iframe only after a click. */
+.play-panel { margin: 22px auto 0; width: min(1100px, 100%); text-align: left; }
+.play-frame { position: relative; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--line2); border-radius: var(--r); overflow: hidden; }
+.play-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.play-note { position: absolute; inset: 0; display: grid; place-content: center; gap: 8px; padding: 16px; margin: 0; text-align: center; color: var(--text); }
+.play-note a { color: var(--gold); }
+.play-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font: 400 0.72rem/1.3 var(--f-mono); color: var(--dim); }
+.play-tip { flex: 1 1 260px; }
+.play-ctl { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line2); border-radius: 999px; padding: 6px 12px; cursor: pointer; text-decoration: none; }
+.play-ctl:hover { border-color: var(--gold); }
+
 @media (max-width: 759px) {
   /* The dock has two rows: the mark and the search, then the chips. */
   :root { --dock-h: 106px; }

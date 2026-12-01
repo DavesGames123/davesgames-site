@@ -26,6 +26,7 @@
 
    PAGE FLOW  (# marks an element id)
      #top        hero: title, statement, CTAs, inline search, four portals,
+                 #play (the browser demo panel, filled on a click),
                  social buttons (Steam, itch.io, Discord, YouTube, Instagram,
                  LinkedIn)
      .dock       sticky bar: sector chips, inline search, Steam
@@ -100,11 +101,30 @@
         <svg aria-hidden="true"><use href="#i-steam"/></svg>
         <span><b>Play the free demo</b><small>Wishlist on Steam</small></span>
       </a>
+      <button class="btn btn-glass" type="button" id="playOpen" aria-controls="play" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+        <span><b>Play in browser</b><small>Demo &middot; about 110 MB</small></span>
+      </button>
       <a class="btn btn-glass" href="https://discord.gg/SkJDmnRmdJ" target="_blank" rel="noopener">
         <svg class="ic-discord" aria-hidden="true"><use href="#i-discord"/></svg>
         <span><b>Join the Discord</b><small>Shape the game</small></span>
       </a>
     </div>
+
+    <!-- Browser demo: the game's wasm build at /play/. Nothing loads until
+         #playOpen is pressed. Then main.js initPlay puts /play/ in an iframe
+         here. Close removes the iframe, so the game and its GPU memory go. -->
+    <section class="play-panel" id="play" aria-label="Stella Nova browser demo" hidden>
+      <div class="play-frame" id="playFrame">
+        <p class="play-note" id="playNote" hidden>The demo needs a computer with a keyboard and a mouse. <a href="/play/" target="_blank" rel="noopener">Open it anyway</a></p>
+      </div>
+      <div class="play-bar">
+        <span class="play-tip">Desktop browser with WebGL2 &middot; keyboard and mouse &middot; the demo ends at the first raid</span>
+        <button type="button" class="play-ctl" id="playFull">Full screen</button>
+        <a class="play-ctl" href="/play/" target="_blank" rel="noopener">New tab</a>
+        <button type="button" class="play-ctl" id="playClose">Close</button>
+      </div>
+    </section>
 
     <!-- Inline search: a field and a results list under it. No overlay. -->
     <div class="find find-hero" data-find>

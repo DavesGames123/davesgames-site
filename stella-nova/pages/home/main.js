@@ -37,6 +37,7 @@
 //    directory filter ..... "function initDirectory"
 //    directory columns .... "function balanceDirectory"
 //    video facade ......... "function initVideo"
+//    browser demo ......... "function initPlay"
 //    bug form ............. "function initBugForm"
 //    screensaver key ...... "function initSaverKey"
 //    reveal on scroll ..... "function initReveal"
@@ -1008,6 +1009,48 @@ function initVideo() {
   }));
 }
 
+// ── browser demo ───────────────────────────────────────────────────────────
+// #playOpen shows #play and puts /play/ (the game's wasm build) in an
+// iframe. Nothing of the game loads before that click. On a touch-only
+// device the panel shows a note and a link instead, because the game needs
+// a keyboard and a mouse. Close removes the iframe, so the browser frees
+// the game and its GPU memory.
+function initPlay() {
+  const open = $('#playOpen'), panel = $('#play'), frame = $('#playFrame'), note = $('#playNote');
+  if (!open || !panel) return;
+  const touchOnly = matchMedia('(hover: none) and (pointer: coarse)').matches;
+  function start() {
+    panel.hidden = false;
+    open.setAttribute('aria-expanded', 'true');
+    if (touchOnly) { note.hidden = false; }
+    else if (!$('iframe', frame)) {
+      const f = document.createElement('iframe');
+      f.src = '/play/';
+      f.title = 'Stella Nova demo';
+      f.allow = 'fullscreen; autoplay; gamepad';
+      f.allowFullscreen = true;
+      frame.append(f);
+      f.addEventListener('load', () => { try { f.focus(); } catch (_) {} });
+    }
+    panel.scrollIntoView({ block: 'center', behavior: RM.matches ? 'auto' : 'smooth' });
+  }
+  function close() {
+    const f = $('iframe', frame);
+    if (f) { f.src = 'about:blank'; f.remove(); }
+    note.hidden = true;
+    panel.hidden = true;
+    open.setAttribute('aria-expanded', 'false');
+    open.focus();
+  }
+  open.addEventListener('click', () => { if (panel.hidden) start(); else close(); });
+  $('#playClose').addEventListener('click', close);
+  $('#playFull').addEventListener('click', () => {
+    const f = $('iframe', frame) || frame;
+    if (f.requestFullscreen) f.requestFullscreen().catch(() => {});
+    else if (f.webkitRequestFullscreen) f.webkitRequestFullscreen();
+  });
+}
+
 // ── bug form ───────────────────────────────────────────────────────────────
 // Same endpoint and fields as the old home: formsubmit.co, AJAX mode.
 function initBugForm() {
@@ -1214,6 +1257,7 @@ initFindKey();
 initDirectory();
 balanceDirectory();
 initVideo();
+initPlay();
 initBugForm();
 initSaverKey();
 initReveal();

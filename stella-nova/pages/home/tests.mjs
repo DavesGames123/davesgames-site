@@ -22,6 +22,8 @@
 //      src; every one has width and height; every file it names exists;
 //      every key in thumbs/list.js has thumbs/sm/<key>.jpg at 320x200
 //    - the hero sky canvas DPR cap (O.skyDpr): at most 1.5 and 4 M px
+//    - the browser demo panel: no /play/ iframe at load, one after a click
+//      on #playOpen, none after Close
 //    - a jsdom boot of index.html: 0 errors, 0 images with a src at load,
 //      and the image loader (O.lazy) fills and empties groups and rails.
 //      jsdom is not in the repo. Set JSDOM_DIR to a folder whose
@@ -307,6 +309,15 @@ async function jsdomBoot() {
     shift = 6000; w.Observatory.lazy.fill(rail);
     check('loader: a rail drops cards more than 2.5 widths back', cards.every((c, i) => i * 336 + 320 - shift >= -3600 || !c.querySelector('img[src]')));
   }
+  // Browser demo: nothing of the game loads before a click on #playOpen.
+  // The click shows #play with a /play/ iframe; Close removes the iframe.
+  const playFrames = () => [...d.querySelectorAll('iframe')].filter(f => /\/play\/$/.test(f.getAttribute('src') || ''));
+  const playPanel = d.getElementById('play');
+  check('play: no game iframe and the panel is hidden at load', playFrames().length === 0 && !!playPanel && playPanel.hidden);
+  d.getElementById('playOpen').click();
+  check('play: a click shows the panel with one /play/ iframe', !playPanel.hidden && playFrames().length === 1 && d.getElementById('playOpen').getAttribute('aria-expanded') === 'true');
+  d.getElementById('playClose').click();
+  check('play: Close removes the iframe and hides the panel', playPanel.hidden && d.querySelectorAll('#playFrame iframe').length === 0);
   // Bounded work: 20 resizes add no listener; a hidden tab stops frames.
   const a0 = adds;
   for (let i = 0; i < 20; i++) { w.dispatchEvent(new w.Event('resize')); await new Promise(r => setTimeout(r, 160)); }
