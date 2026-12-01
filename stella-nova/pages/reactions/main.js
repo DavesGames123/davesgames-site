@@ -53,7 +53,10 @@ import { installSaver } from './saver.js';
 import { setRoute } from './route.js';
 
 const $ = id => document.getElementById(id);
-const PHONE_Q = window.matchMedia('(max-width:768px), (max-height:500px) and (pointer:coarse)');
+const PHONE_Q = window.matchMedia('(max-width:768px), (max-height:500px) and (pointer:coarse), (max-aspect-ratio:4/5)');
+// SMALL_Q: a real small screen. It sets the lite 3D view. A tall desktop
+// window matches PHONE_Q (portrait layout) but keeps the full 3D detail.
+const SMALL_Q = window.matchMedia('(max-width:768px), (max-height:500px) and (pointer:coarse)');
 const REDUCED_Q = window.matchMedia('(prefers-reduced-motion: reduce)');
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const LAYOUTS = [['clado', 'Tree'], ['radial', 'Radial'], ['fan', 'Fan']];
@@ -372,7 +375,7 @@ async function boot() {
     hover: id => { clearTimeout(hoverT); hoverT = setTimeout(() => showNode(id), HOVER_MS); },
     pick: id => { clearTimeout(hoverT); S.node = -1; showNode(id); },
   });
-  try { S.view = new RxView(document.querySelector('#stepPane canvas'), { labels: document.querySelector('#stepPane .labels3'), lite: PHONE_Q.matches }); }
+  try { S.view = new RxView(document.querySelector('#stepPane canvas'), { labels: document.querySelector('#stepPane .labels3'), lite: SMALL_Q.matches }); }
   catch (e) { S.view = null; $('nogl').hidden = false; }
   requestAnimationFrame(frame);
   loading('Loading the reaction library');
