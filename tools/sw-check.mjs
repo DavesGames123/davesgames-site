@@ -24,6 +24,7 @@
 //       delete the old keys; the next background pass downloads one file
 //    4. requests: a core file and a lazy file come from the cache with the
 //       current bytes; a missing lazy file downloads and stays
+//    6. a play/ request (the game demo) passes through and is not stored
 //    5. migration from the old worker (git HEAD~ format, path keys and
 //       sn-core-<version> caches): the old caches go, the content is right
 //
@@ -173,6 +174,14 @@ async function scenarios(src, label) {
   ok(c && (await c.text()) === 'stella-nova/pages/x/m7.bin@b7' && stats.downloads === 1, `${label} 4: a missing lazy file downloads once`);
   reset(); await w.get('stella-nova/pages/x/m7.bin');
   ok(stats.downloads === 0, `${label} 4: then it is stored`, `downloads ${stats.downloads}`);
+  // 6. pass-through: the game demo under play/ goes to the network and is
+  // never stored, so a site visit does not keep about 110 MB of game files.
+  if (label.startsWith('old')) return;
+  reset();
+  const before = [...store.values()].reduce((a, m) => a + m.size, 0);
+  const g = await w.get('play/stella-nova_bg.wasm.gz');
+  const after = [...store.values()].reduce((a, m) => a + m.size, 0);
+  ok(g === null && after === before, `${label} 6: play/ passes through the worker and is not stored`, `responded ${g !== null}, entries ${before} -> ${after}`);
 }
 
 async function migration(oldSrc, newSrc) {
