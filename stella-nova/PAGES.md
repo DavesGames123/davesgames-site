@@ -128,7 +128,7 @@ A port is a page that runs or translates code that we did not write.
 ## Page table
 
 <!-- PAGES:BEGIN (written by tools/nav-sync.js; do not edit by hand) -->
-241 registered pages in 6 regions and 26 constellations.
+237 registered pages in 6 regions and 26 constellations.
 Columns: Home = how the home page uses the page (shown; search only for the EXCLUDED ports; directory only).
 Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb = thumbs/list.js names the key.
 
@@ -148,7 +148,6 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `behaviors` | Behaviors | Game Wiki > Gameplay |  | The work states behind every citizen. |  | shown | generic, tier 5 | yes |
 | `controls` | Controls | Game Wiki > Gameplay |  | Every key and mouse binding. |  | shown | generic, tier 5 | yes |
 | `social-dynamics` | Social Dynamics | Game Wiki > Crew & Society | NEW | The named ideas behind crew social life. |  | shown | generic, tier 5 | yes |
-| `fortom` (pages/for-tom) | For Tom | Community & Tools > From the Community |  | A tribute page. |  | shown | generic, tier 5 | yes |
 | `starward-belt` | Starward Belt | Community & Tools > From the Community | MAP | A player-made map of the belt. |  | shown | hook, tier 3, default | yes |
 | `translate` | Translation Tool | Community & Tools > Help Translate | i18n | Help put Stella Nova in your language. |  | shown | generic, tier 5 | no |
 | `flight-board` | Flight Board | Community & Tools > Live Data | LIVE | A split-flap board for any airport, from live ADS-B. |  | shown | no | no |
@@ -167,7 +166,6 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `roche-limit` | Roche Limit | Space & Gravity > Planets | SIM | An icy moon crosses the Roche limit and becomes a ring. |  | shown | hook, tier 4, default | yes |
 | `planet-collision` | Planet Collision | Space & Gravity > Planets | NEW | Two planets collide as molten particles: the Moon hits Earth. |  | shown | hook, tier 4, default | yes |
 | `galaxy` | Galaxy | Space & Gravity > Deep Space | SIM | A spiral galaxy that holds its own arms. |  | shown | hook, tier 1, default | yes |
-| `nebula` | Nebula | Space & Gravity > Deep Space | NEW | Fly through a star-forming cloud, then grow a new one. |  | shown | hook, tier 1, default | yes |
 | `blackhole` | Black Hole | Space & Gravity > Deep Space | GPU | Gravitational lensing around a Schwarzschild hole. |  | shown | hook, tier 1, default | yes |
 | `wormhole` (pages/ellis-wormhole) | Wormhole | Space & Gravity > Deep Space | GPU | Fly through an Ellis wormhole. |  | shown | hook, tier 2, default | yes |
 | `chandrasekhar-limit` | Chandrasekhar Limit | Space & Gravity > Deep Space | NEW | Why no white dwarf weighs more than 1.4 Suns. |  | shown | hook, tier 4, default | yes |
@@ -352,10 +350,8 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `beam` (pages/beam-table) | Beam & Decal Table | Game Effects > Weapons & Engines | WGSL | Lasers, beams and decals. |  | shown | hook, tier 3, default | yes |
 | `fire` (pages/fire-table) | Fire Table | Game Effects > Fire & Smoke | WGSL | Procedural fire, many variants. |  | shown | hook, tier 3, default | yes |
 | `fire-ev1` (pages/fire-table-evolved-1) | Fire Table (Evolved 1) | Game Effects > Fire & Smoke | WGSL | An evolved set of fire shaders. |  | shown | hook, tier 3, default | yes |
-| `heat-diffraction` | Heat Diffraction | Game Effects > Heat, Frost & Corruption | IMG | Heat haze that bends the image. |  | shown | hook, tier 3 | yes |
-| `heat-metal` | Heat Metal | Game Effects > Heat, Frost & Corruption | WGSL | Metal that glows from a hot spot. |  | shown | hook, tier 3, default | yes |
-| `frost` (pages/frost-table) | Frost Table | Game Effects > Heat, Frost & Corruption | WGSL | Frost that creeps across glass. |  | shown | hook, tier 3, default | yes |
-| `corruption` | Corruption Shader | Game Effects > Heat, Frost & Corruption | WGSL | A computer-virus corruption that eats any model: voxel crust, a red front, shed polyhedra and red zeros and ones. Shuffle for a new strain. |  | shown | hook, tier 4, default | yes |
+| `heat-diffraction` | Heat Diffraction | Game Effects > Heat | IMG | Heat haze that bends the image. |  | shown | hook, tier 3 | yes |
+| `heat-metal` | Heat Metal | Game Effects > Heat | WGSL | Metal that glows from a hot spot. |  | shown | hook, tier 3, default | yes |
 | `supernova` (pages/fractal-orb) | Fractal Orb | Rendering > Ray Marching | SHADER | A raymarched fractal orb. |  | shown | hook, tier 2, default | yes |
 | `biome-parts` | Biome Parts | Rendering > Ray Marching | AI | A 1.2M-parameter model builds CAD parts live, command by command. |  | shown | hook, tier 4, default | yes |
 | `sphere-tracing` | Sphere Tracing Lab | Rendering > Ray Marching | LAB | Watch one ray march through a distance field. |  | shown | hook, tier 3, default | yes |

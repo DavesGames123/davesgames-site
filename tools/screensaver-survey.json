@@ -198,21 +198,6 @@
    "confidence": "read-code"
   },
   {
-   "key": "fortom",
-   "label": "For Tom",
-   "tier": 5,
-   "render": "dom (static HTML/SVG game-design document; small SVG dials and rAF-driven SVG sims inside sections)",
-   "mainCanvas": "none",
-   "canvasCount": 0,
-   "animatesIdle": true,
-   "guiSelectors": [],
-   "plan": "Exclude. pages/for-tom/index.html is a long scrolling design doc (ASTROTECHS OPS: .topnav, .bootbar, hero, numbered <section class=\"section\"> blocks, register table). main.js:1-33 wires hover flow diagrams, a hold-to-fire recoil SVG sim, a dilation slider sim, a filterable table. No <canvas>, so the generic fallback finds nothing to pin and recording has nothing to capture. The only idle motion is CSS dial sweeps and pulse LEDs. If ever wanted, a tier-4 'slow auto-scroll through sections' would be the only option, and that is text reading, not a screensaver.",
-   "calmRisks": "none (but nothing to show)",
-   "recordNotes": "No canvas at all; captureStream impossible without DOM-to-canvas rasterising.",
-   "hookLoc": 0,
-   "confidence": "read-code"
-  },
-  {
    "key": "starward-belt",
    "label": "Starward Belt",
    "tier": 3,
@@ -1911,31 +1896,6 @@
    "recordNotes": "Record #m-orb only; labels and the reset button are DOM.",
    "hookLoc": 10,
    "confidence": "read-code"
-  },
-  {
-   "key": "frost",
-   "label": "Frost Table",
-   "tier": 3,
-   "render": "webgpu (56 tile canvases + #m-orb, shared table-engine)",
-   "mainCanvas": "#m-orb",
-   "animatesIdle": false,
-   "guiSelectors": [
-    ".topbar",
-    "#side",
-    "#stage",
-    ".grid-bg",
-    ".sheet-main",
-    "#m-name",
-    "#m-fn",
-    "#m-species",
-    "#m-knobs",
-    "#nogpu"
-   ],
-   "plan": "Uses the SHARED TABLE HOOK (see beam page plan). Stateless fragment-per-cell PAGE (frost-table/page.js, same shape as fire-table). Generators: exposure y=>2^((y-.5)*5), tempo y=>0.1+2.9y, sparkle y=>4y^2 (bias 0.5 -> 1.0). Calm: tempo bias 0.05-0.31, sparkle bias 0.3 (0.36, fewer glints). Many cells are game-tech diagnostics, so curate: radial_front, dendrite_fingers, frost_surface, hoar_dust, voronoi_crystals, fern_veins, fern_body, edge_hug, subsurface, sky_reflection, snow_drift, melt_breakup, outside_in, wet_sheen, freeze_melt_loop, tendril_warp, gem_prism, facet_normals. Exclude debug/failure views (vein_warp_fail, band_early_out, coverage_view, age_view, lod_levels, tri_coverage_fail, decal_vs_crust, footprint_fade, footprint_sdf) and strobing ones (sparkle_strobe, outline_pulse, key_twinkle).",
-   "calmRisks": "sparkle_strobe/outline_pulse/key_twinkle flash; debug-view cells are not watchable; hard cut between cells",
-   "recordNotes": "Record #m-orb only; labels are DOM.",
-   "hookLoc": 6,
-   "confidence": "skimmed"
   },
   {
    "key": "supernova",

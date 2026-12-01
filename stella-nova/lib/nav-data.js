@@ -67,7 +67,6 @@ w.SN_NAV = [
   ] },
   { id: "community", label: "Community & Tools", short: "Community", icon: "☉", color: "#64dcc8", color2: "#64c8f0", groups: [
     { h: "From the Community", p: [
-      ["fortom", "For Tom", null, "for-tom"],
       ["starward-belt", "Starward Belt", "MAP"]
     ] },
     { h: "Help Translate", id: "translate-cycle", p: [
@@ -97,7 +96,6 @@ w.SN_NAV = [
     ] },
     { h: "Deep Space", p: [
       ["galaxy", "Galaxy", "SIM"],
-      ["nebula", "Nebula", "NEW"],
       ["blackhole", "Black Hole", "GPU"],
       ["wormhole", "Wormhole", "GPU", "ellis-wormhole"],
       ["chandrasekhar-limit", "Chandrasekhar Limit", "NEW"],
@@ -413,11 +411,9 @@ w.SN_NAV = [
       ["fire", "Fire Table", "WGSL", "fire-table"],
       ["fire-ev1", "Fire Table (Evolved 1)", "WGSL", "fire-table-evolved-1"]
     ] },
-    { h: "Heat, Frost & Corruption", p: [
+    { h: "Heat", p: [
       ["heat-diffraction", "Heat Diffraction", "IMG"],
-      ["heat-metal", "Heat Metal", "WGSL"],
-      ["frost", "Frost Table", "WGSL", "frost-table"],
-      ["corruption", "Corruption Shader", "WGSL"]
+      ["heat-metal", "Heat Metal", "WGSL"]
     ] }
   ] },
   { id: "rendering", label: "Rendering", short: "Render", icon: "◈", color: "#96c8ff", color2: "#ffb478", groups: [
