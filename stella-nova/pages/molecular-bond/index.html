@@ -23,7 +23,7 @@
      ├─────────────────────────────────────────────────────────────────┤
      │ preset bar: molecule cards (H2, HF, N2, …)                       │
      ├─────────────────────────────────────────────────────────────────┤
-     │ control bar: layout · release 3D · R spacing · E_total           │
+     │ control bar: layout · release 3D · R spacing · ΔE (binding)      │
      ├────────────┬───────────────────────────────────┬────────────────┤
      │ #panel a   │      #c canvas  +  #ov overlay     │ #panel b       │
      │ atom edit  │      #eqPanel (formulas)           │ atom list      │
@@ -54,7 +54,7 @@
   <div class="topbar-r">
     <span class="hide-narrow">Atoms <strong id="bodyCount">2</strong></span>
     <span class="hide-narrow">Particles <strong id="partCount">0</strong></span>
-    <span class="e-live" id="e-live-top">E = 0.000 Ha</span>
+    <span class="e-live" id="e-live-top">ΔE = 0.000 Ha</span>
   </div>
 </div>
 
@@ -70,7 +70,7 @@
     </svg></span>
     <span class="pcard-meta">
       <span class="pcard-name">H₂⁺ bond</span>
-      <span class="pcard-sub">σ(1s) exact</span>
+      <span class="pcard-sub">σ(1s) LCAO</span>
     </span>
   </button>
 
@@ -117,7 +117,7 @@
       <circle cx="30" cy="20" r="2.4" fill="#e0e0e0"/>
     </svg></span>
     <span class="pcard-meta">
-      <span class="pcard-name">Li–H ionic</span>
+      <span class="pcard-name">Li–H polar</span>
       <span class="pcard-sub">Z asymmetry</span>
     </span>
   </button>
@@ -139,13 +139,13 @@
   <button class="pcard" data-pr="chain" onclick="loadPresetUI('chain',this)">
     <span class="pcard-icon"><svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
       <ellipse cx="20" cy="20" rx="18" ry="3.5" fill="rgba(128,128,128,0.14)" stroke="rgba(128,128,128,0.4)" stroke-width="0.5"/>
-      <circle cx="5" cy="20" r="2.4" fill="#808080"/>
-      <circle cx="15" cy="20" r="2.4" fill="#808080"/>
-      <circle cx="25" cy="20" r="2.4" fill="#808080"/>
-      <circle cx="35" cy="20" r="2.4" fill="#808080"/>
+      <circle cx="5" cy="20" r="2.4" fill="#e0e0e0"/>
+      <circle cx="15" cy="20" r="2.4" fill="#e0e0e0"/>
+      <circle cx="25" cy="20" r="2.4" fill="#e0e0e0"/>
+      <circle cx="35" cy="20" r="2.4" fill="#e0e0e0"/>
     </svg></span>
     <span class="pcard-meta">
-      <span class="pcard-name">4-chain</span>
+      <span class="pcard-name">H₄ chain</span>
       <span class="pcard-sub">Delocalised</span>
     </span>
   </button>
@@ -153,14 +153,14 @@
   <button class="pcard" data-pr="cluster" onclick="loadPresetUI('cluster',this)">
     <span class="pcard-icon"><svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
       <rect x="9" y="9" width="22" height="22" fill="rgba(48,80,248,0.12)" stroke="rgba(48,80,248,0.4)" stroke-width="0.5"/>
-      <circle cx="13" cy="13" r="2.8" fill="#3050f8"/>
-      <circle cx="27" cy="13" r="2.8" fill="#3050f8"/>
-      <circle cx="13" cy="27" r="2.8" fill="#3050f8"/>
-      <circle cx="27" cy="27" r="2.8" fill="#3050f8"/>
+      <circle cx="13" cy="13" r="2.8" fill="#e0e0e0"/>
+      <circle cx="27" cy="13" r="2.8" fill="#e0e0e0"/>
+      <circle cx="13" cy="27" r="2.8" fill="#e0e0e0"/>
+      <circle cx="27" cy="27" r="2.8" fill="#e0e0e0"/>
     </svg></span>
     <span class="pcard-meta">
-      <span class="pcard-name">4-cluster</span>
-      <span class="pcard-sub">2D lattice</span>
+      <span class="pcard-name">H₄ square</span>
+      <span class="pcard-sub">Square</span>
     </span>
   </button>
 </nav>
@@ -187,7 +187,7 @@
   </div>
 
   <div class="e-readout">
-    <span class="lbl"><span class="sci-sym m5" data-sym="E_{\mathrm{total}}">E</span></span>
+    <span class="lbl"><span class="sci-sym m5" data-sym="\Delta E" title="Binding energy: 0 for atoms far apart, negative for a bond">ΔE</span></span>
     <span class="val" id="h-e-val">0.000</span>
     <span class="unit">Ha</span>
   </div>
@@ -302,8 +302,9 @@
       <div class="eq-row sci-eq" id="eq-ao" data-tex="\varphi_{n\ell m}(\mathbf r) \;=\; Z^{3/2}\,R_{n\ell}\!\left(Z\,r\right)\,Y_{\ell m}(\theta,\phi)"></div>
     </div>
     <div class="eq-block">
-      <div class="eq-sublabel">H₂⁺ bonding energy: exact one-electron diatomic</div>
-      <div class="eq-row sci-eq" id="eq-eplus" data-tex="E_+ \;=\; -\tfrac{1}{2} + \dfrac{1}{\class{m1}{R}} + \dfrac{J + K}{1 + S}"></div>
+      <div class="eq-sublabel">H₂⁺ bonding energy in the LCAO approximation (one electron)</div>
+      <div class="eq-row sci-eq" id="eq-eplus" data-tex="E_+ \;=\; -\tfrac{1}{2} + \dfrac{1}{\class{m1}{R}} - \dfrac{J + K}{1 + S}"></div>
+      <div class="eq-row sci-eq" id="eq-jk" data-tex="J = \langle \varphi_A | \tfrac{1}{r_B} | \varphi_A \rangle, \quad K = \langle \varphi_A | \tfrac{1}{r_A} | \varphi_B \rangle"></div>
       <div class="eq-row sci-eq" id="eq-overlap" data-tex="S(\class{m1}{R}) \;=\; e^{-\class{m1}{R}}\!\left(1 + \class{m1}{R} + \tfrac{\class{m1}{R}^{\,2}}{3}\right)"></div>
     </div>
   </section>
