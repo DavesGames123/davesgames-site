@@ -83,7 +83,9 @@ const lazyHash = new Map(M.lazy);
 const LIVE_PATH = /^stella-nova\/pages\/leo-catalog\/data\/[^/]+\.txt$/;
 const LIVE_HOSTS = new Set(['davesgames.io', 'www.nhc.noaa.gov', 'celestrak.org', 'alphafold.ebi.ac.uk']);
 // Model files: the page keeps them in its own cache (stem-splitter engine).
-const PASS_PATH = /^stella-nova\/pages\/stem-splitter\/models\//;
+// play/: the Stella Nova browser demo, about 110 MB. The browser HTTP cache
+// keeps it, so a site visit does not store the game for offline use.
+const PASS_PATH = /^(stella-nova\/pages\/stem-splitter\/models\/|play\/)/;
 // Share stubs: stella-nova/<key>/index.html, written at deploy by
 // tools/share-pages.mjs (not in git, not in the manifest). Each one only
 // sends the browser to /stella-nova/#<key>. The worker does not store them:
