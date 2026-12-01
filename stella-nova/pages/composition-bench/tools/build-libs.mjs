@@ -11,7 +11,8 @@
 //  A TABLES entry with frozen: true has no table page any more: the run keeps
 //  its libs/<key>.json and index entry as they are (smoke, since smoke-table
 //  left the site). A key in WITHDRAWN is the opposite case: the run drops its
-//  library and its lock entry (postfx, frost).
+//  library and its lock entry (frost). WITHDRAWN_CELLS drops single cell ids
+//  from the lock (three postfx cells).
 //
 //  OUTPUT  (../libs/)
 //      index.json ...... the catalog: groups, per-library metadata and cells
@@ -100,6 +101,7 @@ const TABLES = [
   { key: 'dotfield', page: 'dot-field-table', label: 'Dot Field', group: 'Procedural Fields', kind: 'fs' },
   { key: 'polar', page: 'polar-table', label: 'Polar & Lattice', group: 'Procedural Fields', kind: 'fs' },
   { key: 'color', page: 'color-table', label: 'Color', group: 'Image & Color', kind: 'fs', inputName: 'v' },
+  { key: 'postfx', page: 'postfx-table', label: 'Post-fx', group: 'Image & Color', kind: 'fs', inputName: 'img' },
   { key: 'lighting', page: 'lighting-table', label: 'Lighting', group: 'Shading & Sampling', kind: 'fs',
     // d[18], d[19] carry the light direction, which page.js computes from the pointer
     extraSlots: { 18: { name: 'light x', map: 'x => (x - 0.5) * 1.8', d: 0.75 }, 19: { name: 'light y', map: 'x => (x - 0.5) * 1.8', d: 0.7 } } },
@@ -119,11 +121,13 @@ const TABLES = [
   { key: 'heat_metal', page: 'heat-metal', label: 'Heat Metal', group: 'Elements', kind: 'sim' },
   { key: 'orb', page: 'presence-orbs', label: 'Orb', group: 'Volumetric', kind: 'orb', spec: 'styles.json', pagejs: null },
 ];
-// Libraries withdrawn from the site (2026-11-30): their table pages left the
-// public repo. The run builds no file for them and drops their ids from
+// Withdrawn from the site (2026-11-30). WITHDRAWN: libraries whose table page
+// left the public repo; the run builds no file for them. WITHDRAWN_CELLS:
+// cells that left a table page that stays. The run drops these ids from
 // ids.lock.json, so the lock does not stop the run. A saved graph that uses
 // one of these nodes loses that node. A private copy is outside the repo.
-const WITHDRAWN = ['postfx', 'frost'];
+const WITHDRAWN = ['frost'];
+const WITHDRAWN_CELLS = { postfx: ['vignette_frost', 'vignette_molten', 'hex_wipe'] };
 const SKIPPED_TABLES = [
   { page: 'thinking-orbs', reason: 'each cell is an instanced dot mesh: vertex entries vs_<mode> pull dot positions, two passes share a depth buffer, and page.js packs 32 profile floats per frame. The bench pass model is one full-screen fragment or compute entry per node, so no cell fits.' },
 ];
@@ -380,6 +384,7 @@ if (existsSync(lockPath)) lock = JSON.parse(readFileSync(lockPath, 'utf8'));
 else if (existsSync(join(BENCH, 'libs.json'))) { const old = JSON.parse(readFileSync(join(BENCH, 'libs.json'), 'utf8')); for (const [k, L] of Object.entries(old)) lock[k] = L.cells.map(c => c.name); console.log('seeded ids.lock.json from libs.json'); }
 const lost = [];
 for (const k of WITHDRAWN) delete lock[k];
+for (const [k, ids] of Object.entries(WITHDRAWN_CELLS)) if (lock[k]) lock[k] = lock[k].filter(id => !ids.includes(id));
 for (const [k, ids] of Object.entries(lock)) { const now = new Set((index.libs[k] || { cells: [] }).cells.map(c => c.name)); for (const id of ids) if (!now.has(id)) lost.push(k + '/' + id); }
 for (const [k, L] of Object.entries(index.libs)) lock[k] = [...new Set([...(lock[k] || []), ...L.cells.map(c => c.name)])];
 
