@@ -1,4 +1,4 @@
-/* style.css — SDF Clouds. Panel pattern from the AstroTechs shader studies:
+/* style.css — SDF Clouds. Panel pattern:
    floating right panel, collapsible sections, label / range / value rows. */
 :root {
   --space: #070b12; --hull-edge: #1c2733; --frost: #cfdce8; --frost-dim: #8fa0b2;

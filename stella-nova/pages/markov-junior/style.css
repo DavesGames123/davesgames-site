@@ -1,5 +1,5 @@
-/* style.css — MarkovJunior. Panel pattern from the AstroTechs shader studies
-   and the SDF Clouds page: floating right panel, collapsible sections. */
+/* style.css — MarkovJunior. Panel pattern from the SDF Clouds page:
+   floating right panel, collapsible sections. */
 :root {
   --space: #070b12; --hull-edge: #1c2733; --frost: #cfdce8; --frost-dim: #8fa0b2;
   --ice: #8fd3ff; --lamp: #ffb26b;
