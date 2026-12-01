@@ -28,7 +28,7 @@ import { timingFor, drawLiftAt } from './drawlift.js';
 
 const $ = id => document.getElementById(id);
 const REDUCED_Q = window.matchMedia('(prefers-reduced-motion: reduce)');
-const PHONE_Q = window.matchMedia('(max-width:768px), (max-height:500px) and (pointer:coarse)');
+const PHONE_Q = window.matchMedia('(max-width:768px), (max-height:500px) and (pointer:coarse), (max-aspect-ratio:4/5)');
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const STYLES = [['ball', 'Ball'], ['space', 'Space'], ['stick', 'Stick'], ['wire', 'Wire']];
 const ELNAME = { H: 'hydrogen', C: 'carbon', N: 'nitrogen', O: 'oxygen', F: 'fluorine', P: 'phosphorus', S: 'sulfur', Cl: 'chlorine', Br: 'bromine', I: 'iodine',

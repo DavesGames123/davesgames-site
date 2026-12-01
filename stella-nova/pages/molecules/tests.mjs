@@ -37,6 +37,17 @@ OCL.Resources.register(readFileSync(V + 'resources.json', 'utf8'));
 let pass = 0, fail = 0;
 const ok = (cond, name, info = '') => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
 
+// The PHONE layout (dock, sheets, stacked panes) must also take a portrait
+// window: a vertical monitor showed the desktop side panels and a thin stage.
+// The CSS block and PHONE_Q in main.js must be the same query.
+{
+  const css = readFileSync(new URL('./style.css', import.meta.url), 'utf8').match(/\/\* PHONE\.[\s\S]*?\*\/\s*@media ([^{]+)\{/);
+  const js = readFileSync(new URL('./main.js', import.meta.url), 'utf8').match(/const PHONE_Q = window\.matchMedia\('([^']+)'\)/);
+  const q = js && js[1];
+  ok(!!css && !!js && css[1].trim() === q, 'phone layout: the style.css PHONE block and PHONE_Q in main.js are the same query', q || 'not found');
+  ok(!!q && /\(max-aspect-ratio:4\/5\)/.test(q), 'phone layout: a portrait window (width/height <= 4/5) gets it', q || '');
+}
+
 const lib = JSON.parse(readFileSync(here + 'data/library.json', 'utf8'));
 const recs = lib.m;
 
