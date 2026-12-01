@@ -14,7 +14,6 @@
   <url><loc>https://davesgames.io/stella-nova/pages/behaviors/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/controls/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/social-dynamics/</loc><lastmod>2026-10-07</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/for-tom/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/starward-belt/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/translate/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/flight-board/</loc><lastmod>2026-10-07</lastmod><priority>0.6</priority></url>
@@ -28,7 +27,6 @@
   <url><loc>https://davesgames.io/stella-nova/pages/roche-limit/</loc><lastmod>2026-10-13</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/planet-collision/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/galaxy/</loc><lastmod>2026-10-17</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/nebula/</loc><lastmod>2026-11-22</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/blackhole/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/ellis-wormhole/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/chandrasekhar-limit/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
@@ -123,7 +121,6 @@
   <url><loc>https://davesgames.io/stella-nova/pages/resonance-3d/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/wave-membrane/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/chladni-plate/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/black-october/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/gravitational-imaging/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/circular-rydberg/</loc><lastmod>2026-10-10</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/alpha-qudits/</loc><lastmod>2026-10-28</lastmod><priority>0.6</priority></url>
@@ -135,6 +132,7 @@
   <url><loc>https://davesgames.io/stella-nova/pages/autoregressive-view-model/</loc><lastmod>2026-11-23</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/facet-head-model/</loc><lastmod>2026-11-26</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/cnn-explainer/</loc><lastmod>2026-10-24</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/black-october/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/stirling-engine/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/four-stroke-engine/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/wankel-engine/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
@@ -192,7 +190,7 @@
   <url><loc>https://davesgames.io/stella-nova/pages/sdf2d-table/</loc><lastmod>2026-10-08</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/fractal-flames/</loc><lastmod>2026-10-07</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/color-table/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/postfx-table/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/postfx-table/</loc><lastmod>2026-11-30</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/sampling-table/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/lighting-table/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/sdf-solids-table/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
@@ -203,15 +201,13 @@
   <url><loc>https://davesgames.io/stella-nova/pages/beam-table/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/fire-table/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/fire-table-evolved-1/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/heat-diffraction/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/heat-diffraction/</loc><lastmod>2026-11-30</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/heat-metal/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/frost-table/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/corruption/</loc><lastmod>2026-11-09</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/fractal-orb/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/biome-parts/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/sphere-tracing/</loc><lastmod>2026-10-07</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/mandelbulber/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/sdf-clouds/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/mandelbulber/</loc><lastmod>2026-11-30</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/sdf-clouds/</loc><lastmod>2026-11-30</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/cornell/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/glass-cube/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/diamond/</loc><lastmod>2026-10-13</lastmod><priority>0.6</priority></url>
@@ -225,7 +221,7 @@
   <url><loc>https://davesgames.io/stella-nova/pages/mushrooms/</loc><lastmod>2026-10-27</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/nonflowers/</loc><lastmod>2026-10-08</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/line-art/</loc><lastmod>2026-10-08</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/markov-junior/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/markov-junior/</loc><lastmod>2026-11-30</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/context-free/</loc><lastmod>2026-10-07</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/wfc-city/</loc><lastmod>2026-11-06</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/holocloth/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
@@ -238,7 +234,7 @@
   <url><loc>https://davesgames.io/stella-nova/pages/halftone/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/material-studio/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/sdf-lab/</loc><lastmod>2026-10-09</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/composition-bench/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/composition-bench/</loc><lastmod>2026-11-30</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/lose-the-modifier/</loc><lastmod>2026-10-08</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/pascal-editor/</loc><lastmod>2026-11-01</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/sci-tools/</loc><lastmod>2026-10-13</lastmod><priority>0.6</priority></url>

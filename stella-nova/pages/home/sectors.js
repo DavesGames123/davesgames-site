@@ -178,7 +178,7 @@ const SECTOR_TEXT = {
   shaders: { at: [453, 499], tilt: -30, lead: 'sdf-solids',
     blurb: 'Live WebGPU shader tables in WGSL: noises, fields, colour, lighting, sampling and signed-distance solids, each with its source one click away.' },
   effects: { at: [527, 552], tilt: 45, lead: 'fire',
-    blurb: 'The visual effects of the game: explosions, engine plumes, beams, fire, smoke, heat haze, frost and system corruption.' },
+    blurb: 'The visual effects of the game: explosions, engine plumes, beams, fire, smoke and heat haze.' },
   rendering: { at: [860, 500], tilt: -50, lead: 'supernova',
     blurb: 'Rendering techniques you can steer: ray marching, sphere tracing, a path tracer, glass and mirrors, volumes and a voxel world.' },
   generative: { at: [300, 420], tilt: 10, lead: 'nonflowers',
@@ -234,7 +234,6 @@ const BLURBS = {
   leo: 'Thousands of real satellites in low orbit.',
   gravity: 'A Barnes-Hut n-body sandbox. Fling planets.',
   galaxy: 'A spiral galaxy that holds its own arms.',
-  nebula: 'Fly through a star-forming cloud, then grow a new one.',
   forge: 'Sculpt and paint a planet from noise.',
   blackhole: 'Gravitational lensing around a Schwarzschild hole.',
   wormhole: 'Fly through an Ellis wormhole.',
@@ -292,15 +291,12 @@ const BLURBS = {
   solar: 'Sun paths for any place and date.',
   matlab: 'Author PBR materials with a live sphere.',
   'pascal-editor': 'Pascal, the open-source 3D building editor.',
-  fortom: 'A tribute page.',
   'starward-belt': 'A player-made map of the belt.',
   fire: 'Procedural fire, many variants.',
-  frost: 'Frost that creeps across glass.',
   'fire-ev1': 'An evolved set of fire shaders.',
   smoke: 'Plumes, puffs and drifting smoke.',
   'heat-diffraction': 'Heat haze that bends the image.',
   'heat-metal': 'Metal that glows from a hot spot.',
-  corruption: 'A computer-virus corruption that eats any model: voxel crust, a red front, shed polyhedra and red zeros and ones. Shuffle for a new strain.',
   polar: 'Spirals, rosettes and lattices in WGSL.',
   sdf2d: 'Every 2D signed-distance shape.',
   beam: 'Lasers, beams and decals.',
@@ -460,7 +456,7 @@ const BLURBS = {
 // Each one is our own code and has a strong, fresh screenshot.
 // The Atomic Orbital page leads.
 const FEATURED = ['orbital', 'hydrogen-table', 'blackhole', 'galaxy', 'sdf-solids', 'molecular-bond',
-  'liquid-metal', 'wave-membrane', 'polar', 'frost', 'magnetlab', 'tidal-currents', 'sdf-lab', 'leo',
+  'liquid-metal', 'wave-membrane', 'polar', 'magnetlab', 'tidal-currents', 'sdf-lab', 'leo',
   'attractorlab', 'reaction-diffusion'];
 
 // Flatten SN_NAV into page records with their sector, group and badge.
