@@ -15,7 +15,8 @@
 //    plumes and cores, chromatic dispersion, turbulent curl-noise air.
 //
 //  SOURCE IMAGES
-//    main.js reuses ../postfx-table/photos.json (no copy), plus an upload/drop.
+//    main.js loads ./photos.json, plus an upload/drop. photos.json and base.css
+//    are copies of the files of the former postfx-table page.
 //
 //  GREP MAP (pack.wgsl)
 //    struct HeatU ..... uniform block  ·  fn cell_uv/src .. source sampling
@@ -561,7 +562,7 @@ const indexHtml = `<!DOCTYPE html>
 // ── emit main.js and page.js ─────────────────────────────────────────────────
 const mainJs = `// ============================================================================
 //  HEAT DIFFRACTION TABLE  ·  main.js — data load and boot (GENERATED)
-//  Reuses ../postfx-table/photos.json for the source images (no copy).
+//  Loads ./photos.json for the source images.
 //  Regenerate with: node build.mjs
 // ============================================================================
 import { bootTable } from '../../lib/table-engine.js';
@@ -570,7 +571,7 @@ import { PAGE } from './page.js';
 
 const SH = await loadShaders(import.meta.url, ['shaders/pack.wgsl']);
 const spec = await (await fetch(new URL('spec.json', import.meta.url))).json();
-const photos = await (await fetch(new URL('../postfx-table/photos.json', import.meta.url))).json();
+const photos = await (await fetch(new URL('photos.json', import.meta.url))).json();
 
 bootTable(PAGE, { spec, pack: SH['shaders/pack.wgsl'], aux: { photos } });
 `;
@@ -651,10 +652,10 @@ export const PAGE = {
 };
 `;
 
-// ── emit style.css (clone postfx-table, append heat families) ────────────────
+// ── emit style.css (base.css, append heat families) ───────────────────────────
 const famCss = Object.entries(FAM).map(([f, c]) =>
   `.f-${f}{--fam:${c};--fam-bg:${c.replace(/[\d.]+\)$/, '0.06)')}}`).join('\n');
-const baseCss = readFileSync(join(DIR, '..', 'postfx-table', 'style.css'), 'utf8');
+const baseCss = readFileSync(join(DIR, 'base.css'), 'utf8');
 const css = baseCss + `
 /* ── heat families (appended by build.mjs) ───────────────────────────────── */
 ${famCss}
