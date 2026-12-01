@@ -530,52 +530,6 @@ fn comic_mask(c: vec3f, cut: f32) -> f32 {
     let line = 1.0 - smoothstep(0.0, 1.5 * px, abs(tu.x - 0.5));
     return done(uv, mix(c, u.cream.rgb, line * 0.8));
 }
-// status vignette: a screen-edge front, warped by two octaves of noise.
-// Returns x = coverage (1 at the edge), y = front glow, z = veins, w = sparkle.
-fn status_front(fp: vec2f, reach: f32, t: f32) -> vec4f {
-    let tu = tile_uv(fp); let asp = u.size.x / max(u.size.y, 1.0);
-    let p = vec2f(tu.x * asp, tu.y) * 5.0;
-    // two-octave domain warp
-    let q = vec2f(fbm2(p + vec2f(0.0, t * 0.15)), fbm2(p + vec2f(5.2, 1.3)));
-    let r2 = vec2f(fbm2(p + 3.0 * q + vec2f(1.7, 9.2)), fbm2(p + 3.0 * q + vec2f(8.3, 2.8 + t * 0.1)));
-    let warp = fbm2(p + 3.5 * r2);
-    let e = min(min(tu.x, 1.0 - tu.x), min(tu.y, 1.0 - tu.y));
-    let f = e - reach - (warp - 0.5) * 0.22;
-    let cover = 1.0 - smoothstep(-0.01, 0.01, f);
-    let glow = exp(-abs(f) * 40.0);
-    // fern-like veins: ridged noise along the warped field, two scales
-    let v1 = 1.0 - abs(2.0 * vnoise(p * 2.2 + 4.0 * r2) - 1.0);
-    let v2 = 1.0 - abs(2.0 * vnoise(p * 5.3 + 2.0 * q + vec2f(3.1, 7.7)) - 1.0);
-    let veins = pow(v1, 14.0) + 0.6 * pow(v2, 18.0);
-    // facet sparkle: one hashed point per grid facet, blinking with time
-    let g = p * 6.0; let id = floor(g); let fc = fract(g) - 0.5;
-    let h = hash21(id + floor(t * 1.5 + hash21(id) * 7.0));
-    let spark = step(0.9, h) * smoothstep(0.18, 0.0, length(fc)) * (0.6 + 0.4 * sin(t * 6.0 + h * 40.0));
-    return vec4f(cover, glow, veins, spark);
-}
-// vignette_frost: k.x reach, k.y vein strength, k.z sparkle
-@fragment fn fs_vignette_frost(@builtin(position) fp: vec4f) -> @location(0) vec4f {
-    let uv = cell_uv(fp.xy); let c = src(uv);
-    let reach = mix(0.05, 0.35, u.k.x) + 0.02 * sin(u.time * 0.8);
-    let s = status_front(fp.xy, reach, u.time);
-    let ice = mix(vec3f(0.55, 0.72, 0.92), vec3f(0.92, 0.97, 1.0), s.z);
-    let frosted = mix(mix(c, vec3f(luma(c)), 0.7) * vec3f(0.75, 0.88, 1.1), ice, 0.55 + 0.4 * s.z * u.k.y * 2.0);
-    var o = mix(c * vec3f(0.92, 0.97, 1.05), frosted, s.x);
-    o += vec3f(0.7, 0.85, 1.0) * s.y * 0.6 + vec3f(1.0) * s.w * s.x * mix(0.0, 2.0, u.k.z);
-    return done(uv, o);
-}
-// vignette_molten: k.x reach, k.y crack strength, k.z ember sparkle
-@fragment fn fs_vignette_molten(@builtin(position) fp: vec4f) -> @location(0) vec4f {
-    let uv = cell_uv(fp.xy); let c = src(uv);
-    let reach = mix(0.05, 0.35, u.k.x) + 0.02 * sin(u.time * 0.8);
-    let s = status_front(fp.xy, reach, u.time * 0.7);
-    let crust = vec3f(0.09, 0.04, 0.03) + c * 0.12;
-    let lava = mix(vec3f(0.9, 0.18, 0.02), vec3f(1.0, 0.75, 0.2), s.z);
-    let inner = mix(crust, lava, clamp(s.z * mix(0.0, 2.5, u.k.y), 0.0, 1.0));
-    var o = mix(c * vec3f(1.05, 0.92, 0.85), inner, s.x);
-    o += vec3f(1.0, 0.4, 0.06) * s.y * 1.1 + vec3f(1.0, 0.8, 0.4) * s.w * s.x * mix(0.0, 2.0, u.k.z);
-    return done(uv, o);
-}
 // alpha_outline: an alpha mask from a chroma key against the backdrop color
 // (the mean of three taps on the top edge), blurred over five taps, inside a
 // soft circle. The outline is max − min of eight alpha taps around the pixel.
@@ -603,28 +557,4 @@ fn outline_alpha(uv: vec2f, bg: vec3f) -> f32 {
     var o = mix(c * 0.35, tinted, a);
     o = mix(o, vec3f(1.0, 0.86, 0.3), edge);
     return done(uv, o);
-}
-// hex_wipe: hex tiles flip between the photo and a gradient-mapped copy.
-// Progress ping-pongs 0 → 1 → 0; each tile turns in order of its distance
-// along a diagonal, with a hashed delay. k.x tile count, k.y spread, k.z edge
-fn hex_cell(p: vec2f) -> vec4f {
-    let r = vec2f(1.0, 1.7320508); let h = r * 0.5;
-    let a = p - r * floor(p / r) - h;
-    let pb = p - h; let b = pb - r * floor(pb / r) - h;
-    let gv = select(b, a, dot(a, a) < dot(b, b));
-    return vec4f(gv, p - gv);
-}
-@fragment fn fs_hex_wipe(@builtin(position) fp: vec4f) -> @location(0) vec4f {
-    let uv = cell_uv(fp.xy); let tu = tile_uv(fp.xy);
-    let n = mix(4.0, 16.0, u.k.x); let asp = u.size.x / max(u.size.y, 1.0);
-    let hc = hex_cell(vec2f(tu.x * asp, tu.y) * n);
-    let prog = 1.0 - abs(2.0 * fract(0.25 + u.time * 0.08) - 1.0);
-    let order = clamp((hc.z / n / asp + hc.w / n) * 0.5, 0.0, 1.0) * 0.8 + hash21(hc.zw) * 0.2;
-    let spread = mix(0.05, 0.4, u.k.y);
-    let s = clamp((prog * (1.0 + spread) - order) / spread, 0.0, 1.0);
-    let ag = abs(hc.xy); let hd = max(dot(ag, vec2f(0.5, 0.8660254)), ag.x);
-    let inside = 1.0 - smoothstep(s * 0.5 - 0.02, s * 0.5, hd);
-    let c = src(uv); let b = ramp(luma(c)) * 1.1;
-    let rim = smoothstep(0.03, 0.0, abs(hd - s * 0.5)) * step(0.001, s) * step(s, 0.999) * mix(0.0, 1.0, u.k.z);
-    return done(uv, mix(c, b, inside) + u.cream.rgb * rim);
 }
