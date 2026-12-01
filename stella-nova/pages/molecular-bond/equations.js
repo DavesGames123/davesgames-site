@@ -17,14 +17,14 @@
 // lib/sci-math.js comes in by dynamic import. If it fails, the TeX stays.
 (function(){
   // One class per quantity (lib/sci.css colors .m1 to .m6). The control
-  // labels R and E_total carry the same class in index.html.
+  // labels R and ΔE carry the same class in index.html.
   //   m3  wavefunctions psi_+-, phi_A, phi_B, phi_nlm    m2  nuclear charge Z
   //   m1  bond length R                                  m4  overlap S
-  //   m5  energy E_+, E_total                            m6  integrals J, K
+  //   m5  energy E_+, ΔE                                 m6  integrals J, K
   // R is written as \class{m1}{R} in the TeX, because a rule for R would
   // also color the radial function R_nl.
   const RULES=[['\\psi_\\pm','m3'],['\\varphi_A','m3'],['\\varphi_B','m3'],['\\varphi_{n\\ell m}','m3'],
-    ['Z','m2'],['S','m4'],['E_+','m5'],['J','m6'],['K','m6']];
+    ['Z','m2'],['S','m4'],['E_+','m5'],['\\Delta E','m5'],['J','m6'],['K','m6']];
   const panel=document.getElementById('eqPanel');
   import('../../lib/sci-math.js').then(M=>{
     M.typesetAll(panel,RULES);

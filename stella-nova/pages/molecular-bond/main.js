@@ -25,7 +25,8 @@
 //
 //  SECTION MAP  (jump with grep -n "<anchor>" main.js)
 //  ----------------------------------------------------------------------------
-//      elements ............. "ELEMENTS"          Slater Z_eff table + swatches
+//      model ................ physics.js          EL, ORBS, overlap, pair energy, sampler, PRESETS
+//      elements ............. "ELEMENTS"          element picker (EL from physics.js)
 //      matrix math .......... "const M4"          perspective / lookAt
 //      orbitals ............. "const ORBS"        orbital type table (n, degree)
 //      physics .............. "PHYSICS"           overlap, H2+ energy, Morse pair
@@ -44,6 +45,8 @@
 // ============================================================================
 import { loadShaders } from '../../lib/shaders.js';
 import { tiltEye } from '../../lib/tilt.js'; // phone tilt parallax on the orbit view
+// The model: elements, orbitals, overlap, pair energy, sampler and presets.
+import { EL, ORBS, PRESETS, pairEnergy, pairForce, bondSign, pairOverlap, morseFor, isH1sPair, sampleMO } from './physics.js';
 // Fetch both WGSL programs before any GPU setup, so init stays synchronous.
 const SH = await loadShaders(import.meta.url, [
   'shaders/render.wgsl',
@@ -51,21 +54,8 @@ const SH = await loadShaders(import.meta.url, [
 ]);
 if(window!==window.top)document.body.classList.add('in-frame');
 
-/* ═══ ELEMENTS — Slater effective nuclear charges ═══ */
-// Elements H..Ne. z is the Slater effective nuclear charge that compresses the
-// hydrogen-like orbitals; c is the display colour used for labels and swatches.
-const EL=[
-  {s:'H', name:'Hydrogen', z:1.00, c:'#e0e0e0'},
-  {s:'He',name:'Helium',   z:1.69, c:'#a8d8ff'},
-  {s:'Li',name:'Lithium',  z:1.28, c:'#cc80ff'},
-  {s:'Be',name:'Beryllium',z:1.91, c:'#c2ff00'},
-  {s:'B', name:'Boron',    z:2.42, c:'#ffb5b5'},
-  {s:'C', name:'Carbon',   z:3.14, c:'#808080'},
-  {s:'N', name:'Nitrogen', z:3.83, c:'#3050f8'},
-  {s:'O', name:'Oxygen',   z:4.45, c:'#ff2010'},
-  {s:'F', name:'Fluorine', z:5.13, c:'#90e050'},
-  {s:'Ne',name:'Neon',     z:5.76, c:'#b3e3f5'},
-];
+/* ═══ ELEMENTS ═══ */
+// EL (physics.js): Clementi-Raimondi Z_eff and the swatch colour per element.
 // Build the element picker buttons, one per entry in EL, colour-coded per element.
 (function(){var g=document.getElementById('elem-grid');
   EL.forEach(function(e,i){var b=document.createElement('button');b.className='elem-btn'+(i===0?' active':'');b.dataset.el=i;b.textContent=e.s;b.style.borderBottomColor=e.c;b.style.borderBottomWidth='2px';g.appendChild(b)})})();
@@ -75,81 +65,12 @@ const EL=[
 const M4={
   perspective(o,f,a,n,fa){o.fill(0);var t=1/Math.tan(f*.5),nf=1/(n-fa);o[0]=t/a;o[5]=t;o[10]=fa*nf;o[11]=-1;o[14]=n*fa*nf},
   lookAt(o,e,c,u){var fx=c[0]-e[0],fy=c[1]-e[1],fz=c[2]-e[2],fl=Math.hypot(fx,fy,fz);fx/=fl;fy/=fl;fz/=fl;var sx=fy*u[2]-fz*u[1],sy=fz*u[0]-fx*u[2],sz=fx*u[1]-fy*u[0],sl=Math.hypot(sx,sy,sz);sx/=sl;sy/=sl;sz/=sl;var ux=sy*fz-sz*fy,uy=sz*fx-sx*fz,uz=sx*fy-sy*fx;o[0]=sx;o[1]=ux;o[2]=-fx;o[3]=0;o[4]=sy;o[5]=uy;o[6]=-fy;o[7]=0;o[8]=sz;o[9]=uz;o[10]=-fz;o[11]=0;o[12]=-(sx*e[0]+sy*e[1]+sz*e[2]);o[13]=-(ux*e[0]+uy*e[1]+uz*e[2]);o[14]=fx*e[0]+fy*e[1]+fz*e[2];o[15]=1}};
-// Orbital table indexed by ot: name, principal quantum number n (sets orbital
-// size and sampling range), and dg, an empirical draw-density weight.
-const ORBS=[{id:0,name:'1s',n:1,dg:4},{id:1,name:'2s',n:2,dg:6},{id:2,name:'2pσ',n:2,dg:5},{id:3,name:'2pπ',n:2,dg:5},{id:4,name:'3s',n:3,dg:8},{id:5,name:'3pσ',n:3,dg:7},{id:6,name:'3pπ',n:3,dg:7},{id:7,name:'3dσ',n:3,dg:8},{id:8,name:'3dπ',n:3,dg:8},{id:9,name:'3dδ',n:3,dg:9}];
-
 /* ═══ PHYSICS ═══ */
-// Overlap integral S(R) between two 1s orbitals at separation R (atomic units).
-function overlapS(R){return Math.exp(-R)*(1+R+R*R/3)}
-/* eB1s: exact H₂⁺ MO energy. s=+1 bonding (E_+), s=-1 antibonding (E_-).
-   E_± = -½ + 1/R + (J ± K)/(1 ± S)   [algebraically unified via the s factor below] */
-function eB1s(R,s){if(s===undefined)s=1;if(R<.15)return 100;
-  var S=overlapS(R),J=-(1/R)*(1-(1+R)*Math.exp(-2*R)),K=-(1+R)*Math.exp(-R);
-  return(-.5+1/R+J+s*(-.5*S+S/R+K))/(1+s*S)}
-/* ePair: pair interaction energy.
-   - H-H 1s gets the exact H₂⁺ formula (bonding or antibonding by phase product).
-   - Everything else uses a Morse potential calibrated to give pedagogically
-     reasonable equilibria. The pure-LCAO heuristic gave net repulsion for any
-     non-hydrogen pair because (Z_A·Z_B−1)/R always dominates the Z²/n²-scaled
-     attractive part at typical bond distances (the H₂⁺ formula is barely bound
-     at the corresponding Rs ~ R·Z/n).
-   - Phase product < 0 (antibonding) is mapped to a purely repulsive exponential
-     so the simulation correctly shows atoms separating. */
-function ePair(R,oA,oB,zA,zB,pp){
-  if(R<.2)R=.2; if(pp===undefined)pp=1;
-  var nA=ORBS[oA].n,nB=ORBS[oB].n;
-  if(oA===0&&oB===0&&zA<1.05&&zB<1.05){return eB1s(R,pp>=0?1:-1)}
-  var zAvg=(zA+zB)/2,nE=Math.max(nA,nB);
-  /* Morse parameters (empirical, tuned for visible bond formation on Release 3D) */
-  var Re=0.9+0.85*(nA+nB)/Math.sqrt(zAvg);
-  var De=0.11*Math.pow(zAvg,1.2)/Math.pow(nE,0.4);
-  var a=1.0;
-  if(pp<0){return De*Math.exp(-a*(R-Re))}
-  var t=Math.exp(-a*(R-Re));
-  return De*(t-1)*(t-1)-De}
-// Force between a pair: the negative numerical derivative of ePair over R.
-function pairForce(R,oA,oB,zA,zB,pp){return-(ePair(R+.005,oA,oB,zA,zB,pp)-ePair(R-.005,oA,oB,zA,zB,pp))/.01}
-// Hydrogen-like atomic orbital amplitude at (x,y,z) for orbital type id, at
-// Z=1. The switch holds the analytic radial/angular forms for 1s..3dδ; this is
-// the CPU twin of eo() in compute.wgsl, kept identical so sampling and colour agree.
-function evalAtom(x,y,z,id){var r=Math.hypot(x,y,z);if(r<.001)return 0;switch(id){
-  case 0:return .5642*Math.exp(-r);case 1:return .09973*(2-r)*Math.exp(-r*.5);
-  case 2:return .09973*x*Math.exp(-r*.5);case 3:return .09973*y*Math.exp(-r*.5);
-  case 4:return .004022*(27-18*r+2*r*r)*Math.exp(-r/3);case 5:return .01478*x*(4-2*r/3)*Math.exp(-r/3);
-  case 6:return .01478*y*(4-2*r/3)*Math.exp(-r/3);case 7:return .002842*(2*x*x-y*y-z*z)*Math.exp(-r/3);
-  case 8:return .009847*x*y*Math.exp(-r/3);case 9:return .009847*y*z*Math.exp(-r/3)}return 0}
-// Same orbital scaled by effective charge Z: contract space by Z and renormalize.
-function evalAtomZ(x,y,z,id,Z){return Math.pow(Z,1.5)*evalAtom(x*Z,y*Z,z*Z,id)}
+// physics.js holds the model. This page keeps only the GPU and the UI.
 
 /* ═══ SAMPLING ═══ */
 // SCALE maps atomic units to world units; MAX_ATOMS/MAX_P bound the buffers.
 var SCALE=.8,MAX_ATOMS=16,MAX_P=500000;
-// Rejection-sample the molecular orbital into a point cloud. Candidate points
-// are drawn near a random atom, then kept with probability proportional to
-// |ψ|²/(mean atomic density), so the cloud traces the true bonding shape. The
-// first nA points are the nuclei (w=6). Returns positions (xyzw) and the count.
-function sampleMO(AD,count){
-  var nA=AD.length,nMax=1,zMax=1;
-  for(var i=0;i<nA;i++){nMax=Math.max(nMax,ORBS[AD[i].ot].n);zMax=Math.max(zMax,EL[AD[i].el].z)}
-  var sc=SCALE/nMax,total=count+nA,pos=new Float32Array(total*4);
-  for(var a=0;a<nA;a++){var k=a*4;pos[k]=AD[a].x*sc;pos[k+1]=AD[a].y*sc;pos[k+2]=AD[a].z*sc;pos[k+3]=6}
-  // Attempt budget scales with orbital size (larger n needs more tries).
-  var filled=nA,att=0,mx=count*(nMax>=3?80:40);
-  while(filled<total&&att<mx){att++;
-    // Pick a random atom and draw a radius from a gamma-like distribution.
-    var ai=Math.floor(Math.random()*nA),A=AD[ai],nR=ORBS[A.ot].n,Z=EL[A.el].z;
-    var r=-(Math.log(Math.random()+1e-30)+Math.log(Math.random()+1e-30)+Math.log(Math.random()+1e-30))*nR*.5/Z;
-    // Random direction on the sphere gives the candidate position.
-    if(r<.01)continue;var ct=1-2*Math.random(),st=Math.sqrt(Math.max(0,1-ct*ct)),ph=Math.random()*6.283185;
-    var x=A.x+r*st*Math.cos(ph),y=A.y+r*ct,z=A.z+r*st*Math.sin(ph),psi=0,sI=0;
-    // Sum every atom's phased contribution to get ψ and the atomic density sI.
-    for(var j=0;j<nA;j++){var Zj=EL[AD[j].el].z;var phi=evalAtomZ(x-AD[j].x,y-AD[j].y,z-AD[j].z,AD[j].ot,Zj);psi+=AD[j].ph*phi;sI+=phi*phi}
-    var dP=sI/nA;if(dP<1e-30)continue;
-    // Accept with probability |ψ|² over the proposal density; store scaled to world.
-    if(Math.random()<psi*psi/(4*dP)){var k=filled*4;pos[k]=x*sc;pos[k+1]=y*sc;pos[k+2]=z*sc;pos[k+3]=1;filled++}}
-  return{positions:pos,count:filled}}
-
 /* ═══ STATE ═══ */
 // Lower the default particle budget on mobile hardware.
 var isMob=/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)||innerWidth<768;
@@ -200,7 +121,7 @@ function drawOverlay(){ov.width=innerWidth;ov.height=innerHeight;octx.clearRect(
   for(var i=0;i<nA;i++)for(var j=i+1;j<nA;j++){
     var pi=proj3D(AD[i].x*sc,AD[i].y*sc,AD[i].z*sc),pj=proj3D(AD[j].x*sc,AD[j].y*sc,AD[j].z*sc);
     if(!pi||!pj)continue;var r=Math.hypot(AD[j].x-AD[i].x,AD[j].y-AD[i].y,AD[j].z-AD[i].z);
-    var F=pairForce(r,AD[i].ot,AD[j].ot,EL[AD[i].el].z,EL[AD[j].el].z,AD[i].ph*AD[j].ph),t=Math.min(1,Math.sqrt(Math.abs(F))*1.4);
+    var F=pairForce(r,AD[i],AD[j]),t=Math.min(1,Math.sqrt(Math.abs(F))*1.4);
     var sel=i===selIdx||j===selIdx;
     octx.strokeStyle=F<0?'rgba(92,216,232,'+(t*(sel?.78:.3))+')':'rgba(232,116,102,'+(t*(sel?.78:.3))+')';
     octx.lineWidth=Math.max(1,t*(sel?4.5:2.2));octx.beginPath();octx.moveTo(pi.x,pi.y);octx.lineTo(pj.x,pj.y);octx.stroke();
@@ -294,7 +215,7 @@ document.querySelectorAll('input[type=range]').forEach(sg);
 // deferred with a timeout so the loading indicator can paint first.
 var rebuilding=false;
 function rebuild(){if(rebuilding)return;ST.dirty=false;rebuilding=true;loadEl.classList.add('show');
-  setTimeout(function(){var r=sampleMO(AD,ST.N);ST.liveCount=r.count;
+  setTimeout(function(){var r=sampleMO(AD,ST.N,SCALE);ST.liveCount=r.count;
     dv.queue.writeBuffer(G.pB,0,r.positions,0,r.count*4);ST.colorDirty=true;rebuilding=false;loadEl.classList.remove('show');updateDisplay()},5)}
 // Pack the atom list into the GPU atom buffer: two vec4f per atom, matching the
 // ad[] layout the compute shader reads (pos+phase, then orbital type + Z).
@@ -319,15 +240,16 @@ function renderFrame(){if(ST.liveCount<2)return;cam.update(cv.width/cv.height);
   dv.queue.writeBuffer(G.rU,0,b);var enc=dv.createCommandEncoder();
   var pass=enc.beginRenderPass({colorAttachments:[{view:cx.getCurrentTexture().createView(),clearValue:{r:.035,g:.04,b:.06,a:1},loadOp:'clear',storeOp:'store'}],depthStencilAttachment:{view:G.dt().createView(),depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'store'}});
   pass.setPipeline(G.rP);pass.setBindGroup(0,G.rG);pass.draw(6,ST.liveCount);pass.end();dv.queue.submit([enc.finish()])}
-// Sum the pair energies over all atom pairs for the E_total readout.
-function totalEnergy(){var E=0;for(var i=0;i<AD.length;i++)for(var j=i+1;j<AD.length;j++){var r=Math.hypot(AD[j].x-AD[i].x,AD[j].y-AD[i].y,AD[j].z-AD[i].z);if(r>.1)E+=ePair(r,AD[i].ot,AD[j].ot,EL[AD[i].el].z,EL[AD[j].el].z,AD[i].ph*AD[j].ph)}return E}
+// Sum the pair binding energies over all atom pairs for the ΔE readout
+// (0 for atoms far apart, negative for a bound molecule).
+function totalEnergy(){var E=0;for(var i=0;i<AD.length;i++)for(var j=i+1;j<AD.length;j++){var r=Math.hypot(AD[j].x-AD[i].x,AD[j].y-AD[i].y,AD[j].z-AD[i].z);if(r>.1)E+=pairEnergy(r,AD[i],AD[j])}return E}
 // Refresh the header/readout text (formula, energy, counts) and redraw overlay.
 function updateDisplay(){var E=totalEnergy();
   var parts=AD.map(function(a){return EL[a.el].s});
   document.getElementById('ket-main').textContent=parts.join(' – ');
   document.getElementById('ket-sub').textContent=AD.length+'-atom LCAO molecular orbital';
   document.getElementById('h-e-val').textContent=E.toFixed(3);
-  document.getElementById('e-live-top').textContent='E = '+E.toFixed(3)+' Ha';
+  document.getElementById('e-live-top').textContent='ΔE = '+E.toFixed(3)+' Ha';
   document.getElementById('bodyCount').textContent=AD.length;
   document.getElementById('partCount').textContent=ST.liveCount>=1000?(ST.liveCount/1000).toFixed(0)+'k':ST.liveCount;
   document.getElementById('p-info').textContent=ST.liveCount+' particles sampled';drawOverlay()}
@@ -394,7 +316,7 @@ function stepDyn(dt){var nA=AD.length,fx=new Array(nA).fill(0),fy=new Array(nA).
   // Accumulate equal-and-opposite pair forces onto both atoms of every pair.
   for(var i=0;i<nA;i++)for(var j=i+1;j<nA;j++){var dx=AD[j].x-AD[i].x,dy=AD[j].y-AD[i].y,dz=AD[j].z-AD[i].z;
     var r=Math.sqrt(dx*dx+dy*dy+dz*dz);if(r<.3)r=.3;
-    var F=pairForce(r,AD[i].ot,AD[j].ot,EL[AD[i].el].z,EL[AD[j].el].z,AD[i].ph*AD[j].ph);
+    var F=pairForce(r,AD[i],AD[j]);
     var fR=-F/r;
     fx[i]+=fR*dx;fy[i]+=fR*dy;fz[i]+=fR*dz;fx[j]-=fR*dx;fy[j]-=fR*dy;fz[j]-=fR*dz}
   // Frame-rate-independent damping factor.
@@ -406,18 +328,7 @@ function stepDyn(dt){var nA=AD.length,fx=new Array(nA).fill(0),fy=new Array(nA).
   var cvx=0,cvy=0,cvz=0;for(var i=0;i<nA;i++){cvx+=AD[i].vx;cvy+=AD[i].vy;cvz+=AD[i].vz}
   cvx/=nA;cvy/=nA;cvz/=nA;for(var i=0;i<nA;i++){AD[i].vx-=cvx;AD[i].vy-=cvy;AD[i].vz-=cvz}ST.dirty=true}
 /* PRESETS */
-// Named molecule setups: atom list (element, orbital, phase), spacing, layout,
-// starting gain, and a description shown in the info panel.
-var PRESETS={
-  h2:{atoms:[{el:0,ot:0,ph:1},{el:0,ot:0,ph:1}],spread:2.6,mode:'line',gain:4,desc:'H₂⁺. Exact one-electron σ(1s) bond between two hydrogen nuclei.'},
-  hf:{atoms:[{el:0,ot:0,ph:1},{el:8,ot:2,ph:1}],spread:2.9,mode:'line',gain:14,desc:"H–F polar bond. Fluorine's Z_eff=5.13 pulls electron density strongly toward F."},
-  n2:{atoms:[{el:6,ot:2,ph:1},{el:6,ot:2,ph:1}],spread:3.1,mode:'line',gain:17,desc:'N₂ σ bond. Two nitrogen 2pσ orbitals with Z_eff=3.83.'},
-  co:{atoms:[{el:5,ot:2,ph:1},{el:7,ot:2,ph:1}],spread:3.0,mode:'line',gain:15,desc:'C–O bond. Asymmetric σ, electron density shifts toward oxygen.'},
-  lih:{atoms:[{el:2,ot:1,ph:1},{el:0,ot:0,ph:1}],spread:3.8,mode:'line',gain:11,desc:'Li–H ionic-like bond. Lithium 2s + hydrogen 1s, large Z asymmetry.'},
-  anti:{atoms:[{el:0,ot:0,ph:1},{el:0,ot:0,ph:-1}],spread:2.4,mode:'line',gain:5,desc:'Antibonding σ*(1s). Destructive interference, repulsive at all distances.'},
-  chain:{atoms:[{el:5,ot:0,ph:1},{el:5,ot:0,ph:1},{el:5,ot:0,ph:1},{el:5,ot:0,ph:1}],spread:2.2,mode:'line',gain:13,desc:'Carbon chain. Four C(1s), delocalised bonding, precursor to band structure.'},
-  cluster:{atoms:[{el:6,ot:0,ph:1},{el:6,ot:0,ph:1},{el:6,ot:0,ph:1},{el:6,ot:0,ph:1}],spread:2.1,mode:'grid',gain:17,desc:'Nitrogen cluster. Release in 3D to find equilibrium geometry.'}
-};
+// PRESETS (physics.js): atoms, spread, layout, gain and the info text.
 // Load a preset by key: rebuild the atom list, apply spacing/layout/gain, sync
 // the controls, recentre the camera, and re-sample. Exposed for the inline
 // onclick handlers on the preset cards.
@@ -493,36 +404,33 @@ function frame(t){requestAnimationFrame(frame);var dt=Math.min((t-lastT)/1000,.0
 // reloads the page on stop.
 // The screensaver plate (opts.label) for preset key k. It reads the live atom
 // list AD: each atom's element, orbital, Z_eff and phase, the nearest
-// neighbour distance R, the pair energy totalEnergy() (the readout of the
-// page), and the pair model of ePair: the exact H2+ formula for two H 1s
-// atoms, else the Morse pair with its Re and De for this pair.
+// neighbour distance R, the binding energy totalEnergy() (the readout of the
+// page), and the pair model of physics.js for the first pair: the H2+ LCAO
+// curve for two H 1s atoms, else the Morse curve (measured or estimated).
 var A0=0.529177,HA=27.2114;
 function saverPlate(k){var P=PRESETS[k];if(!P||!AD.length)return null;
   var dot=P.desc.indexOf('. '),title=dot>0?P.desc.slice(0,dot):P.desc,rest=dot>0?P.desc.slice(dot+2):'';
   var atoms=AD.map(function(a){return EL[a.el].s+' '+ORBS[a.ot].name+(a.ph>0?' (+)':' (−)')});
   var R=Infinity;for(var i=0;i<AD.length;i++)for(var j=i+1;j<AD.length;j++)R=Math.min(R,Math.hypot(AD[j].x-AD[i].x,AD[j].y-AD[i].y,AD[j].z-AD[i].z));
-  var E=totalEnergy(),a=AD[0],b=AD[1],za=EL[a.el].z,zb=EL[b.el].z,pp=a.ph*b.ph,neg=function(v,d){return v.toFixed(d).replace('-','−')};
+  var E=totalEnergy(),a=AD[0],b=AD[1],sg=bondSign(a,b),neg=function(v,d){return v.toFixed(d).replace('-','−')};
   var grp=[];atoms.forEach(function(t){var g=grp[grp.length-1];if(g&&g.t===t)g.n++;else grp.push({t:t,n:1})});
   // Parameters: the symbol (TeX), a short name and the live value. The
   // classes match the equation colours of this page (R m1, Z m2, ψ m3, S m4,
   // E m5, J/K m6).
   var params=[{sym:'R',name:AD.length>2?'nearest bond length':'bond length',value:R.toFixed(2)+' a₀ · '+(R*A0).toFixed(2)+' Å',cls:'m1'},
-    {sym:'E',name:'energy'+(AD.length>2?', '+AD.length*(AD.length-1)/2+' pairs':''),value:neg(E,3)+' Ha · '+neg(E*HA,2)+' eV',cls:'m5'}];
+    {sym:'\\Delta E',name:'binding energy'+(AD.length>2?', '+AD.length*(AD.length-1)/2+' pairs':''),value:neg(E,3)+' Ha · '+neg(E*HA,2)+' eV',cls:'m5'},
+    {sym:'S',name:'overlap of atoms 1 and 2',value:neg(pairOverlap(a,b),3),cls:'m4'}];
   var tex=['\\psi = \\sum_i c_i\\,\\varphi_i(r - R_i), \\quad c_i = \\pm 1','\\varphi_i(r) = Z_{\\text{eff}}^{3/2}\\,\\varphi_{n\\ell}(Z_{\\text{eff}}\\,r)'];
   var eq=['ψ = Σᵢ cᵢ φᵢ(r − Rᵢ),  cᵢ = ±1','φᵢ(r) = Z_eff^(3/2) φₙₗ(Z_eff r)'];
-  var pm=pp>=0?'+':'-';
-  if(a.ot===0&&b.ot===0&&za<1.05&&zb<1.05){
-    params.push({sym:'S',name:'1s overlap',value:overlapS(R).toFixed(3),cls:'m4'});
-    tex.push('E_{'+(pp>=0?'+':'-')+'} = -\\tfrac12 + \\frac{1}{R} + \\frac{J '+pm+' K}{1 '+pm+' S}','S(R) = e^{-R}\\left(1 + R + \\tfrac{R^2}{3}\\right)');
-    eq.push('E'+(pp>=0?'₊':'₋')+' = −½ + 1/R + (J '+(pp>=0?'+':'−')+' K)/(1 '+(pp>=0?'+':'−')+' S)','S(R) = e^(−R)(1 + R + R²/3)');
+  var pm=sg>=0?'+':'-',pmU=sg>=0?'+':'−';
+  if(isH1sPair(a,b)){
+    tex.push('E_{'+pm+'} = -\\tfrac12 + \\frac{1}{R} - \\frac{J '+pm+' K}{1 '+pm+' S} \\quad\\text{(LCAO)}','S(R) = e^{-R}\\left(1 + R + \\tfrac{R^2}{3}\\right)');
+    eq.push('E'+(sg>=0?'₊':'₋')+' = −½ + 1/R − (J '+pmU+' K)/(1 '+pmU+' S)  (LCAO)','S(R) = e^(−R)(1 + R + R²/3)');
   }else{
-    var zAvg=(za+zb)/2,nA=ORBS[a.ot].n,nB=ORBS[b.ot].n,nE=Math.max(nA,nB);
-    var Re=0.9+0.85*(nA+nB)/Math.sqrt(zAvg),De=0.11*Math.pow(zAvg,1.2)/Math.pow(nE,0.4);
-    params.push({sym:'R_e',name:'equilibrium length',value:Re.toFixed(2)+' a₀',cls:'m1'},{sym:'D_e',name:'well depth',value:De.toFixed(3)+' Ha',cls:'m5'});
-    if(pp<0){tex.push('E(R) = D_e\\,e^{-(R - R_e)} \\quad\\text{(antibonding)}');eq.push('E(R) = De e^(−(R − Re))  (antibonding)');}
-    else{tex.push('E(R) = D_e\\left(e^{-(R - R_e)} - 1\\right)^2 - D_e \\quad\\text{(Morse)}');eq.push('E(R) = De (e^(−(R − Re)) − 1)² − De  (Morse)');}
-    tex.push('R_e = 0.9 + 0.85\\,\\frac{n_A + n_B}{\\sqrt{\\bar Z}}, \\qquad D_e = \\frac{0.11\\,\\bar Z^{1.2}}{n^{0.4}}');
-    eq.push('Re = 0.9 + 0.85 (nA + nB)/√Z̄','De = 0.11 Z̄^1.2 / n^0.4');
+    var m=morseFor(a,b);
+    params.push({sym:'R_e',name:m.measured?'measured bond length':'estimated bond length',value:m.Re.toFixed(2)+' a₀',cls:'m1'},{sym:'D_e',name:m.measured?'measured well depth':'estimated well depth',value:m.De.toFixed(3)+' Ha',cls:'m5'});
+    if(sg<0){tex.push('E(R) = D_e\\,e^{-a(R - R_e)} \\quad\\text{(antibonding)}');eq.push('E(R) = De e^(−a(R − Re))  (antibonding)');}
+    else{tex.push('E(R) = D_e\\left(e^{-a(R - R_e)} - 1\\right)^2 - D_e \\quad\\text{(Morse)}');eq.push('E(R) = De (e^(−a(R − Re)) − 1)² − De  (Morse)');}
   }
   var lines=[grp.map(function(g){return(g.n>1?g.n+' × ':'')+g.t}).join(' + ')];
   if(rest)lines.push(rest);
