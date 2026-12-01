@@ -22,6 +22,18 @@ import { presetById } from './presets.js';
 
 let fails = 0;
 const check = (ok, msg) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${msg}`); if (!ok) fails++; };
+
+// The PHONE layout (dock, plot strip, sheet) must also take a portrait
+// window: a vertical monitor showed the desktop side panels and a thin stage.
+// The CSS block and PHONE_Q in main.js must be the same query.
+{
+  const { readFileSync: rf } = await import('node:fs');
+  const css = rf(new URL('./style.css', import.meta.url), 'utf8').match(/\/\* PHONE\.[\s\S]*?\*\/\s*@media ([^{]+)\{/);
+  const js = rf(new URL('./main.js', import.meta.url), 'utf8').match(/const PHONE_Q = matchMedia\('([^']+)'\)/);
+  const q = js && js[1];
+  check(!!css && !!js && css[1].trim() === q, 'phone layout: the style.css PHONE block and PHONE_Q in main.js are the same query  ' + q);
+  check(!!q && /\(max-aspect-ratio:4\/5\)/.test(q), 'phone layout: a portrait window (width/height <= 4/5) gets it');
+}
 const section = s => console.log(`\n── ${s}`);
 
 // 1 ─ gradient
