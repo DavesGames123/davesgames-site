@@ -45,7 +45,7 @@ import { initXR } from './xr.js';
 import { plateBand } from '../../lib/saver-clear.js';
 
 const $ = id => document.getElementById(id);
-const PHONE_Q = matchMedia('(max-width:768px), (max-height:500px) and (pointer:coarse)');
+const PHONE_Q = matchMedia('(max-width:768px), (max-height:500px) and (pointer:coarse), (max-aspect-ratio:4/5)');
 const LAND_Q = matchMedia('(max-height:500px) and (orientation:landscape) and (pointer:coarse)');
 const COARSE = matchMedia('(pointer:coarse)').matches;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;

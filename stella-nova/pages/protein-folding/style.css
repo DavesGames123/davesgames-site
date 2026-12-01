@@ -148,11 +148,12 @@ body.mode-go .hp-only,body.mode-hp .go-only{display:none!important}
 .eq svg{max-width:100%;height:auto}
 
 #dock{display:none}
-@media(min-width:769px){
+/* DESKTOP: wider than 768 px and wider than 4/5 (else the PHONE layout). */
+@media(min-width:769px) and (min-aspect-ratio:801/1000){
   body.panel-closed #gear{display:block}
   body.panel-closed{--panel-w:0px}
 }
-@media(min-width:769px) and (max-width:1180px){
+@media(min-width:769px) and (max-width:1180px) and (min-aspect-ratio:801/1000){
   :root{--plots-w:330px;--panel-w:290px}
 }
 
@@ -180,8 +181,10 @@ body.mode-go .hp-only,body.mode-hp .go-only{display:none!important}
   .legend{font-size:0.72rem}
 }
 
-/* PHONE. The query matches PHONE_Q in main.js. */
-@media (max-width:768px), (max-height:500px) and (pointer:coarse){
+/* PHONE. The query matches PHONE_Q in main.js. It also matches a portrait
+   window (width/height at most 4/5): a vertical monitor or a tablet in
+   portrait gets the dock, the plot strip and the bottom sheet. */
+@media (max-width:768px), (max-height:500px) and (pointer:coarse), (max-aspect-ratio:4/5){
   :root{--top:calc(46px + env(safe-area-inset-top));--dock-h:calc(64px + env(safe-area-inset-bottom));--panel-w:0px;--plots-w:0px;--strip-h:178px}
   html.in-frame{--top:0px}
   .topbar{padding:env(safe-area-inset-top) calc(12px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));gap:12px}
