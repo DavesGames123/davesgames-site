@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stella Nova · Play the demo</title>
+<meta name="description" content="Play the Stella Nova demo in your browser: the opening of the space colony builder, up to the first raid.">
+<link rel="icon" type="image/png" sizes="32x32" href="/stella-nova/icons/favicon-32.png">
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   PLAY  ·  the Stella Nova browser demo
+  ───────────────────────────────────────────────────────────────────────────
+   The shell around the game's wasm build. The home page opens it in an
+   iframe after a click, and a visitor can also open /play/ directly.
+
+   FILES  (all but this page come from the game's build script)
+     stella-nova.js              wasm-bindgen glue (--target web)
+     stella-nova_bg.wasm.gz      the game, gzip
+     assets/packed/*.pak.gz      textures, gzip; the wasm inflates them
+     assets/planets/**           planet textures and manifest.txt
+   GitHub refuses a file over 100 MB, so the big files ship as gzip. This
+   page inflates the wasm with DecompressionStream before init. The size
+   from content-length is never used to size a buffer, because a host that
+   gzips on the fly reports the compressed size.
+
+   CHECKS
+     No WebGL2, or no DecompressionStream: a message, and no download.
+     The service worker passes /play/ through (sw.js PASS_PATH), so a visit
+     to the site does not download the game for offline use.
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<style>
+  :root { color-scheme: dark; --bg: #000; --ink: #d8dde8; --dim: #8a93a6; --gold: #f2c14e; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+               overflow: hidden; width: 100%; height: 100%;
+               font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #stella-canvas { display: block; width: 100vw; height: 100vh; }
+  #status { position: fixed; inset: 0; display: grid; place-items: center;
+            background: var(--bg); text-align: center; padding: 16px; }
+  #status[hidden] { display: none !important; }
+  #status h1 { font-size: 20px; letter-spacing: .3em; margin: 0 0 8px; color: var(--gold); }
+  #status p { margin: 4px 0; color: var(--dim); max-width: 32em; }
+  #status .bar { width: min(320px, 80vw); height: 3px; margin: 14px auto 0;
+                 background: #222; overflow: hidden; border-radius: 2px; }
+  #status .bar i { display: block; height: 100%; width: 0; background: var(--gold);
+                   transition: width .2s; }
+</style>
+</head>
+<body>
+<canvas id="stella-canvas" width="1280" height="720"></canvas>
+<div id="status" role="status" aria-live="polite">
+  <div>
+    <h1>STELLA NOVA</h1>
+    <p id="msg">Loading the demo…</p>
+    <div class="bar" id="bar"><i></i></div>
+  </div>
+</div>
+<script type="module">
+const status = document.getElementById('status');
+const msg = document.getElementById('msg');
+const bar = document.querySelector('#bar i');
+const say = (t) => { msg.textContent = t; };
+// The approximate gzip size of the wasm, for the bar only. The bar stops
+// at 95 % if the real file is bigger, so a wrong guess shows no overrun.
+const WASM_GZ_GUESS = 29e6;
+
+function stop(text) {
+  say(text);
+  document.getElementById('bar').hidden = true;
+}
+
+function canRun() {
+  // A separate canvas: a WebGL2 context on #stella-canvas would block the
+  // context that the game asks for.
+  const probe = document.createElement('canvas');
+  if (!probe.getContext('webgl2')) return 'This browser has no WebGL2, so the demo cannot start. Try a current Chrome, Firefox, Edge or Safari on a computer.';
+  if (typeof DecompressionStream !== 'function') return 'This browser cannot unpack the game files (no DecompressionStream). Try a current browser.';
+  return null;
+}
+
+async function readAll(res) {
+  const reader = res.body.getReader();
+  const parts = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    got += value.length;
+    bar.style.width = Math.min(95, (got / WASM_GZ_GUESS) * 100).toFixed(1) + '%';
+    say('Downloading the game: ' + (got / 1e6).toFixed(1) + ' MB');
+  }
+  const out = new Uint8Array(got);
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+}
+
+async function inflate(bytes) {
+  // A host that sets Content-Encoding hands over bytes that the browser
+  // already inflated: they start with the wasm magic, not the gzip magic.
+  if (!(bytes[0] === 0x1f && bytes[1] === 0x8b)) return bytes;
+  const stream = new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function boot() {
+  const why = canRun();
+  if (why) return stop(why);
+  const c = document.getElementById('stella-canvas');
+  c.addEventListener('pointerdown', (e) => { try { c.setPointerCapture(e.pointerId); } catch (_) {} });
+  c.addEventListener('pointerup', (e) => { try { c.releasePointerCapture(e.pointerId); } catch (_) {} });
+  // The right button pans the camera. The context menu would take the
+  // right pointerup and the pan would not stop.
+  c.addEventListener('contextmenu', (e) => e.preventDefault());
+  const dpr = window.devicePixelRatio || 1;
+  const fit = () => {
+    c.width = Math.max(1, Math.round(window.innerWidth * dpr));
+    c.height = Math.max(1, Math.round(window.innerHeight * dpr));
+  };
+  fit();
+  window.addEventListener('resize', fit);
+
+  const res = await fetch('stella-nova_bg.wasm.gz');
+  if (!res.ok) return stop('The game file did not download (HTTP ' + res.status + '). Reload to try again.');
+  const wasm = await inflate(await readAll(res));
+  bar.style.width = '100%';
+  say('Starting… the textures (about 80 MB) load next.');
+  const { default: init } = await import('./stella-nova.js');
+  await init({ module_or_path: wasm });
+  status.hidden = true;
+  c.focus();
+}
+
+boot().catch((e) => {
+  console.error(e);
+  stop('The demo could not start: ' + (e && e.message ? e.message : e));
+});
+</script>
+</body>
+</html>
