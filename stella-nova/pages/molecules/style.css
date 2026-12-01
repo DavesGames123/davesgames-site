@@ -172,8 +172,10 @@ table.readout td:last-child{text-align:right;font-family:var(--mono);color:var(-
   .gl{padding:10px}
 }
 
-/* PHONE. The query matches PHONE_Q in main.js. */
-@media (max-width:768px), (max-height:500px) and (pointer:coarse){
+/* PHONE. The query matches PHONE_Q in main.js. It also matches a portrait
+   window (width/height at most 4/5): a vertical monitor or a tablet in
+   portrait gets the stacked panes, the dock and the sheets. */
+@media (max-width:768px), (max-height:500px) and (pointer:coarse), (max-aspect-ratio:4/5){
   :root{--panel-w:0px;--dock-h:calc(64px + env(safe-area-inset-bottom))}
   .topbar{height:calc(46px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 16px 0 calc(16px + env(safe-area-inset-left))}
   html:not(.in-frame){--top:calc(46px + env(safe-area-inset-top))}
