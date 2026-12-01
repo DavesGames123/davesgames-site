@@ -1,4 +1,4 @@
-/* style.css — Mandelbulber. Panel pattern from the AstroTechs shader studies:
+/* style.css — Mandelbulber. Panel pattern:
    floating right panel, collapsible sections, label / range / value rows.
    Extra parts: formula slot strip, thumbnail picker, gradient editor, example
    list. main.js sets one layout class on body: mode-float (desktop), mode-sheet
