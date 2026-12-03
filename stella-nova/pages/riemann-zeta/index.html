@@ -75,7 +75,7 @@
   <div class="mapwrap">
     <div class="stage map"><canvas id="mapCv" aria-label="Domain colouring of the Riemann zeta function on the complex plane. Drag to pan, scroll or pinch to zoom."></canvas>
       <div class="wheelbox" aria-hidden="true"><div class="wheel" id="wheel"></div><span>arg ζ(s)</span></div>
-      <div class="stage-note" id="mapBusy" hidden>refining</div>
+      <div class="stage-bar" id="mapBusy" role="progressbar" aria-label="Refining the map" hidden></div>
     </div>
     <div class="bar">
       <div class="seg" id="mapPreset" aria-label="Views"><button data-v="0" class="on">Overview</button><button data-v="1">The first zeros</button><button data-v="2">Higher up</button><button data-v="3">The pole</button></div>
@@ -120,7 +120,7 @@
   <h2>3 · Past the edge of the series</h2>
   <p>The series needs σ &gt; 1. To go further, use the alternating series η, which converges for σ &gt; 0. Take the even terms out of ζ twice:</p>
   <div class="sci-eq" data-tex="\eta(s)=\sum_{n=1}^{\infty}\frac{(-1)^{n-1}}{n^{s}}=\zeta(s)-2\sum_{n\ \text{even}}n^{-s}=\bigl(1-2^{1-s}\bigr)\,\class{m1}{\zeta(s)}"></div>
-  <p>Divide by 1 − 2<sup>1−<i>s</i></sup> and ζ is defined for σ &gt; 0, except at <i>s</i> = 1, where the factor is zero and η(1) = ln 2 is not. That gives a simple pole with residue 1. A function that is analytic on a connected region and agrees with ζ for σ &gt; 1 is unique, so this is <em>the</em> continuation. The value at 0 shows how it works: η(0) = 1 − 1 + 1 − ⋯ is ½ in the sense of Abel, so (1 − 2)ζ(0) = ½.</p>
+  <p>Divide by 1 − 2<sup>1−<i>s</i></sup> and ζ is defined for σ &gt; 0, except where the factor is zero: <i>s</i> = 1 + 2π<i>ik</i>/ln 2 for integer <i>k</i>. At <i>s</i> = 1, η(1) = ln 2 is not zero, so that gives a simple pole with residue 1. At the points with <i>k</i> ≠ 0, η is zero too, so the singularity is removable and ζ stays finite. A function that is analytic on a connected region and agrees with ζ for σ &gt; 1 is unique, so this is <em>the</em> continuation. The value at 0 shows how it works: η(0) = 1 − 1 + 1 − ⋯ is ½ in the sense of Abel, so (1 − 2)ζ(0) = ½.</p>
   <div class="sci-eq" data-tex="\class{m1}{\zeta(0)}=-\tfrac12,\qquad \operatorname*{Res}_{s=1}\class{m1}{\zeta(s)}=1,\qquad \class{m1}{\zeta(s)}=\frac{1}{s-1}+\gamma+O(s-1)"></div>
   <p>On the real line, ζ(<i>x</i>) is easy to see. Below, the orange curve is a partial sum Σ<sub><i>n</i>≤<i>M</i></sub> <i>n</i><sup>−<i>x</i></sup>. It follows ζ to the right of the pole and runs away to the left of it, where the series has no meaning. The blue curve goes on through the pole, to ζ(0) = −½, ζ(−1) = −1/12 and the zeros at −2, −4, …</p>
   <div class="demo" id="realDemo">
@@ -208,7 +208,7 @@
   <h2>8 · Counting the zeros</h2>
   <p>Let <i>N</i>(<i>T</i>) be the number of zeros ρ = β + <i>i</i>γ in the strip with 0 &lt; γ ≤ <i>T</i>. The argument principle applied to ξ, together with the functional equation, gives the Riemann–von Mangoldt formula: a smooth main term, plus the argument of ζ on the line.</p>
   <div class="sci-eq" data-tex="N(T)=\frac{\class{m6}{\theta(T)}}{\pi}+1+\class{m5}{S(T)},\qquad \class{m5}{S(T)}=\frac1\pi\arg\zeta\bigl(\tfrac12+iT\bigr),\qquad \frac{\theta(T)}{\pi}+1=\frac{T}{2\pi}\ln\frac{T}{2\pi e}+\frac78+O\!\left(\tfrac1T\right)"></div>
-  <p>The green staircase below counts the sign changes of <i>Z</i>. Each is a zero on the line, so the staircase is a lower bound for <i>N</i>(<i>T</i>). The lavender curve is the smooth part θ(<i>T</i>)/π + 1. The yellow trace at the bottom is the difference <i>S</i>(<i>T</i>) between the two, which stays within ±1 over the range of this page. Turing’s method uses bounds on <i>S</i>(<i>T</i>) to prove that a count is complete, and computer searches have used it far beyond this page: Platt and Trudgian (2021) report that every zero up to height 3·10<sup>12</sup> is on the line.</p>
+  <p>The green staircase below counts the sign changes of <i>Z</i>. Each is a zero on the line, so the staircase is a lower bound for <i>N</i>(<i>T</i>). The lavender curve is the smooth part θ(<i>T</i>)/π + 1. The yellow trace at the bottom is the difference <i>S</i>(<i>T</i>) between the two, which stays below about 1.01 in size over the range of this page (its largest value here is near 1.003). Turing’s method uses bounds on <i>S</i>(<i>T</i>) to prove that a count is complete, and computer searches have used it far beyond this page: Platt and Trudgian (2021) report that every zero up to height 3·10<sup>12</sup> is on the line.</p>
   <div class="demo" id="countDemo">
     <div class="stage wide"><canvas id="countCv" aria-label="The zero count N of T against the Riemann von Mangoldt formula"></canvas></div>
     <div class="side">

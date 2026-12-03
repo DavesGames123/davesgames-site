@@ -139,7 +139,7 @@ window.snSaver = {
     document.head.append(st);
     const canvas = document.createElement('canvas'); canvas.id = 'rzSaver'; document.body.append(canvas);
     const rr = E.rng((o.seed >>> 0) || ((Date.now() & 0xffffff) + 1));
-    S = { calm: Math.max(0, Math.min(1, o.calm ?? 0.7)), rng: rr, shots: buildShots(rr), i: 0, canvas, style: st, zeros: E.zeros(100),
+    S = { calm: Math.max(0, Math.min(1, o.calm ?? 0.7)), rng: rr, shots: buildShots(rr), i: 0, canvas, style: st, zeros: E.zeros(150),
       label: typeof o.label === 'function' ? o.label : () => {}, band: null, bandFn: null, bandAt: 0, shot: null };
     import('../../lib/saver-clear.js').then(m => { if (S) S.bandFn = m.plateBand; }).catch(() => {});
     nextShot();
