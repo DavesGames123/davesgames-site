@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>The Basel problem — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   THE BASEL PROBLEM  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   A scrolling explainer: why 1 + 1/4 + 1/9 + ... = pi^2/6. Six complete
+   proofs, each with its TeX steps and one live figure: Euler's sine
+   product, Fourier and Parseval, the double integral and its rotation,
+   Cauchy's cot^2 squeeze, Wastlund's lighthouses, and the coprime
+   probability through the Euler product. Then how fast the sum converges
+   (Euler–Maclaurin) and zeta(2k) from the Bernoulli numbers. A claim is
+   either computed in engine.js and tested in tests.mjs, or cited.
+
+   FILES
+     engine.js   every number: sums, Bernoulli, products, Fourier, quadrature,
+                 Cauchy, lighthouses, coprime counts   (no DOM)
+     charts.js   the canvas painters and the View host
+     main.js     binds the widgets, builds the TeX readouts, the saver hook
+     style.css   the article, the figures, the phone layout
+     tests.mjs   node tests of the numbers, the page links, a jsdom boot and
+                 a MathJax pass over every TeX string
+
+   FIGURES  (# marks a container main.js binds to)
+     #sineCv  #fouCv  #sqCv  #cauCv  #lhCv  #coCv  #cvCv  #zkCv
+
+   GREP MAP  (main.js)
+     grep -n 'function sineWidget'  and the same for fourier, square, cauchy,
+     light, coprime, converge, zetak;  grep -n 'window.snSaver'  the saver
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<meta name="description" content="Why 1 + 1/4 + 1/9 + ... equals pi squared over 6: six complete proofs with full TeX and a live figure each — Euler's sine product, Fourier and Parseval, a double integral, Cauchy's cotangent squeeze, Wästlund's lighthouses and the probability that two integers are coprime — plus Euler–Maclaurin and zeta at even integers.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+
+<div class="topbar">
+  <div class="brand">Stella Nova</div>
+  <div class="pagetitle">The Basel problem</div>
+</div>
+
+<article id="doc">
+<header class="hero">
+  <h1>The Basel problem</h1>
+  <div class="sci-eq big" data-tex="\class{m1}{\sum_{n=1}^{\infty}\frac{1}{n^{2}}}=\class{m1}{1+\frac14+\frac19+\frac1{16}+\cdots}\;=\;\class{m5}{\frac{\pi^{2}}{6}}\;=\;1.6449340668\ldots"></div>
+  <p class="lede">The squares of the whole numbers fit into a sum that stops growing. Pietro Mengoli asked for its value in 1650. Euler found it in 1734: it is π²/6, and a circle has appeared in a sum that has no circle in it. This page gives six complete proofs. They share almost nothing, and each one lands on the same number. Every proof has its steps in TeX and a figure you can drive.</p>
+  <nav class="toc" aria-label="The proofs">
+    <a href="#s-sine"><b>1</b> Euler’s sine product</a>
+    <a href="#s-fourier"><b>2</b> Fourier and Parseval</a>
+    <a href="#s-square"><b>3</b> A double integral</a>
+    <a href="#s-cauchy"><b>4</b> Cauchy’s squeeze</a>
+    <a href="#s-light"><b>5</b> Lighthouses</a>
+    <a href="#s-coprime"><b>6</b> Coprime pairs</a>
+    <a href="#s-speed"><b>7</b> How fast it converges</a>
+    <a href="#s-zeta2k"><b>8</b> Every even power</a>
+  </nav>
+  <p class="lede small">Colour means the same thing everywhere: <span class="m5">gold</span> for the target, <span class="m1">blue</span> for the approximation, <span class="m2">orange</span> for zeros and overshoot, <span class="m3">green</span> for the pieces, <span class="m4">pink</span> for the upper bound, <span class="m6">violet</span> for the new coordinates.</p>
+</header>
+
+<section id="s-sine">
+  <h2>1 · Euler’s sine product</h2>
+  <p>Euler’s idea, from 1734 (presented 5 December 1735; published as E41): a polynomial is the product of its linear factors, so let <span class="m5">sin(πx)/(πx)</span> be a polynomial of infinite degree. It is 1 at <i>x</i> = 0 and has simple zeros at every non-zero integer. Pair the zeros ±<i>n</i>:</p>
+  <div class="sci-eq" data-tex="\class{m5}{\frac{\sin \pi x}{\pi x}}\;=\;\class{m1}{\prod_{n=1}^{\infty}\Bigl(1-\frac{x}{n}\Bigr)\Bigl(1+\frac{x}{n}\Bigr)}\;=\;\class{m1}{\prod_{n=1}^{\infty}\Bigl(1-\frac{x^{2}}{n^{2}}\Bigr)}"></div>
+  <p><b>Step 1.</b> Expand the left side with the sine series.</p>
+  <div class="sci-eq" data-tex="\class{m5}{\frac{\sin \pi x}{\pi x}}=1-\frac{\pi^{2}}{3!}x^{2}+\frac{\pi^{4}}{5!}x^{4}-\cdots=1-\class{m5}{\frac{\pi^{2}}{6}}\,x^{2}+\frac{\pi^{4}}{120}\,x^{4}-\cdots"></div>
+  <p><b>Step 2.</b> Multiply out the right side. A term in <i>x</i>² comes from taking −<i>x</i>²/<i>n</i>² from one factor and 1 from all the others.</p>
+  <div class="sci-eq" data-tex="\class{m1}{\prod_{n\ge1}\Bigl(1-\frac{x^{2}}{n^{2}}\Bigr)}=1-\Bigl(\class{m1}{\sum_{n\ge1}\frac{1}{n^{2}}}\Bigr)x^{2}+\Bigl(\class{m6}{\sum_{m<n}\frac{1}{m^{2}n^{2}}}\Bigr)x^{4}-\cdots"></div>
+  <p><b>Step 3.</b> Two power series that are equal have equal coefficients. The coefficient of <i>x</i>² gives the answer:</p>
+  <div class="sci-eq" data-tex="\class{m1}{\sum_{n\ge1}\frac{1}{n^{2}}}=\class{m5}{\frac{\pi^{2}}{6}}\qquad\blacksquare"></div>
+  <p><b>A bonus from the next coefficient.</b> The <i>x</i>⁴ terms give the sum over pairs <i>m</i> &lt; <i>n</i>, which is half of the square of the sum minus the sum of fourth powers. Solve for ζ(4):</p>
+  <div class="sci-eq" data-tex="\class{m6}{\sum_{m<n}\frac{1}{m^{2}n^{2}}}=\frac12\Bigl(\zeta(2)^{2}-\zeta(4)\Bigr)=\frac{\pi^{4}}{120}\quad\Longrightarrow\quad\zeta(4)=\frac{\pi^{4}}{36}-\frac{\pi^{4}}{60}=\frac{\pi^{4}}{90}"></div>
+
+  <div class="demo" id="sineDemo">
+    <div class="board wide"><canvas id="sineCv" aria-label="Partial products of the sine product against sin(pi x)/(pi x)"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="lab m1">N</span><input type="range" id="sineN" min="1" max="40" value="3" aria-label="Number of factors"><output id="sineNv">3</output></label>
+      <div class="btns"><button id="sinePlay" class="acc">Play</button></div>
+      <div class="sci-eq small" id="sineTex"></div>
+      <p class="hint">Blue is the product of the first <i>N</i> factors, gold is the sine. The orange dots are the zeros the product already has: filled for <i>n</i> ≤ <i>N</i>, hollow for the rest. The x² coefficient of the product is minus the partial sum, and it creeps towards −π²/6.</p>
+    </div>
+  </div>
+
+  <aside class="note">
+    <p><b>What makes it rigorous.</b> Euler had no theorem that an entire function is the product over its zeros, and it is false in general: <i>e</i><sup><i>z</i></sup> sin <i>z</i> has the same zeros as sin <i>z</i>. Two facts close the gap.</p>
+    <div class="sci-eq small" data-tex="\sin\pi z=\pi z\prod_{n=1}^{\infty}\Bigl(1-\frac{z}{n}\Bigr)e^{z/n}\Bigl(1+\frac{z}{n}\Bigr)e^{-z/n}\cdot e^{g(z)}\quad(\text{Weierstrass}),\qquad g\ \text{entire}"></div>
+    <p>Sin πz has order 1, so Hadamard’s refinement makes <i>g</i> a polynomial of degree at most 1, <i>g</i>(<i>z</i>) = <i>az</i> + <i>b</i>. The factors <i>e</i><sup>±<i>z</i>/<i>n</i></sup> cancel in pairs, and sin πz / (πz) is even with value 1 at 0, so <i>a</i> = <i>b</i> = 0. A second route avoids Hadamard: integrate the partial-fraction series of π cot πz term by term, which is allowed because it converges uniformly on compact sets away from the integers. Then Σ <i>x</i>²/<i>n</i>² converges, so the product converges to an entire function, and its Taylor coefficients can be read off one by one.</p>
+  </aside>
+</section>
+
+<section id="s-fourier">
+  <h2>2 · Fourier series and Parseval</h2>
+  <p>Expand the function <span class="m1"><i>f</i>(<i>x</i>) = <i>x</i></span> on (−π, π) in sines. It is odd, so only sines appear. Integrate by parts:</p>
+  <div class="sci-eq" data-tex="\class{m1}{b_{n}}=\frac{1}{\pi}\int_{-\pi}^{\pi}x\sin nx\,dx=\frac{1}{\pi}\Bigl[-\frac{x\cos nx}{n}\Bigr]_{-\pi}^{\pi}+\frac{1}{n\pi}\underbrace{\int_{-\pi}^{\pi}\cos nx\,dx}_{=0}=\class{m1}{\frac{2(-1)^{n+1}}{n}}"></div>
+  <div class="sci-eq" data-tex="x\;\sim\;\class{m1}{2\Bigl(\sin x-\frac{\sin 2x}{2}+\frac{\sin 3x}{3}-\cdots\Bigr)}"></div>
+  <p>The trigonometric system is complete in <i>L</i>²(−π, π), so Parseval’s identity holds for every square-integrable <i>f</i>: the energy of the function equals the energy of its coefficients. No pointwise convergence is needed, and the jump at ±π does not matter.</p>
+  <div class="sci-eq" data-tex="\frac{1}{\pi}\int_{-\pi}^{\pi}f(x)^{2}\,dx=\sum_{n=1}^{\infty}b_{n}^{2}\qquad\text{left: }\frac{1}{\pi}\cdot\frac{2\pi^{3}}{3}=\frac{2\pi^{2}}{3},\qquad\text{right: }\sum_{n\ge1}\frac{4}{n^{2}}=4\,\class{m3}{\sum_{n\ge1}\frac{1}{n^{2}}}"></div>
+  <div class="sci-eq" data-tex="4\,\class{m3}{\sum_{n\ge1}\frac{1}{n^{2}}}=\frac{2\pi^{2}}{3}\quad\Longrightarrow\quad\class{m3}{\sum_{n\ge1}\frac{1}{n^{2}}}=\class{m5}{\frac{\pi^{2}}{6}}\qquad\blacksquare"></div>
+  <p>The same series evaluated at <i>x</i> = π/2 gives 2(1 − 1/3 + 1/5 − ⋯) = π/2, which is Gregory and Leibniz’s series for π/4. The figure shows the sums <span class="m1"><i>S<sub>N</sub></i></span> of the first <i>N</i> terms, and under them the energy bars <i>b<sub>n</sub></i>²/4 = 1/<i>n</i>², stacked into a running total that climbs to π²/6.</p>
+
+  <div class="demo" id="fouDemo">
+    <div class="board tall"><canvas id="fouCv" aria-label="Fourier partial sums of x and the energy bars"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="lab m1">N</span><input type="range" id="fouN" min="1" max="80" value="3" aria-label="Number of harmonics"><output id="fouNv">3</output></label>
+      <div class="btns"><button id="fouPlay" class="acc">Play</button></div>
+      <div class="sci-eq small" id="fouTex"></div>
+      <p class="hint">The partial sums overshoot the jump at π and the overshoot does not shrink: the peak tends to 2 Si(π) = 1.17898 π, about 9% of the jump above the end of the line, whatever <i>N</i> is. Wilbraham found this in 1848 and Gibbs saw it again in 1898. The overshoot gets narrower, so the energy still converges.</p>
+    </div>
+  </div>
+  <div class="sci-eq small" data-tex="\lim_{N\to\infty}\max_{x}\,\class{m1}{S_{N}(x)}=2\,\mathrm{Si}(\pi)=2\int_{0}^{\pi}\frac{\sin t}{t}\,dt=\class{m2}{1.17898}\,\pi"></div>
+</section>
+
+<section id="s-square">
+  <h2>3 · A double integral</h2>
+  <p>This is the proof of Calabi, Beukers and Kolk (their paper is on the integral for ζ(2) and its higher-dimensional cousins). Expand the integrand as a geometric series in <span class="m1"><i>xy</i></span> and integrate each term over the unit square. Every term is positive, so the sum and the integral can be swapped.</p>
+  <div class="sci-eq" data-tex="\class{m5}{I}=\int_{0}^{1}\!\!\int_{0}^{1}\frac{dx\,dy}{1-xy}=\sum_{k=0}^{\infty}\int_{0}^{1}\!\!\int_{0}^{1}(xy)^{k}\,dx\,dy=\sum_{k=0}^{\infty}\frac{1}{(k+1)^{2}}=\class{m1}{\zeta(2)}"></div>
+  <p>Now compute <span class="m5"><i>I</i></span> in a different way. Turn the square by 45°:</p>
+  <div class="sci-eq" data-tex="\class{m6}{u}=\frac{x+y}{2},\quad \class{m6}{v}=\frac{y-x}{2},\qquad x=u-v,\quad y=u+v,\qquad \Bigl|\frac{\partial(x,y)}{\partial(u,v)}\Bigr|=\begin{vmatrix}1&-1\\1&1\end{vmatrix}=2,\qquad 1-xy=1-\class{m6}{u}^{2}+\class{m6}{v}^{2}"></div>
+  <p>The square becomes a diamond with corners (0, 0), (½, −½), (1, 0), (½, ½). Cut it at <span class="m6"><i>u</i></span> = ½ into a left triangle <span class="m3"><i>A</i></span> and a right triangle <span class="m1"><i>B</i></span>, and use the symmetry <span class="m6"><i>v</i></span> → −<span class="m6"><i>v</i></span>. The inner integral is an arctangent, since ∫<sub>0</sub><sup><i>a</i></sup> dv/(<i>c</i>² + <i>v</i>²) = (1/<i>c</i>) arctan(<i>a</i>/<i>c</i>) with <i>c</i> = √(1 − <i>u</i>²).</p>
+  <div class="sci-eq" data-tex="\class{m5}{I}=\class{m3}{4\int_{0}^{1/2}\frac{1}{\sqrt{1-u^{2}}}\arctan\frac{u}{\sqrt{1-u^{2}}}\,du}\;+\;\class{m1}{4\int_{1/2}^{1}\frac{1}{\sqrt{1-u^{2}}}\arctan\frac{1-u}{\sqrt{1-u^{2}}}\,du}"></div>
+  <p>Put <i>u</i> = sin <i>θ</i>, so <i>du</i>/√(1 − <i>u</i>²) = <i>dθ</i>. In <span class="m3"><i>A</i></span> the arctangent is arctan(tan <i>θ</i>) = <i>θ</i>. In <span class="m1"><i>B</i></span> it is arctan((1 − sin <i>θ</i>)/cos <i>θ</i>), and (1 − sin <i>θ</i>)/cos <i>θ</i> = tan(π/4 − <i>θ</i>/2), so it is π/4 − <i>θ</i>/2. Everything is a polynomial in <i>θ</i>:</p>
+  <div class="sci-eq" data-tex="\class{m3}{4\int_{0}^{\pi/6}\theta\,d\theta=\frac{\pi^{2}}{18}},\qquad\class{m1}{4\int_{\pi/6}^{\pi/2}\Bigl(\frac{\pi}{4}-\frac{\theta}{2}\Bigr)d\theta=\frac{\pi^{2}}{9}},\qquad \class{m5}{I}=\frac{\pi^{2}}{18}+\frac{\pi^{2}}{9}=\class{m5}{\frac{\pi^{2}}{6}}\quad\blacksquare"></div>
+
+  <div class="demo" id="sqDemo">
+    <div class="board"><canvas id="sqCv" aria-label="The integrand on the unit square, and the 45 degree turn"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="lab m6">turn</span><input type="range" id="sqRot" min="0" max="100" value="0" aria-label="Rotation of the square"><output id="sqRotv">0°</output></label>
+      <label class="ctl"><span class="lab m1">K</span><input type="range" id="sqK" min="1" max="41" value="41" aria-label="Number of terms of the geometric series"><output id="sqKv">all</output></label>
+      <div class="seg" id="sqMode" aria-label="View"><button data-v="colour" class="on">Colour</button><button data-v="height">Height</button></div>
+      <div class="btns"><button id="sqPlay" class="acc">Turn it</button></div>
+      <div class="sci-eq small" id="sqTex"></div>
+      <p class="hint">The colour is the integrand with its first <i>K</i> terms, 1 + <i>xy</i> + (<i>xy</i>)² + …, brightest where <i>xy</i> is near 1. Its integral is the <i>K</i>-th partial sum of the Basel series. Drag the turn slider to see the diamond; the green and blue diagonals are the two cuts.</p>
+    </div>
+  </div>
+</section>
+
+<section id="s-cauchy">
+  <h2>4 · Cauchy’s squeeze</h2>
+  <p>This proof uses only trigonometry and a limit. Fix <i>m</i> and look at the <i>m</i> angles <span class="m6"><i>θ<sub>k</sub></i></span> = <i>k</i>π/(2<i>m</i> + 1), <i>k</i> = 1, …, <i>m</i>.</p>
+  <p><b>Step 1.</b> By de Moivre, sin((2<i>m</i> + 1)<i>θ</i>) is the imaginary part of (cos <i>θ</i> + <i>i</i> sin <i>θ</i>)<sup>2<i>m</i>+1</sup>. Take the odd terms of the binomial expansion and factor out sin<sup>2<i>m</i>+1</sup><i>θ</i>:</p>
+  <div class="sci-eq" data-tex="\sin\bigl((2m+1)\theta\bigr)=\sin^{2m+1}\theta\;\cdot\;\class{m6}{P_{m}}\bigl(\cot^{2}\theta\bigr),\qquad \class{m6}{P_{m}}(t)=\sum_{j=0}^{m}(-1)^{j}\binom{2m+1}{2j+1}\,t^{\,m-j}"></div>
+  <p><b>Step 2.</b> At <span class="m6"><i>θ<sub>k</sub></i></span> the left side is 0 and sin <i>θ<sub>k</sub></i> ≠ 0, so <i>P<sub>m</sub></i>(cot²<i>θ<sub>k</sub></i>) = 0. The numbers cot²<i>θ<sub>k</sub></i> are <i>m</i> distinct values (cot falls on (0, π/2)) and <i>P<sub>m</sub></i> has degree <i>m</i>, so they are all of its roots. Vieta’s formula gives their sum from the first two coefficients:</p>
+  <div class="sci-eq" data-tex="\class{m1}{\sum_{k=1}^{m}\cot^{2}\theta_{k}}=\frac{\binom{2m+1}{3}}{\binom{2m+1}{1}}=\class{m1}{\frac{m(2m-1)}{3}},\qquad \class{m4}{\sum_{k=1}^{m}\csc^{2}\theta_{k}}=m+\frac{m(2m-1)}{3}=\class{m4}{\frac{2m(m+1)}{3}}"></div>
+  <p><b>Step 3.</b> For 0 &lt; <i>x</i> &lt; π/2 we have sin <i>x</i> &lt; <i>x</i> &lt; tan <i>x</i>, so</p>
+  <div class="sci-eq" data-tex="\class{m1}{\cot^{2}x}\;<\;\class{m5}{\frac{1}{x^{2}}}\;<\;\class{m4}{\csc^{2}x}"></div>
+  <p>Put <i>x</i> = <i>θ<sub>k</sub></i>, add over <i>k</i>, and multiply by π²/(2<i>m</i> + 1)²:</p>
+  <div class="sci-eq" data-tex="\class{m1}{\frac{\pi^{2}\,m(2m-1)}{3(2m+1)^{2}}}\;<\;\class{m5}{\sum_{k=1}^{m}\frac{1}{k^{2}}}\;<\;\class{m4}{\frac{\pi^{2}\cdot 2m(m+1)}{3(2m+1)^{2}}}"></div>
+  <p><b>Step 4.</b> As <i>m</i> → ∞ both bounds tend to π²·2/12 = π²/6. The sum between them is squeezed:</p>
+  <div class="sci-eq" data-tex="\class{m5}{\sum_{k=1}^{\infty}\frac{1}{k^{2}}}=\class{m5}{\frac{\pi^{2}}{6}}\qquad\blacksquare"></div>
+
+  <div class="demo" id="cauDemo">
+    <div class="board tall"><canvas id="cauCv" aria-label="The three curves and the squeezed sums"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="lab m6">m</span><input type="range" id="cauM" min="1" max="40" value="4" aria-label="Number of angles"><output id="cauMv">4</output></label>
+      <div class="btns"><button id="cauPlay" class="acc">Play</button></div>
+      <div class="sci-eq small" id="cauTex"></div>
+      <p class="hint">Top: the three curves and the angles θ<sub>k</sub> as dots. Bottom: the lower bound, the true sum and the upper bound for <i>m</i> = 1 to 40. The gold dashed line is π²/6.</p>
+    </div>
+  </div>
+</section>
+
+<section id="s-light">
+  <h2>5 · Lighthouses</h2>
+  <p>Johan Wästlund’s proof (“Summing inverse squares by euclidean geometry”, 2010) turns the sum into the light of stars on a circle. The figures here are drawn from the construction, not copied from anywhere. The one new fact is a lemma from school geometry.</p>
+  <p><b>Inverse Pythagoras.</b> In a right triangle with legs <i>a</i> and <i>b</i>, hypotenuse <i>c</i> and altitude <i>h</i> from the right angle, the area is ½<i>ab</i> = ½<i>ch</i> and <i>c</i>² = <i>a</i>² + <i>b</i>², so</p>
+  <div class="sci-eq" data-tex="\class{m3}{\frac{1}{h^{2}}}=\frac{c^{2}}{a^{2}b^{2}}=\frac{a^{2}+b^{2}}{a^{2}b^{2}}=\class{m1}{\frac{1}{a^{2}}}+\class{m1}{\frac{1}{b^{2}}}"></div>
+  <p>Read 1/<i>d</i>² as the brightness of a lamp at distance <i>d</i>. At a point <i>P</i> that sees two lamps <i>A</i> and <i>B</i> at a right angle, the two lamps give exactly as much light as one lamp at the foot <i>H</i> of the perpendicular from <i>P</i> to <i>AB</i>.</p>
+  <p><b>The setup.</b> Put <i>N</i> = 2<sup><i>j</i></sup> equal lamps evenly on a circle whose circumference is <i>N</i>, so neighbours are 1 apart along the circle. Let <i>P</i> be a point on the circle at arc distance <span class="m1"><i>x</i></span> from a lamp, and let <span class="m5"><i>f<sub>N</sub></i>(<i>x</i>)</span> be the total light at <i>P</i>.</p>
+  <p><b>Merge.</b> Opposite lamps are the ends of a diameter, so they are seen from <i>P</i> at a right angle (Thales). Replace each such pair by the foot of the perpendicular from <i>P</i> to that diameter. The light at <i>P</i> is unchanged. Each foot is also seen at a right angle from <i>O</i> and <i>P</i>, so it lies on the circle with diameter <i>OP</i>: half the size, circumference <i>N</i>/2. By the inscribed-angle theorem, the arc from <i>P</i> to the <i>k</i>-th foot on the new circle is again <i>x</i> − <i>k</i>. So there are <i>N</i>/2 lamps spaced 1 apart and <i>P</i> is still at distance <i>x</i>:</p>
+  <div class="sci-eq" data-tex="\class{m5}{f_{N}(x)}=\class{m5}{f_{N/2}(x)}=\cdots=\class{m5}{f_{1}(x)}"></div>
+  <p><b>One lamp.</b> A circle of circumference 1 has diameter 1/π. A lamp at arc distance <i>x</i> is seen along the chord (1/π) sin(π<i>x</i>), so</p>
+  <div class="sci-eq" data-tex="\class{m5}{f_{N}(x)}=\Bigl(\frac{\pi}{\sin\pi x}\Bigr)^{2}\qquad\text{for every }N=2^{j}"></div>
+  <p><b>Let the circle grow.</b> The lamp at arc distance <i>n</i> − <i>x</i> (|<i>n</i> − <i>x</i>| ≤ <i>N</i>/2) is at chord (<i>N</i>/π) sin(π(<i>n</i> − <i>x</i>)/<i>N</i>). As <i>N</i> → ∞ its light tends to 1/(<i>n</i> − <i>x</i>)². Since sin <i>t</i> ≥ 2<i>t</i>/π on [0, π/2], each term is at most (π²/4)/(<i>n</i> − <i>x</i>)², which is summable, so the limit can be taken term by term:</p>
+  <div class="sci-eq" data-tex="\sum_{n=-\infty}^{\infty}\frac{1}{(n-\class{m1}{x})^{2}}=\Bigl(\frac{\pi}{\sin\pi x}\Bigr)^{2}"></div>
+  <p><b>Evaluate at x = ½.</b> Then sin(π/2) = 1, and each odd number <i>m</i> = 2<i>n</i> − 1 occurs once with each sign:</p>
+  <div class="sci-eq" data-tex="\pi^{2}=\sum_{n\in\mathbb{Z}}\frac{4}{(2n-1)^{2}}=8\,\class{m3}{\sum_{m\ \mathrm{odd}>0}\frac{1}{m^{2}}}\quad\Longrightarrow\quad\class{m3}{\sum_{m\ \mathrm{odd}}\frac{1}{m^{2}}}=\frac{\pi^{2}}{8}"></div>
+  <p>The even terms are a quarter of the whole sum: ζ(2) = (odd terms) + ζ(2)/4, so ζ(2) = (4/3)(π²/8):</p>
+  <div class="sci-eq" data-tex="\zeta(2)=\frac43\cdot\frac{\pi^{2}}{8}=\class{m5}{\frac{\pi^{2}}{6}}\qquad\blacksquare"></div>
+
+  <div class="demo" id="lhDemo">
+    <div class="board"><canvas id="lhCv" aria-label="Lamps on a circle merging into feet of perpendiculars"></canvas></div>
+    <div class="side">
+      <div class="seg" id="lhN" aria-label="Number of lamps"><button data-v="4">4</button><button data-v="8" class="on">8</button><button data-v="16">16</button><button data-v="32">32</button></div>
+      <label class="ctl"><span class="lab m1">x</span><input type="range" id="lhX" min="5" max="95" value="35" aria-label="Position of P"><output id="lhXv">0.35</output></label>
+      <div class="btns" id="lhStep"><button data-k="back">Back</button><button data-k="next" class="acc">Merge</button><button data-k="reset">Reset</button></div>
+      <div class="sci-eq small" id="lhTex"></div>
+      <p class="hint" id="lhCap"></p>
+    </div>
+  </div>
+</section>
+
+<section id="s-coprime">
+  <h2>6 · The probability that two numbers are coprime</h2>
+  <p>This one runs the other way: it does not find ζ(2), it shows where 1/ζ(2) = 6/π² appears. Pick two whole numbers at random. How likely is it that they share no factor? The statement that can be proved is a limit:</p>
+  <div class="sci-eq" data-tex="\lim_{N\to\infty}\frac{1}{N^{2}}\,\bigl|\{(a,b)\in[1,N]^{2}:\gcd(a,b)=1\}\bigr|=\class{m5}{\frac{1}{\zeta(2)}}=\class{m5}{\frac{6}{\pi^{2}}}\approx 0.6079"></div>
+  <p><b>Step 1: one prime.</b> A prime <i>p</i> divides both numbers when each is a multiple of <i>p</i>. One number in <i>p</i> is, so the chance is 1/<i>p</i>², and the chance that <i>p</i> does not divide both is <span class="m1">1 − 1/<i>p</i>²</span>. Divisibility by different primes is independent: by the Chinese remainder theorem, being divisible by <i>p</i><sub>1</sub>, …, <i>p<sub>r</sub></i> is divisibility by their product.</p>
+  <div class="sci-eq" data-tex="\class{m1}{1-\frac{1}{p^{2}}}\quad\text{for each prime }p;\qquad\Pr[\gcd=1]=\class{m1}{\prod_{p\ \text{prime}}\Bigl(1-\frac{1}{p^{2}}\Bigr)}"></div>
+  <p><b>Step 2: the Euler product.</b> Expand each factor as a geometric series and multiply. Unique factorisation says every <i>n</i> appears exactly once as a product of prime powers:</p>
+  <div class="sci-eq" data-tex="\prod_{p}\Bigl(1+\frac{1}{p^{2}}+\frac{1}{p^{4}}+\cdots\Bigr)=\sum_{n=1}^{\infty}\frac{1}{n^{2}}\quad\Longrightarrow\quad\class{m1}{\prod_{p}\Bigl(1-\frac{1}{p^{2}}\Bigr)}=\frac{1}{\zeta(2)}"></div>
+  <p><b>Step 3: make it exact.</b> Count pairs with the Möbius function: μ(<i>d</i>) is 0 if <i>d</i> has a square factor, otherwise (−1)<sup>number of prime factors</sup>. Inclusion and exclusion over common divisors gives an exact count, and its error is of order <i>N</i> log <i>N</i>, small beside <i>N</i>²:</p>
+  <div class="sci-eq" data-tex="\bigl|\{\gcd=1\}\bigr|=\sum_{d=1}^{N}\mu(d)\Bigl\lfloor\frac{N}{d}\Bigr\rfloor^{2},\qquad\Bigl|\,\bigl|\{\gcd=1\}\bigr|-\frac{N^{2}}{\zeta(2)}\Bigr|\le 2N(1+\ln N)+N"></div>
+  <p>With ζ(2) = π²/6 from any of the proofs above, 1/ζ(2) = 6/π². There is no uniform probability on all the integers, so “probability” here means this limit of densities.</p>
+
+  <div class="demo" id="coDemo">
+    <div class="board"><canvas id="coCv" aria-label="Visible lattice points and a Monte Carlo estimate"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="lab m1">sieve</span><input type="range" id="coSieve" min="0" max="15" value="0" aria-label="Number of primes sieved"><output id="coSieveV">0 primes</output></label>
+      <div class="btns"><button id="coRun" class="acc">Sample</button><button id="coReset">Reset</button></div>
+      <div class="sci-eq small" id="coTex"></div>
+      <div class="sci-eq small" id="coMcTex"></div>
+      <p class="hint">Left: the lattice points (<i>a</i>, <i>b</i>) with 1 ≤ <i>a</i>, <i>b</i> ≤ 40. A point is visible from the origin exactly when gcd(<i>a</i>, <i>b</i>) = 1. Sieving by the prime 2 removes every point with both coordinates even, a fraction 1/4, and each further prime removes its 1/<i>p</i>² share. Right: random pairs up to 10⁶ and the running estimate, with its 3σ funnel.</p>
+    </div>
+  </div>
+</section>
+
+<section id="s-speed">
+  <h2>7 · How fast it converges, and how Euler got digits</h2>
+  <p>The partial sums creep. Compare the tail with two telescoping sums: 1/<i>n</i>² is less than 1/(<i>n</i>(<i>n</i> − 1)) and more than 1/(<i>n</i>(<i>n</i> + 1)), so</p>
+  <div class="sci-eq" data-tex="\class{m1}{\frac{1}{N+1}}\;<\;\class{m5}{\sum_{n>N}\frac{1}{n^{2}}}\;<\;\class{m4}{\frac{1}{N}},\qquad S_{N}=\sum_{n\le N}\frac1{n^{2}}"></div>
+  <p>The error is about 1/<i>N</i>. Ten digits by direct addition would need 10¹⁰ terms. Euler did not add that many. He found the summation formula that Maclaurin found independently, and with it the tail has an asymptotic series in the Bernoulli numbers <i>B</i><sub>2<i>k</i></sub> (1/6, −1/30, 1/42, …):</p>
+  <div class="sci-eq" data-tex="\class{m5}{\zeta(2)}=S_{N}+\class{m1}{\frac{1}{N}}\class{m2}{-\frac{1}{2N^{2}}}\class{m3}{+\frac{1}{6N^{3}}}\class{m4}{-\frac{1}{30N^{5}}}+\frac{1}{42N^{7}}-\cdots,\qquad\text{general term }\frac{B_{2k}}{N^{2k+1}}"></div>
+  <p>Take only <i>S</i><sub>10</sub>, ten terms, and add the first four correction terms. The figure shows the result digit by digit. Each added term gains about two digits at <i>N</i> = 10.</p>
+
+  <div class="demo" id="cvDemo">
+    <div class="board tall"><canvas id="cvCv" aria-label="Partial sums and the error of Euler-Maclaurin estimates"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="lab m1">N</span><input type="range" id="cvN" min="0" max="300" value="100" aria-label="Number of terms"><output id="cvNv">10</output></label>
+      <div class="seg" id="cvTerms" aria-label="Correction terms"><button data-v="0">1/N</button><button data-v="1">+ 1/2N²</button><button data-v="2">+ 1/6N³</button><button data-v="3" class="on">− 1/30N⁵</button><button data-v="4">+ 1/42N⁷</button><button data-v="5">− 1/30N⁹</button></div>
+      <div class="sci-eq small" id="cvTex"></div>
+      <div class="digits" id="cvTable"></div>
+      <p class="hint">Top: <i>S<sub>N</sub></i> with the bracket 1/(<i>N</i> + 1) to 1/<i>N</i> that holds π²/6. Bottom: the error on log axes for the plain sum and for each estimate with more correction terms. The estimates stop at 10⁻¹⁶, where double precision ends.</p>
+    </div>
+  </div>
+</section>
+
+<section id="s-zeta2k">
+  <h2>8 · Every even power</h2>
+  <p>The sine product gives all of the even values at once. Take the logarithmic derivative of the product and expand each term as a geometric series:</p>
+  <div class="sci-eq" data-tex="\pi x\cot\pi x=1-2\sum_{n\ge1}\frac{x^{2}}{n^{2}-x^{2}}=1-2\sum_{k\ge1}\class{m5}{\zeta(2k)}\,x^{2k}"></div>
+  <p>The cotangent also has a series in the Bernoulli numbers, <i>x</i> cot <i>x</i> = Σ (−1)<sup><i>k</i></sup> 2<sup>2<i>k</i></sup><i>B</i><sub>2<i>k</i></sub> <i>x</i><sup>2<i>k</i></sup>/(2<i>k</i>)!. Compare the coefficients:</p>
+  <div class="sci-eq" data-tex="\class{m5}{\zeta(2k)}=\frac{(2\pi)^{2k}\,\class{m3}{|B_{2k}|}}{2\,(2k)!},\qquad\class{m3}{B_{2}=\tfrac16,\ B_{4}=-\tfrac1{30},\ B_{6}=\tfrac1{42},\ B_{8}=-\tfrac1{30},\ B_{10}=\tfrac5{66},\ \dots}"></div>
+  <p>Pick <i>k</i>. The table is computed exactly in whole-number arithmetic, and the bar chart shows how quickly ζ(2<i>k</i>) falls to 1.</p>
+  <div class="demo" id="zkDemo">
+    <div class="board"><canvas id="zkCv" aria-label="zeta(2k) minus 1"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="lab m5">k</span><input type="range" id="zkK" min="1" max="10" value="1" aria-label="k"><output id="zkKv">1</output></label>
+      <div class="sci-eq small" id="zkTex"></div>
+      <div class="sci-eq small" id="zkTable"></div>
+      <p class="hint">No such closed form is known for odd arguments. Apéry proved in 1978 that ζ(3) is irrational.</p>
+    </div>
+  </div>
+  <p class="more">The same function, with a complex variable, is on the <a href="../riemann-zeta/">Riemann zeta page</a>: its zeros, its analytic continuation and its Euler product on the whole plane.</p>
+</section>
+
+<section id="s-sources">
+  <h2>Sources</h2>
+  <ul class="refs">
+    <li>L. Euler, <i>De summis serierum reciprocarum</i> (E41), Commentarii academiae scientiarum Petropolitanae 7 (1740), 123–134; presented to the St Petersburg Academy on 5 December 1735. The sine product proof (section 1). <a href="https://scholarlycommons.pacific.edu/euler-works/41/" target="_blank" rel="noopener">Euler Archive</a>.</li>
+    <li>L. Euler, <i>De summis serierum reciprocarum ex potestatibus numerorum naturalium ortarum dissertatio altera</i> (E61), Miscellanea Berolinensia 7 (1743), 172–192. The follow-up on sums of reciprocal powers.</li>
+    <li>J. Wästlund, <a href="https://www.math.chalmers.se/~wastlund/Cosmic.pdf" target="_blank" rel="noopener"><i>Summing inverse squares by euclidean geometry</i></a>, Chalmers University of Technology, 8 December 2010: the circle of stars and the inverse Pythagorean theorem (section 5). The figures and the wording on this page are the page’s own.</li>
+    <li>D. Kalman, <i>Six ways to sum a series</i>, The College Mathematics Journal 24 (1993), 402–421.</li>
+    <li>M. Aigner and G. M. Ziegler, <i>Proofs from THE BOOK</i>, Springer, chapter “Three times π²/6”.</li>
+    <li>F. Beukers, E. Calabi and J. A. Kolk, <i>Sums of generalized harmonic series and volumes</i>, Nieuw Archief voor Wiskunde (1993): the rotation in section 3.</li>
+    <li>T. M. Apostol, <i>A proof that Euler missed: evaluating ζ(2) the easy way</i>, The Mathematical Intelligencer 5 (1983), 59–60: the double integral.</li>
+    <li>E. M. Stein and R. Shakarchi, <i>Complex Analysis</i>, Princeton University Press, chapter 5 (Weierstrass and Hadamard factorisation, the product for sin πz).</li>
+    <li>G. H. Hardy and E. M. Wright, <i>An Introduction to the Theory of Numbers</i>, Theorems 331 and 332 (the density of coprime pairs). Y. Lei and J. B. Kadane, <a href="https://projecteuclid.org/journals/statistical-science/volume-35/issue-2/On-the-Probability-That-Two-Random-Integers-Are-Coprime/10.1214/19-STS737.full" target="_blank" rel="noopener"><i>On the probability that two random integers are coprime</i></a>, Statistical Science 35 (2020), on what “probability” means here.</li>
+    <li>NIST Digital Library of Mathematical Functions, <a href="https://dlmf.nist.gov/25.6" target="_blank" rel="noopener">§25.6</a> (equation 25.6.2, ζ(2<i>n</i>) with Bernoulli numbers) and §2.10(i) (the Euler–Maclaurin formula).</li>
+    <li>R. Apéry, <i>Irrationalité de ζ(2) et ζ(3)</i>, Astérisque 61 (1979), 11–13.</li>
+    <li>The history of the problem (Mengoli, 1650): <a href="https://en.wikipedia.org/wiki/Basel_problem" target="_blank" rel="noopener">Basel problem</a>, Wikipedia.</li>
+    <li>Every number on this page, the identities in sections 1–6 and the Monte Carlo run are computed again by the page’s tests (tests.mjs).</li>
+  </ul>
+</section>
+</article>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
