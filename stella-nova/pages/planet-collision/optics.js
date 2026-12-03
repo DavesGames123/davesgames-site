@@ -48,7 +48,10 @@
 //           blackbodyLUT, hg, phase, PHASE, SMOKE, smokeWeights, vapourCap,
 //           condensed, skinCap, skinT, crustShare, glowRadiance,
 //           matterState, geotherm, GEOTHERM, TONE, acesFit, toneMap, EXPOSE,
-//           adaptExposure
+//           adaptExposure, lambertPhase, planetshineRatio, impactFlash
+//
+//  PLANETSHINE and IMPACT FLASH (end of file): the light that a lit body
+//  throws on its neighbour, and the two-sprite flash at contact.
 //
 //  grep -n targets: "export function blackbodyRGB", "export function hg",
 //  "export const PHASE", "export const SMOKE", "export function smokeWeights",
@@ -195,4 +198,38 @@ export function adaptExposure(prev, meanLum, dt, e = EXPOSE) {
   const target = Math.min(e.max, Math.max(e.min, e.key / Math.max(meanLum, 1e-6)));
   if (!(prev > 0)) return target;
   return prev + (target - prev) * (1 - Math.exp(-Math.max(dt, 0) / e.tau));
+}
+
+// PLANETSHINE (shaders/shade.wgsl fn planetshine). The sunlight that a lit
+// Lambert sphere (radius R, distance d from the receiver, albedo a) throws
+// back, as a share of the sun's irradiance on a surface that faces it:
+// a (2/3) phi(alpha) (R/d)^2, phi(alpha) = (sin a + (pi - a) cos a) / pi,
+// alpha the phase angle (cosA = the sun direction . the direction from the
+// sphere's centre to the receiver). Capped at 0.25 as the shader does.
+export function lambertPhase(cosA) {
+  const c = Math.min(1, Math.max(-1, cosA)), a = Math.acos(c);
+  return (Math.sin(a) + (Math.PI - a) * c) / Math.PI;
+}
+export function planetshineRatio(R, d, cosA, albedo = 0.3) {
+  if (!(d > 1.05 * R)) return 0;
+  return Math.min(albedo * (2 / 3) * lambertPhase(cosA) * (R / d) * (R / d), 0.25);
+}
+
+// IMPACT FLASH (main.js frame events, shaders/debris.wgsl fs_flash). s is
+// the wall time in s since the first contact; vKms the impact speed and R1
+// the impactor radius (code). Two sprites: the contact flash (6500 K falling
+// to 4200 K, gone in about 2 s) and the fireball afterglow (a cooler, wider
+// one that lasts about 6 s: 3800 K falling to 2600 K). The blast radius
+// grows as (1 + s / s0)^(2/5), the exponent of a Sedov-Taylor blast
+// (R ~ t^(2/5)). The peak scales with the impact speed (specific energy
+// ~ v^2, so the brightness ~ v: a square-root law keeps it in range).
+// Drawn, not simulated: the solver has no radiation.
+export function impactFlash(s, vKms, R1) {
+  const k = Math.min(1.6, Math.max(0.6, Math.sqrt(Math.max(vKms, 1) / 10)));
+  const t = Math.max(s, 0), out = [];
+  const I1 = 5 * k * Math.exp(-t / 0.5);
+  if (I1 > 0.05) out.push({ r: 0.45 * R1 * Math.pow(1 + t / 0.35, 0.4), I: I1, T: 4200 + 2300 * Math.exp(-t / 0.5) });
+  const I2 = 0.9 * k * Math.exp(-t / 2.2);
+  if (I2 > 0.05) out.push({ r: 0.9 * R1 * Math.pow(1 + t / 1.5, 0.4), I: I2, T: 2600 + 1200 * Math.exp(-t / 2) });
+  return out;
 }
