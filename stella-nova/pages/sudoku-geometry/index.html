@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Sudoku Geometry — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   SUDOKU GEOMETRY  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   A scrolling explainer of the set theory under the sudoku grid. It starts
+   at the Phistomefel ring (Numberphile, Jan 2024, with Simon Anthony) and
+   proves it from one general statement, the weighted house theorem. Then
+   it covers rows against columns, the symmetry group and the grid counts,
+   Gurth's symmetry theorem, and the sudoku graph. Every claim is either
+   proved on the page or cited. No GPU is used.
+
+   FILES
+     engine.js   grids, solver, weights, presets, symmetry moves,
+                 symmetric puzzles  (no DOM)
+     grid.js     drawGrid and GridView: the 9x9 canvas painter
+     main.js     the four widgets, the TeX readouts, the saver hook
+     style.css   the article, the widgets, the phone layout
+     tests.mjs   node tests of engine.js and of the page links
+
+   WIDGETS  (# marks a container main.js binds to)
+     #ringDemo    the ring and the corners, the proof steps, shape moves
+     #setDemo     the weighted house builder with presets
+     #gurthDemo   a half-turn symmetric puzzle, the theorem, the solution
+     #peerDemo    tap a cell: its 20 neighbours in the sudoku graph
+
+   GREP MAP  (main.js)
+     grep -n 'function ringWidget'   widget 1
+     grep -n 'function setWidget'    widget 2
+     grep -n 'function gurthWidget'  widget 3
+     grep -n 'function peerWidget'   widget 4
+     grep -n 'window.snSaver'        the screensaver hook
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<meta name="description" content="The geometry of sudoku in full set notation: the Phistomefel ring proved and played with on live grids, the weighted house theorem behind every set equivalence, the symmetry group, Gurth's theorem and the sudoku graph.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+
+<div class="topbar">
+  <div class="brand">Stella Nova</div>
+  <div class="pagetitle">Sudoku geometry</div>
+</div>
+
+<article id="doc">
+<header class="hero">
+  <h1>Sudoku geometry</h1>
+  <p class="lede">Every solved sudoku hides the same equalities. Sixteen cells around the centre box always hold the same digits as the sixteen cells in the four corners, in every grid there is. This page proves that, then shows that it is one case of a single statement about rows, columns and boxes, and follows the idea into group theory and graph colouring.</p>
+  <p class="lede small">Prompted by <a href="https://www.youtube.com/watch?v=pezlnN4X52g" target="_blank" rel="noopener">A Sudoku Secret to Blow Your Mind</a> (Numberphile, 2024), in which Simon Anthony of Cracking the Cryptic shows the ring found by the puzzle setter Phistomefel. The proofs and the widgets here are the page’s own.</p>
+</header>
+
+<section id="s-notation">
+  <h2>1 · The grid as sets</h2>
+  <p>Number rows and columns 1 to 9. A cell is a pair (<i>r</i>, <i>c</i>), written r<i>r</i>c<i>c</i>. A solved grid is a map from cells to digits.</p>
+  <div class="sci-eq" data-tex="\mathcal{C}=\{1,\dots,9\}^{2},\qquad D=\{1,\dots,9\},\qquad x:\mathcal{C}\to D"></div>
+  <p>The 27 <em>houses</em> are the rows, the columns and the boxes. Box <i>b</i> = 3<i>p</i> + <i>q</i> + 1 covers row band <i>p</i> and column stack <i>q</i>, for <i>p</i>, <i>q</i> ∈ {0, 1, 2}.</p>
+  <div class="sci-eq" data-tex="\class{m1}{R_i}=\{i\}\times[9],\qquad \class{m4}{C_j}=[9]\times\{j\},\qquad \class{m5}{B_{3p+q+1}}=\{3p{+}1,3p{+}2,3p{+}3\}\times\{3q{+}1,3q{+}2,3q{+}3\}"></div>
+  <p>The only rule of sudoku: on every house <i>H</i> ∈ 𝓗, the map <i>x</i> is a bijection onto <i>D</i>.</p>
+  <div class="sci-eq" data-tex="\mathcal{H}=\{\class{m1}{R_i},\class{m4}{C_j},\class{m5}{B_k}\}_{i,j,k=1}^{9},\qquad x|_{H}:H\xrightarrow{\;\sim\;}D\quad\text{for all }H\in\mathcal{H}"></div>
+  <p>To compare the digits of two regions, count them. For a set of cells <i>X</i> and a digit <i>d</i>, let μ<sub><i>X</i></sub>(<i>d</i>) be the number of cells of <i>X</i> that hold <i>d</i>. Two regions are <em>equivalent</em> when they hold the same digits the same number of times, that is, the same multiset:</p>
+  <div class="sci-eq" data-tex="\mu_X(d)=\bigl|\{c\in X : x(c)=d\}\bigr|,\qquad X\equiv Y\iff \mu_X(d)=\mu_Y(d)\ \text{ for all } d\in D"></div>
+  <p>The rule of sudoku in this language is one line, and it is the only fact the rest of the page uses:</p>
+  <div class="sci-eq" data-tex="\mu_H(d)=1\qquad\text{for every house }H\in\mathcal{H}\text{ and every digit }d\in D"></div>
+  <p>μ is additive over disjoint unions, which is what lets houses be cut up and put back together: <span class="sci-sym" data-tex="X\cap Y=\varnothing\implies\mu_{X\sqcup Y}=\mu_X+\mu_Y" data-inline></span>.</p>
+</section>
+
+<section id="s-ring">
+  <h2>2 · The Phistomefel ring</h2>
+  <p>Take the 5 × 5 square in the middle of the grid and remove the centre box. The 16 cells left are the <span class="m3">ring</span> 𝓡. The <span class="m2">corners</span> 𝓚 are the 2 × 2 blocks in the four corners of the grid.</p>
+  <div class="sci-eq" data-tex="\class{m3}{\mathcal{R}}=[3,7]^{2}\setminus[4,6]^{2},\qquad \class{m2}{\mathcal{K}}=\{1,2,8,9\}^{2},\qquad |\class{m3}{\mathcal{R}}|=|\class{m2}{\mathcal{K}}|=16"></div>
+  <div class="sci-eq" data-tex="\textbf{Theorem (Phistomefel).}\quad \class{m3}{\mathcal{R}}\equiv\class{m2}{\mathcal{K}}\quad\text{in every solved grid.}"></div>
+
+  <div class="demo" id="ringDemo">
+    <div class="board"><canvas id="ringCv" aria-label="Sudoku grid with the ring and the corners"></canvas></div>
+    <div class="side">
+      <div class="seg" id="ringStep" role="tablist" aria-label="Proof step">
+        <button data-v="0" class="on">Regions</button><button data-v="1">+ C3–C7</button><button data-v="2">− R1, R2, R8, R9</button><button data-v="3">− B5</button>
+      </div>
+      <div class="sci-eq small" id="ringTex"></div>
+      <p class="hint" id="ringCap"></p>
+      <div class="lists" id="ringLists"></div>
+      <div class="btns"><button id="ringNew" class="acc">New grid</button></div>
+      <div class="sub-label">Move the shape, keep the grid</div>
+      <div class="btns small" id="ringMoves">
+        <button data-k="rows">Swap rows</button><button data-k="cols">Swap columns</button><button data-k="bands">Swap bands</button><button data-k="stacks">Swap stacks</button><button data-k="transpose">Transpose</button><button data-k="reset">Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <h3>Proof by cutting houses</h3>
+  <p>Cut the five middle columns and the four outer rows into disjoint pieces. Let <span class="m6">𝓣</span> = {1, 2, 8, 9} × [3, 7] be the 20 cells where they cross.</p>
+  <div class="sci-eq" data-tex="\biguplus_{j=3}^{7}\class{m4}{C_j}=\class{m3}{\mathcal{R}}\sqcup\class{m5}{B_5}\sqcup\class{m6}{\mathcal{T}},\qquad \biguplus_{i\in\{1,2,8,9\}}\class{m1}{R_i}=\class{m6}{\mathcal{T}}\sqcup\class{m2}{\mathcal{K}}"></div>
+  <p>Apply μ to both lines. Each house gives 1 for every digit, so the left sides give 5 and 4:</p>
+  <div class="sci-eq" data-tex="5=\mu_{\class{m3}{\mathcal{R}}}(d)+1+\mu_{\class{m6}{\mathcal{T}}}(d),\qquad 4=\mu_{\class{m6}{\mathcal{T}}}(d)+\mu_{\class{m2}{\mathcal{K}}}(d)"></div>
+  <p>Subtract the second line from the first and 𝓣 drops out:</p>
+  <div class="sci-eq" data-tex="\mu_{\class{m3}{\mathcal{R}}}(d)=\mu_{\class{m2}{\mathcal{K}}}(d)\quad\text{for all }d\in D\qquad\blacksquare"></div>
+  <p>The steps in the widget are the same proof as weights: each cell carries +1 for every added house it lies in and −1 for every removed one. After the last step only the ring (+1) and the corners (−1) have weight, and the houses added and removed are in balance (5 − 4 − 1 = 0).</p>
+
+  <h3>What a solver gets from it</h3>
+  <p>The equality holds digit by digit, so it is a counting tool. If a 7 is placed twice in the ring, exactly two corner cells are 7s. A digit can appear at most once in each of the four corner boxes, so it appears at most four times in 𝓚 and so at most four times in 𝓡. If the corners already hold 1, 2, 3 and 4 four times each, the ring holds only those digits, and every other digit is out of all 16 ring cells.</p>
+  <aside class="note">
+    <p><b>The other secret.</b> Viewers of Cracking the Cryptic know Simon’s running joke: “the secret” he tells only his favourite people is that 1 + 2 + ⋯ + 9 = 45, so every house sums to 45. The multiset statement is stronger: it implies equal sums,</p>
+    <div class="sci-eq small" data-tex="\class{m3}{\mathcal{R}}\equiv\class{m2}{\mathcal{K}}\implies\sum_{c\in\class{m3}{\mathcal{R}}}x(c)=\sum_{d\in D}d\,\mu_{\class{m3}{\mathcal{R}}}(d)=\sum_{c\in\class{m2}{\mathcal{K}}}x(c),"></div>
+    <p>but equal sums do not give equal digits (1 + 8 = 4 + 5).</p>
+  </aside>
+</section>
+
+<section id="s-set">
+  <h2>3 · One theorem behind every set equivalence</h2>
+  <p>Solvers call this method <em>set equivalence theory</em>. All of it follows from one statement. Give each house an integer weight λ(<i>H</i>); a cell then carries the total weight of its three houses.</p>
+  <div class="sci-eq" data-tex="\lambda:\mathcal{H}\to\mathbb{Z},\qquad w_\lambda(c)=\sum_{H\ni c}\lambda(H)=\lambda(\class{m1}{R_{r}})+\lambda(\class{m4}{C_{c}})+\lambda(\class{m5}{B_{b(r,c)}})"></div>
+  <div class="sci-eq" data-tex="\textbf{Weighted house theorem.}\quad \sum_{c\in\mathcal{C}}w_\lambda(c)\,\bigl[x(c)=d\bigr]=\sum_{H\in\mathcal{H}}\lambda(H)\qquad\text{for every }d\in D."></div>
+  <p><i>Proof.</i> Swap the order of the two sums, then use μ<sub><i>H</i></sub>(<i>d</i>) = 1:</p>
+  <div class="sci-eq" data-tex="\sum_{c}\sum_{H\ni c}\lambda(H)\,[x(c)=d]=\sum_{H}\lambda(H)\sum_{c\in H}[x(c)=d]=\sum_{H}\lambda(H)\,\mu_H(d)=\sum_{H}\lambda(H).\qquad\blacksquare"></div>
+  <p>Split the cells by the sign of their weight: <span class="m3"><i>X</i><sup>+</sup></span> where <i>w</i> &gt; 0 and <span class="m2"><i>X</i><sup>−</sup></span> where <i>w</i> &lt; 0. When every weight is −1, 0 or +1 the theorem reads</p>
+  <div class="sci-eq" data-tex="\mu_{\class{m3}{X^{+}}}(d)-\mu_{\class{m2}{X^{-}}}(d)=s,\qquad s=\sum_{H}\lambda(H),\qquad\text{so}\quad \class{m3}{X^{+}}\equiv\class{m2}{X^{-}}\uplus s\cdot D\ \ (s\ge 0)."></div>
+  <p>With <i>s</i> = 0 two regions are equivalent. With <i>s</i> &gt; 0 the positive region holds every digit <i>s</i> times more than the negative one. Build your own below: tap a row number or a column number to add that house, tap a cell to add its box. The page checks the theorem on the grid shown.</p>
+
+  <div class="demo" id="setDemo">
+    <div class="board"><canvas id="setCv" aria-label="Weighted house builder"></canvas></div>
+    <div class="side">
+      <div class="seg wrap" id="setPreset" aria-label="Presets"></div>
+      <div class="seg" id="setSign" aria-label="Sign of a tap"><button data-v="1" class="on">Tap adds +1</button><button data-v="-1">Tap adds −1</button></div>
+      <div class="sci-eq small" id="setTex"></div>
+      <p class="hint" id="setCap"></p>
+      <div class="tally" id="setTally" aria-label="Weighted count of each digit"></div>
+      <div class="lists" id="setLists"></div>
+      <div class="btns"><button id="setNew" class="acc">New grid</button><button id="setClear">Clear</button></div>
+    </div>
+  </div>
+
+  <h3>Rows against columns</h3>
+  <p>Weights +1 on a set <i>I</i> of rows and −1 on a set <i>J</i> of columns give a family that contains the “bars” preset and the reason the ring needs exactly one box:</p>
+  <div class="sci-eq" data-tex="I,J\subseteq[9]:\qquad (I\times J^{c})\ \uplus\ |J|\cdot D\ \equiv\ (I^{c}\times J)\ \uplus\ |I|\cdot D"></div>
+  <p>With |<i>I</i>| = |<i>J</i>| the multiples of <i>D</i> cancel and <i>I</i> × <i>J</i><sup>c</sup> ≡ <i>I</i><sup>c</sup> × <i>J</i>. The ring is the case <i>I</i> = {1, 2, 8, 9}, <i>J</i> = [3, 7]: there <i>I</i> × <i>J</i><sup>c</sup> = 𝓚 and <i>I</i><sup>c</sup> × <i>J</i> is the whole 5 × 5 square. One column is left over (|<i>J</i>| − |<i>I</i>| = 1), and the centre box, a full house inside the square, pays for it. In general, when <i>I</i><sup>c</sup> × <i>J</i> contains <i>k</i> = |<i>J</i>| − |<i>I</i>| disjoint boxes, take them out with weight −1 and the leftover cells match the corners of the cross:</p>
+  <div class="sci-eq" data-tex="B_{k_1},\dots,B_{k_m}\subseteq I^{c}\times J\ \text{disjoint},\ m=|J|-|I|\implies (I^{c}\times J)\setminus\textstyle\bigcup_{t}B_{k_t}\ \equiv\ I\times J^{c}"></div>
+  <p>The move buttons in widget 1 show more shapes of this kind.</p>
+  <p>The one-row, one-box case is the oldest of all: the six cells of a row outside a box match the six cells of the box outside the row. Read for a single digit, it is the elimination solvers call pointing and claiming.</p>
+</section>
+
+<section id="s-group">
+  <h2>4 · Moving the shape: the symmetry group</h2>
+  <p>Some rearrangements of a solved grid always give a solved grid: swap two rows inside a band, swap two bands, do the same for columns and stacks, transpose, and rename the digits. Together they form a group</p>
+  <div class="sci-eq" data-tex="G=\bigl((S_3\wr S_3)\times(S_3\wr S_3)\bigr)\rtimes C_2\ \times\ S_9,\qquad |G|=2\cdot(3!)^{8}\cdot 9!=1\,218\,998\,108\,160"></div>
+  <p>The first factor moves cells, the second renames digits. A cell move <i>g</i> maps houses to houses, so if <i>x</i> is a grid then so is <i>x</i> ∘ <i>g</i>. Apply the ring theorem to that grid and read it back: for every cell move <i>g</i>,</p>
+  <div class="sci-eq" data-tex="g(\class{m3}{\mathcal{R}})\equiv g(\class{m2}{\mathcal{K}})\qquad\text{in every grid }x."></div>
+  <p>So one theorem gives a whole orbit of shapes for free. The ring is the most memorable member, because it is the one that is symmetric. The move buttons in widget 1 apply a random <i>g</i> to the shape and leave the digits alone; the two sides stay equal every time.</p>
+  <h3>How many grids</h3>
+  <p>Felgenhauer and Jarvis counted the solved grids in 2005 by fixing the first box, enumerating the ways to complete the first band, and grouping the bands into classes with equal completion counts:</p>
+  <div class="sci-eq" data-tex="N=6\,670\,903\,752\,021\,072\,936\,960=9!\cdot 72^{2}\cdot 2^{7}\cdot 27\,704\,267\,971\approx 6.67\times10^{21}"></div>
+  <p>Dividing by |<i>G</i>| gives about 5 472 447 994, but that undercounts: a grid that some <i>g</i> ≠ 1 fixes has an orbit smaller than |<i>G</i>|. Burnside’s lemma counts orbits exactly, by averaging the number of fixed grids over the group. Russell and Jarvis (2006) did that sum:</p>
+  <div class="sci-eq" data-tex="\bigl|\{\text{grids}\}/G\bigr|=\frac{1}{|G|}\sum_{g\in G}\bigl|\mathrm{Fix}(g)\bigr|=5\,472\,730\,538\quad\text{essentially different grids.}"></div>
+</section>
+
+<section id="s-gurth">
+  <h2>5 · Gurth’s symmetry theorem</h2>
+  <p>Many hand-made puzzles have symmetric clues. When the symmetry includes the digits too, the theorem solvers call Gurth’s turns it into deductions. Let ρ be a geometric move that maps houses to houses, here the half turn ρ(<i>r</i>, <i>c</i>) = (10 − <i>r</i>, 10 − <i>c</i>), and σ a permutation of <i>D</i>.</p>
+  <div class="sci-eq" data-tex="\textbf{Theorem.}\ \text{If the clues satisfy } P(\rho(c))=\sigma(P(c)) \text{ and the puzzle has one solution } x,\ \text{then } x(\rho(c))=\sigma(x(c))\ \text{for every cell } c."></div>
+  <p><i>Proof.</i> Put <i>y</i>(<i>c</i>) = σ<sup>−1</sup>(<i>x</i>(ρ(<i>c</i>))). Since ρ maps houses to houses and σ<sup>−1</sup> is a bijection, <i>y</i> is a solved grid. On a clue cell, <i>y</i>(<i>c</i>) = σ<sup>−1</sup>(σ(<i>P</i>(<i>c</i>))) = <i>P</i>(<i>c</i>), so <i>y</i> solves the puzzle, and uniqueness gives <i>y</i> = <i>x</i>. ∎</p>
+  <p>Two consequences for the half turn. First, ρ² = 1 gives <i>x</i> = σ² ∘ <i>x</i>, and <i>x</i> takes every value, so σ is an involution: it swaps digits in pairs. Second, if σ(<i>d</i>) = <i>d</i> and <i>c</i> is the cell of box 5 that holds <i>d</i>, then ρ(<i>c</i>) is also in box 5 and also holds <i>d</i>, so ρ(<i>c</i>) = <i>c</i>: the centre. An involution of nine things has an odd number of fixed points, so it has exactly one:</p>
+  <div class="sci-eq" data-tex="\sigma^{2}=\mathrm{id},\qquad \sigma=(a\,b)(c\,d)(e\,f)(g\,h),\qquad x(5,5)=\text{the one digit with }\sigma(e)=e"></div>
+  <p>Before any other logic, the centre cell is solved, and every cell is tied to its mirror. The widget makes a fresh symmetric puzzle with a unique solution; the colours show the pairs of σ.</p>
+
+  <div class="demo" id="gurthDemo">
+    <div class="board"><canvas id="gurthCv" aria-label="Half-turn symmetric puzzle"></canvas></div>
+    <div class="side">
+      <div class="seg" id="gurthStep" role="tablist" aria-label="Step"><button data-v="0" class="on">Clues</button><button data-v="1">Apply theorem</button><button data-v="2">Solution</button></div>
+      <div class="sci-eq small" id="gurthTex"></div>
+      <p class="hint" id="gurthCap"></p>
+      <div class="btns"><button id="gurthNew" class="acc">New puzzle</button></div>
+    </div>
+  </div>
+</section>
+
+<section id="s-graph">
+  <h2>6 · The sudoku graph</h2>
+  <p>Join two cells by an edge when they share a house. Each cell has 8 others in its row, 8 in its column and 4 more in its box, so the graph Γ is 20-regular:</p>
+  <div class="sci-eq" data-tex="\Gamma=(\mathcal{C},E),\quad \{c,c'\}\in E\iff c\neq c'\ \text{and}\ \exists H\in\mathcal{H}:\ c,c'\in H,\qquad \deg c=20,\quad |E|=\tfrac{81\cdot20}{2}=810"></div>
+  <p>A solved grid is then exactly a proper colouring of Γ with nine colours: every house is a clique of 9, so it needs all nine colours, and a proper colouring uses each one once per house. The count of grids is the chromatic polynomial of Γ at 9:</p>
+  <div class="sci-eq" data-tex="N=P_{\Gamma}(9),\qquad \chi(\Gamma)=\omega(\Gamma)=9"></div>
+
+  <div class="demo compact" id="peerDemo">
+    <div class="board"><canvas id="peerCv" aria-label="Tap a cell to see its 20 neighbours"></canvas></div>
+    <div class="side">
+      <p class="hint" id="peerCap">Tap a cell to see its 20 neighbours.</p>
+      <div class="sci-eq small" id="peerTex"></div>
+    </div>
+  </div>
+
+  <p>The same constraints make an exact cover problem. There are 9 × 9 × 9 = 729 candidates (<i>r</i>, <i>c</i>, <i>d</i>), and 324 conditions: each cell is filled once, and each digit appears once in each row, column and box. A candidate meets exactly four conditions, and a grid is a set of 81 candidates that meets each condition once. Knuth’s Algorithm X with dancing links solves sudoku this way.</p>
+  <div class="sci-eq" data-tex="\mathcal{S}\subseteq[9]^{3},\ |\mathcal{S}|=81:\qquad \forall\,k\in\{\text{cell},\text{row-digit},\text{col-digit},\text{box-digit}\}\ (324):\ \bigl|\{s\in\mathcal{S}: s\text{ meets }k\}\bigr|=1"></div>
+  <p>How few clues can a puzzle have and still have one solution? McGuire, Tugemann and Civario settled it in 2012 with an exhaustive computer search: 16 clues are never enough, and many 17-clue puzzles exist.</p>
+  <p>For deeper mathematics built from a single puzzle, see the companion Numberphile video <a href="https://www.youtube.com/watch?v=h8AulgkjyIc" target="_blank" rel="noopener">The Most Mathematical Sudoku</a>, which features a puzzle by the mathematician Nathan Hallmark, and <a href="https://repository.flsouthern.edu/items/16c6d2fe-3640-409f-89f2-232ace2dbdd3" target="_blank" rel="noopener">his research</a> that Numberphile links.</p>
+</section>
+
+<section id="s-sources">
+  <h2>Sources</h2>
+  <ul class="refs">
+    <li>Numberphile, <a href="https://www.youtube.com/watch?v=pezlnN4X52g" target="_blank" rel="noopener">A Sudoku Secret to Blow Your Mind</a> (4 Jan 2024), with Simon Anthony. Numberphile spells the setter’s name “Phistomephel”; the setter writes it Phistomefel.</li>
+    <li>B. Felgenhauer and F. Jarvis, <i>Mathematics of Sudoku I</i> (2006): the count <i>N</i>.</li>
+    <li>E. Russell and F. Jarvis, <i>Mathematics of Sudoku II</i> (2006): 5 472 730 538 essentially different grids by Burnside’s lemma.</li>
+    <li>G. McGuire, B. Tugemann and G. Civario, <i>There is no 16-clue Sudoku</i>, Experimental Mathematics 23 (2014), arXiv:1201.0749.</li>
+    <li>D. E. Knuth, <i>Dancing Links</i> (2000), arXiv:cs/0011047.</li>
+    <li>Proofs of the ring, the weighted house theorem, the rows-against-columns family and the half-turn corollaries: this page. The engine checks each of them on random grids in its tests.</li>
+  </ul>
+</section>
+</article>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
