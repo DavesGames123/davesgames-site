@@ -356,6 +356,7 @@ export function gramsIn(t0, t1) {
 }
 function zWidget() {
   let W = 45, theta = false, probe = null, m = null;
+  const ZT0MAX = 306; // t0 + the widest window (90) stays under the 200th zero, 396.38
   const t0s = slider('zT0', v => v.toFixed(1), () => { probe = null; update(); });
   const st = new Stage('zCv', (g, R) => {
     const t0 = t0s.value, t1 = t0 + W;
@@ -374,7 +375,7 @@ function zWidget() {
   pointer(st, (x, y, ph) => {
     if (!m) return;
     if (ph === 'down') { lastX = x; probe = m.inv(x); update(); return; }
-    if (ph === 'move') { const dt = -(x - lastX) / m.W * W; lastX = x; if (Math.abs(dt) > 0) { t0s.set(clamp(t0s.value + dt, 0, 360).toFixed(1)); probe = null; update(); } }
+    if (ph === 'move') { const dt = -(x - lastX) / m.W * W; lastX = x; if (Math.abs(dt) > 0) { t0s.set(clamp(t0s.value + dt, 0, 306).toFixed(1)); probe = null; update(); } }
   });
   update();
   onZeros.push(update);

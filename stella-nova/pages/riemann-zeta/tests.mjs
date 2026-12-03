@@ -174,13 +174,17 @@ ok(/@media \(pointer:coarse\)[^]*min-height:44px/.test(css) && /@media \(max-wid
 ok(!/unsolved|is proven|was proven|has been proved|is open/i.test(html), 'the page never calls the hypothesis unsolved or proven');
 {
   const st = html.slice(html.indexOf('id="rhStatus"'), html.indexOf('</aside>', html.indexOf('id="rhStatus"')));
-  ok(/20 November 2026/.test(st) && /anthropic\.com\/research\/riemann-zeta/.test(st) && /check its current status/.test(st) && (st.match(/<p>/g) || []).length === 1, 'the status note is one paragraph, with the date, the primary link and a pointer to check status');
+  ok(/20 November 2026/.test(st) && /claymath\.org/.test(st) && /Check its current status/.test(st) && !/%|expect/.test(st) && (st.match(/<p>/g) || []).length === 1, 'the status note is one neutral paragraph: the date, a link, a pointer to check status');
+  const zmax = +/id="zT0" min="0" max="(\d+)"/.exec(html)[1], win = Math.max(...[...html.slice(html.indexOf('id="zWin"'), html.indexOf('id="zOpts"')).matchAll(/<button data-v="(\d+)"/g)].map(m => +m[1]));
+  ok(zmax + win <= E.zeros(200)[199], `Hardy Z window (t0 max ${zmax} + ${win}) stays within the 200 precomputed zeros`);
+  const cj = readFileSync(path.join(HERE, 'compute.js'), 'utf8');
+  ok(/onerror = \(\) => \{[^]*E\.zeros\(zeroCounts[^]*inlineTile\(lastTile/.test(cj), 'a worker error resolves pending zero jobs inline and reruns the tile');
 }
 {
-  const zs = E.zeros(200), need = ['14.13', '21.02', '25.01', '236.5242', '396.38', '0.5235988', '41.6%', '67.2%', '3·10<sup>12</sup>', '1.2020569'];
+  const zs = E.zeros(200), need = ['14.13', '21.02', '25.01', '236.5242', '396.38', '0.5235988', '3·10<sup>12</sup>', '1.2020569'];
   const have = [zs[0].toFixed(2), zs[1].toFixed(2), zs[2].toFixed(2), zs[99].toFixed(4), zs[199].toFixed(2), (Math.PI / 6).toFixed(7)];
   ok(need.slice(0, 6).every((s, i) => s === have[i]) && need.slice(0, 6).every(s => html.includes(s)), 'numbers quoted in the text equal the computed ones: ' + have.join(', '));
-  ok(need.slice(6, 9).every(s => html.includes(s)), 'cited numbers present: 41.6% and 67.2% (Anthropic page), 3·10¹² (Platt and Trudgian)');
+  ok(need.slice(6, 8).every(s => html.includes(s)), 'cited numbers present: 3·10¹² (Platt and Trudgian), ζ(3)');
   ok(Math.abs(E.eta(1.0000001, 0)[0] - Math.LN2) < 1e-6, 'η(1) = ln 2 (the text says it is not zero)');
   ok(Math.abs(E.eta(0, 0)[0] - 0.5) < 1e-12, 'η(0) = 1/2, so ζ(0) = −1/2');
   ok(/Euler–Maclaurin summation with 14 Bernoulli terms/.test(html) && /const EM_M = 14/.test(readFileSync(path.join(HERE, 'engine.js'), 'utf8')), 'the text says 14 Bernoulli terms, the engine uses 14');

@@ -12,7 +12,8 @@ import * as E from './engine.js';
 export function makeCompute() {
   let worker = null, next = 1;
   const waiting = new Map();
-  let tileCb = null, tileId = 0;
+  let tileCb = null, tileId = 0, lastTile = null;
+  const zeroCounts = new Map();
   try {
     if (typeof Worker !== 'undefined') {
       worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
@@ -21,7 +22,11 @@ export function makeCompute() {
         if (m.zeros && waiting.has(m.id)) { waiting.get(m.id)(m.zeros); waiting.delete(m.id); }
         else if (m.id === tileId && tileCb) { if (m.done) { const f = tileCb.done; tileCb = null; f && f(); } else tileCb.band({ stride: m.stride, y0: m.y0, y1: m.y1, w: m.w, h: m.h, data: new Uint8ClampedArray(m.data) }); }
       };
-      worker.onerror = () => { worker = null; };
+      worker.onerror = () => {
+        worker = null;
+        for (const [id, res] of waiting) { waiting.delete(id); res(E.zeros(zeroCounts.get(id) || 200)); }
+        if (tileCb) { const cb = tileCb; tileCb = null; lastTile && inlineTile(lastTile, cb.band, cb.done); }
+      };
     }
   } catch (e) { worker = null; }
 
@@ -52,11 +57,11 @@ export function makeCompute() {
     get worker() { return !!worker; },
     zeros(count) {
       if (!worker) return new Promise(res => setTimeout(() => res(E.zeros(count)), 0));
-      return new Promise(res => { const id = next++; waiting.set(id, res); worker.postMessage({ op: 'zeros', id, count }); });
+      return new Promise(res => { const id = next++; waiting.set(id, res); zeroCounts.set(id, count); worker.postMessage({ op: 'zeros', id, count }); });
     },
     tile(p, band, done) {
       if (!worker) return inlineTile(p, band, done);
-      tileId = next++; tileCb = { band, done };
+      tileId = next++; tileCb = { band, done }; lastTile = p;
       worker.postMessage({ op: 'tile', id: tileId, cx: p.cx, cy: p.cy, scale: p.scale, w: p.w, h: p.h, grid: !!p.grid });
       const mine = tileId;
       return () => { if (tileId === mine) { tileCb = null; } };
