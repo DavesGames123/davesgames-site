@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>The Riemann zeta function — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   THE RIEMANN ZETA FUNCTION  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   A scrolling explainer of ζ(s) with eight live views drawn on the complex
+   plane and on the real line. It opens with the whole function as a
+   domain colouring you can pan and zoom, then builds it from the Dirichlet
+   series and the Euler product, continues it past Re s = 1, and follows
+   the zeros: the functional equation, the image of the critical line,
+   Hardy's Z, the zero count, the explicit formula for primes. Every number
+   shown is computed by engine.js and checked in tests.mjs, or it is cited
+   in the Sources. No GPU is used.
+
+   FILES
+     engine.js    ζ, Γ, θ, Z, zeros, Gram points, ψ, colours  (no DOM)
+     draw.js      the canvas painters, shared by the page and the saver
+     compute.js   runs the heavy jobs in worker.js, or in slices if no Worker
+     worker.js    module worker: domain-colouring tiles, the first 200 zeros
+     main.js      the widgets, the TeX readouts, boot
+     saver.js     window.snSaver, the screensaver director
+     style.css    the article, the widgets, the phone layout
+     tests.mjs    node tests of the numerics, the page links and a jsdom boot
+
+   VIEWS  (# marks the canvas main.js binds to)
+     #mapCv    domain colouring, pan and zoom, progressive refinement
+     #walkCv   the series as a walk of vectors: n^-s, η, Euler product
+     #realCv   ζ(x) on the real line, partial sums, the pole
+     #symCv    s, 1−s and the conjugates: the functional equation
+     #curveCv  the image of Re s = σ under ζ, one line, several, a grid
+     #zCv      Hardy's Z(t), θ(t), zeros, Gram points
+     #countCv  N(T) against θ(T)/π + 1
+     #psiCv    ψ(x) rebuilt from the first N zeros
+
+   GREP MAP  (main.js)
+     grep -n 'function mapWidget'    grep -n 'function walkWidget'
+     grep -n 'function realWidget'   grep -n 'function symWidget'
+     grep -n 'function curveWidget'  grep -n 'function zWidget'
+     grep -n 'function countWidget'  grep -n 'function psiWidget'
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<meta name="description" content="The Riemann zeta function drawn on the complex plane: a domain colouring you can zoom, the series as a walk of vectors, the functional equation, the image of the critical line, Hardy's Z, the zero count and the explicit formula for the primes, with the mathematics in full notation.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+
+<div class="topbar">
+  <div class="brand">Stella Nova</div>
+  <div class="pagetitle">The Riemann zeta function</div>
+</div>
+
+<article id="doc">
+<header class="hero">
+  <h1>The Riemann zeta function</h1>
+  <p class="lede">Add up 1, 1/4, 1/9, 1/16, and so on, and the total is π²/6. Replace the 2 in each power by a complex number <i>s</i> and the sum becomes a function of the whole plane, ζ(<i>s</i>), whose zeros control how the prime numbers are spread out. This page draws that function, then takes it apart one view at a time.</p>
+  <p class="lede small">Everything on the canvases is computed in your browser from the formulas on the page. Drag, pinch and scroll to explore.</p>
+</header>
+
+<section id="s-map">
+  <h2>1 · The function on the plane</h2>
+  <p>A complex function has four real dimensions, so a picture has to give up some. The standard trick is a <em>domain colouring</em>: colour each point <i>s</i> by the value <i>w</i> = ζ(<i>s</i>). The hue shows the argument of <i>w</i> (the wheel in the corner), and the brightness shows its size, with a step at every power of two.</p>
+  <div class="sci-eq" data-tex="s=\class{m5}{\sigma}+\class{m4}{i\,t},\qquad w=\class{m1}{\zeta(s)}=|w|\,e^{i\arg w},\qquad \text{hue}=\tfrac{\arg w}{2\pi},\quad \text{steps at }\log_2|w|\in\mathbb{Z}"></div>
+
+  <div class="mapwrap">
+    <div class="stage map"><canvas id="mapCv" aria-label="Domain colouring of the Riemann zeta function on the complex plane. Drag to pan, scroll or pinch to zoom."></canvas>
+      <div class="wheelbox" aria-hidden="true"><div class="wheel" id="wheel"></div><span>arg ζ(s)</span></div>
+      <div class="stage-note" id="mapBusy" hidden>refining</div>
+    </div>
+    <div class="bar">
+      <div class="seg" id="mapPreset" aria-label="Views"><button data-v="0" class="on">Overview</button><button data-v="1">The first zeros</button><button data-v="2">Higher up</button><button data-v="3">The pole</button></div>
+      <div class="seg multi" id="mapOpts" aria-label="Layers"><button data-k="grid">Grid lines</button><button data-k="labels" class="on">Labels</button><button data-k="strip" class="on">Critical strip</button></div>
+      <div class="btns"><button id="mapIn" aria-label="Zoom in">+</button><button id="mapOut" aria-label="Zoom out">−</button></div>
+    </div>
+    <div class="sci-eq small" id="mapTex"></div>
+    <p class="hint">Tap a point to read ζ there. The picture is the upper half plane near the real axis; the lower half is its mirror image, because ζ(s̄) = conj ζ(s).</p>
+  </div>
+
+  <p>Look for three things. The white dot at <i>s</i> = 1 is the pole, where |ζ| is infinite and every colour meets. The small rings on the negative real axis are the <span class="m6">trivial zeros</span> at −2, −4, −6, …, where all colours meet at black. And the <span class="m3">green dots</span> on the dashed yellow line Re <i>s</i> = ½ are the first non-trivial zeros, at heights 14.13, 21.02, 25.01 and so on. The shaded band 0 &lt; Re <i>s</i> &lt; 1 is the <em>critical strip</em>: all the non-trivial zeros lie in it.</p>
+  <p>The next sections build the function from the ground up and explain each of these features.</p>
+</section>
+
+<section id="s-series">
+  <h2>2 · A sum over the integers, a product over the primes</h2>
+  <p>For Re <i>s</i> &gt; 1 the function is defined by the Dirichlet series, and Euler found that it equals a product over the primes <span class="m2"><i>p</i></span>:</p>
+  <div class="sci-eq" data-tex="\class{m1}{\zeta(s)}=\sum_{n=1}^{\infty}\frac{1}{n^{s}}=\prod_{\class{m2}{p}\ \text{prime}}\frac{1}{1-\class{m2}{p}^{-s}},\qquad \class{m5}{\sigma}=\operatorname{Re}s>1"></div>
+  <p><i>Why the sum converges.</i> A term has size |<i>n</i><sup>−<i>s</i></sup>| = <i>n</i><sup>−σ</sup>, and Σ <i>n</i><sup>−σ</sup> converges for σ &gt; 1 by comparison with an integral, so the series converges absolutely.</p>
+  <p><i>Why the product equals the sum.</i> Each prime gives a geometric series, since |<i>p</i><sup>−<i>s</i></sup>| &lt; 1. Multiply finitely many of them and expand:</p>
+  <div class="sci-eq" data-tex="\prod_{p\le P}\frac{1}{1-p^{-s}}=\prod_{p\le P}\Bigl(1+p^{-s}+p^{-2s}+\cdots\Bigr)=\sum_{n\,:\,\text{all prime factors}\le P}\frac{1}{n^{s}}"></div>
+  <p>The last step is unique factorisation: every integer whose prime factors are all at most <i>P</i> appears exactly once as a product of prime powers. Let <i>P</i> → ∞ and the right side tends to the whole series. The sum does not vanish, so ζ(<i>s</i>) ≠ 0 for σ &gt; 1; and at <i>s</i> = 1 the harmonic series diverges, so there are infinitely many primes.</p>
+  <p>Write a term as a vector: <i>n</i><sup>−<i>s</i></sup> has length <i>n</i><sup>−σ</sup> and points at the angle −<i>t</i> ln <i>n</i>. The partial sum is a walk that adds these vectors tip to tail.</p>
+  <div class="sci-eq" data-tex="n^{-s}=\underbrace{n^{-\class{m5}{\sigma}}}_{\text{length}}\;\underbrace{e^{-i\,\class{m4}{t}\ln n}}_{\text{turn}},\qquad S_N=\sum_{n=1}^{N}n^{-s}\ \longrightarrow\ \class{m1}{\zeta(s)}"></div>
+
+  <div class="demo" id="walkDemo">
+    <div class="stage sq"><canvas id="walkCv" aria-label="The partial sums of the series as a walk in the complex plane"></canvas></div>
+    <div class="side">
+      <div class="seg" id="walkMode" aria-label="Series"><button data-v="dir" class="on">Σ n<sup>−s</sup></button><button data-v="eta">Alternating (η)</button><button data-v="euler">Euler product</button></div>
+      <label class="ctl"><span class="m5 sym">σ</span><input type="range" id="walkSigma" min="0.5" max="4" step="0.05" value="1.5"><output id="walkSigmaV"></output></label>
+      <label class="ctl"><span class="m4 sym">t</span><input type="range" id="walkT" min="0" max="40" step="0.05" value="8"><output id="walkTV"></output></label>
+      <label class="ctl"><span class="sym">N</span><input type="range" id="walkN" min="1" max="300" step="1" value="60"><output id="walkNV"></output></label>
+      <div class="btns"><button id="walkPlay" class="acc">Play</button><button id="walkZero">Walk to a zero</button></div>
+      <div class="sci-eq small" id="walkTex"></div>
+      <p class="hint" id="walkNote"></p>
+    </div>
+  </div>
+  <p>With σ near 1 the walk turns slowly and takes a long time to settle. Inside the strip the plain series stops converging and the walk wanders off, but the alternating series of the next section still settles, so the same picture can still be drawn.</p>
+</section>
+
+<section id="s-continue">
+  <h2>3 · Past the edge of the series</h2>
+  <p>The series needs σ &gt; 1. To go further, use the alternating series η, which converges for σ &gt; 0. Take the even terms out of ζ twice:</p>
+  <div class="sci-eq" data-tex="\eta(s)=\sum_{n=1}^{\infty}\frac{(-1)^{n-1}}{n^{s}}=\zeta(s)-2\sum_{n\ \text{even}}n^{-s}=\bigl(1-2^{1-s}\bigr)\,\class{m1}{\zeta(s)}"></div>
+  <p>Divide by 1 − 2<sup>1−<i>s</i></sup> and ζ is defined for σ &gt; 0, except at <i>s</i> = 1, where the factor is zero and η(1) = ln 2 is not. That gives a simple pole with residue 1. A function that is analytic on a connected region and agrees with ζ for σ &gt; 1 is unique, so this is <em>the</em> continuation. The value at 0 shows how it works: η(0) = 1 − 1 + 1 − ⋯ is ½ in the sense of Abel, so (1 − 2)ζ(0) = ½.</p>
+  <div class="sci-eq" data-tex="\class{m1}{\zeta(0)}=-\tfrac12,\qquad \operatorname*{Res}_{s=1}\class{m1}{\zeta(s)}=1,\qquad \class{m1}{\zeta(s)}=\frac{1}{s-1}+\gamma+O(s-1)"></div>
+  <p>On the real line, ζ(<i>x</i>) is easy to see. Below, the orange curve is a partial sum Σ<sub><i>n</i>≤<i>M</i></sub> <i>n</i><sup>−<i>x</i></sup>. It follows ζ to the right of the pole and runs away to the left of it, where the series has no meaning. The blue curve goes on through the pole, to ζ(0) = −½, ζ(−1) = −1/12 and the zeros at −2, −4, …</p>
+  <div class="demo" id="realDemo">
+    <div class="stage wide"><canvas id="realCv" aria-label="The zeta function on the real line"></canvas></div>
+    <div class="side">
+      <div class="seg" id="realRange" aria-label="Range"><button data-v="0" class="on">−10 to 6</button><button data-v="1">−3 to 5</button><button data-v="2">Near the pole</button></div>
+      <label class="ctl"><span class="m2 sym">M</span><input type="range" id="realM" min="0" max="60" step="1" value="12"><output id="realMV"></output></label>
+      <div class="sci-eq small" id="realTex"></div>
+      <p class="hint">Drag across the plot to read ζ(x). M = 0 hides the partial sum.</p>
+    </div>
+  </div>
+  <p class="small">How this page computes ζ(<i>s</i>): Euler–Maclaurin summation with 14 Bernoulli terms for σ ≥ 0, and the functional equation below for σ &lt; 0. As a check, the tests compare it with Borwein’s algorithm for η at hundreds of points.</p>
+</section>
+
+<section id="s-fe">
+  <h2>4 · The functional equation</h2>
+  <p>Riemann proved that the continued function is tied to itself under <i>s</i> ↦ 1 − <i>s</i>:</p>
+  <div class="sci-eq" data-tex="\class{m1}{\zeta(s)}=\class{m6}{\chi(s)}\,\class{m1}{\zeta(1-s)},\qquad \class{m6}{\chi(s)}=2^{s}\pi^{s-1}\sin\!\Bigl(\frac{\pi s}{2}\Bigr)\,\Gamma(1-s)"></div>
+  <p>Put the Gamma function on one side and the equation turns symmetric. The completed function ξ is entire, it has no pole, and it is the same at <i>s</i> and 1 − <i>s</i>:</p>
+  <div class="sci-eq" data-tex="\class{m6}{\xi(s)}=\tfrac12\,s(s-1)\,\pi^{-s/2}\,\Gamma\!\bigl(\tfrac s2\bigr)\,\class{m1}{\zeta(s)},\qquad \class{m6}{\xi(s)}=\class{m6}{\xi(1-s)},\qquad \overline{\xi(\bar s)}=\xi(s)"></div>
+  <p>Three things follow at once. The factor sin(π<i>s</i>/2) is zero at <i>s</i> = −2, −4, −6, …, and nothing cancels it, so ζ has its <span class="m6">trivial zeros</span> there. The other zeros of ζ are the zeros of ξ, they all lie in the strip, and they come in symmetric sets: if ρ is a zero then so are 1 − ρ, ρ̄ and 1 − ρ̄. A zero on the line Re <i>s</i> = ½ is its own mirror image up to conjugation, so those zeros come in pairs ½ ± <i>i</i>γ.</p>
+  <div class="demo" id="symDemo">
+    <div class="stage sq"><canvas id="symCv" aria-label="A point s, its mirror 1 minus s and the conjugates in the complex plane"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="m5 sym">σ</span><input type="range" id="symSigma" min="-1" max="2" step="0.01" value="0.8"><output id="symSigmaV"></output></label>
+      <label class="ctl"><span class="m4 sym">t</span><input type="range" id="symT" min="0.5" max="40" step="0.05" value="6"><output id="symTV"></output></label>
+      <div class="sci-eq small" id="symTex1"></div>
+      <div class="sci-eq small" id="symTex2"></div>
+      <div class="sci-eq small" id="symTex3"></div>
+      <p class="hint">Tap the plane to move s. The two lines of ζ(s) agree to the digits shown; the green dots are the zeros found on the line Re s = ½.</p>
+    </div>
+  </div>
+</section>
+
+<section id="s-bern">
+  <h2>5 · Values at the integers</h2>
+  <p>The Bernoulli numbers <i>B</i><sub><i>n</i></sub> come from a generating function and give the values of ζ at all negative integers and at all positive even ones:</p>
+  <div class="sci-eq" data-tex="\frac{x}{e^{x}-1}=\sum_{n=0}^{\infty}B_n\frac{x^{n}}{n!},\qquad \class{m1}{\zeta(-n)}=-\frac{B_{n+1}}{n+1}\ \ (n\ge1),\qquad \class{m1}{\zeta(2k)}=\frac{(-1)^{k+1}B_{2k}\,(2\pi)^{2k}}{2\,(2k)!}"></div>
+  <p>Odd Bernoulli numbers beyond <i>B</i><sub>1</sub> are zero, which is another way to see ζ(−2) = ζ(−4) = ⋯ = 0. The table is computed on this page, from exact fractions.</p>
+  <div class="tbl" id="bernTbl"></div>
+  <aside class="note">
+    <p><b>On “1 + 2 + 3 + ⋯ = −1/12”.</b> The series diverges. The number −1/12 is the value of the continued function at <i>s</i> = −1, where the series has no meaning. Its sum is not −1/12 in the sense of adding terms.</p>
+  </aside>
+</section>
+
+<section id="s-curve">
+  <h2>6 · The image of the critical line</h2>
+  <p>Fix σ and let <i>t</i> run. The point ζ(σ + <i>it</i>) draws a curve in the <i>w</i>-plane. For σ = ½ this is the image of the critical line, and a zero is a moment when the curve passes through the origin.</p>
+  <div class="sci-eq" data-tex="\gamma_{\class{m5}{\sigma}}:\ \class{m4}{t}\longmapsto\class{m1}{\zeta}(\class{m5}{\sigma}+i\class{m4}{t}),\qquad \class{m3}{\rho}=\tfrac12+i\class{m3}{\gamma}\ \text{is a zero}\iff\gamma_{1/2}(\class{m3}{\gamma})=0"></div>
+  <p>Press play, then move σ off ½ and play again. The curve no longer goes through 0: it loops around it and misses it. The readout is the closest approach to the origin, found by refining the minimum of |ζ| along the curve. Try σ = 0.55, or turn on the other layers: <em>several lines</em> draws σ = 0, ¼, ¾, 1, 1¼ and 1½ as well, and <em>grid</em> adds the images of horizontal lines too, which shows how ζ bends the plane. Where ζ′ ≠ 0 the bend is conformal: crossings between the images of vertical and horizontal lines stay at right angles.</p>
+  <div class="demo" id="curveDemo">
+    <div class="stage sq"><canvas id="curveCv" aria-label="The image of the line Re s equals sigma under the zeta function"></canvas></div>
+    <div class="side">
+      <div class="seg" id="curveMode" aria-label="Layers"><button data-v="one" class="on">One line</button><button data-v="many">Several lines</button><button data-v="grid">Grid</button></div>
+      <label class="ctl"><span class="m5 sym">σ</span><input type="range" id="curveSigma" min="0" max="1.5" step="0.01" value="0.5"><output id="curveSigmaV"></output></label>
+      <label class="ctl"><span class="m4 sym">t ≤</span><input type="range" id="curveT" min="15" max="120" step="1" value="50"><output id="curveTV"></output></label>
+      <div class="btns"><button id="curvePlay" class="acc">Play</button><button id="curveHalf">σ = ½</button></div>
+      <div class="sci-eq small" id="curveTex"></div>
+      <p class="hint" id="curveNote"></p>
+    </div>
+  </div>
+</section>
+
+<section id="s-z">
+  <h2>7 · Hardy’s Z function</h2>
+  <p>On the critical line ζ(½ + <i>it</i>) is a complex number that turns as it goes. Riemann’s angle θ(<i>t</i>) cancels the turning exactly, which leaves a real function with the same size:</p>
+  <div class="sci-eq" data-tex="\class{m6}{\theta(t)}=\arg\Gamma\!\bigl(\tfrac14+\tfrac{it}{2}\bigr)-\tfrac{t}{2}\ln\pi,\qquad \class{m1}{Z(t)}=e^{i\class{m6}{\theta(t)}}\,\zeta\bigl(\tfrac12+i\class{m4}{t}\bigr)\in\mathbb{R},\qquad |Z(t)|=\bigl|\zeta(\tfrac12+it)\bigr|"></div>
+  <p>The functional equation gives <i>Z</i> real because χ(½ + <i>it</i>) = e<sup>−2<i>i</i>θ(<i>t</i>)</sup>. A real function can be searched for zeros by sign changes, which is how this page finds the zeros, refining each one to 12 digits. The <span class="m4">Gram points</span> <i>g</i><sub><i>n</i></sub> solve θ(<i>g</i><sub><i>n</i></sub>) = <i>n</i>π. <em>Gram’s law</em> says that <i>Z</i>(<i>g</i><sub><i>n</i></sub>) has the sign (−1)<sup><i>n</i></sup>, which would put one zero in each Gram interval. It is true most of the time and fails first at <i>g</i><sub>126</sub>.</p>
+  <div class="sci-eq" data-tex="\class{m6}{\theta}(\class{m4}{g_n})=n\pi,\qquad \text{Gram's law: }(-1)^{n}\,\class{m1}{Z}(\class{m4}{g_n})>0,\qquad \class{m6}{\theta}(t)=\frac t2\ln\frac{t}{2\pi}-\frac t2-\frac\pi8+\frac{1}{48t}+O(t^{-3})"></div>
+  <div class="demo" id="zDemo">
+    <div class="stage wide"><canvas id="zCv" aria-label="Hardy's Z function, its zeros and the Gram points"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="m4 sym">t₀</span><input type="range" id="zT0" min="0" max="360" step="0.5" value="10"><output id="zT0V"></output></label>
+      <div class="seg" id="zWin" aria-label="Window"><button data-v="25">25</button><button data-v="45" class="on">45</button><button data-v="90">90</button></div>
+      <div class="seg multi" id="zOpts"><button data-k="theta">Show θ(t)/π</button></div>
+      <div class="sci-eq small" id="zTex"></div>
+      <p class="hint" id="zNote">Drag the plot sideways to scroll along the line.</p>
+    </div>
+  </div>
+  <p class="small">For large <i>t</i> the sum is not worth evaluating term by term. The Riemann–Siegel formula writes <i>Z</i> as a sum of about √(<i>t</i>/2π) cosines plus a correction. The engine implements it with three correction terms, and the tests compare it with the full computation.</p>
+  <div class="sci-eq" data-tex="Z(t)=2\sum_{n=1}^{N}\frac{\cos\bigl(\theta(t)-t\ln n\bigr)}{\sqrt n}+(-1)^{N-1}\Bigl(\frac{2\pi}{t}\Bigr)^{1/4}\sum_{k=0}^{K}C_k(p)\Bigl(\frac{2\pi}{t}\Bigr)^{k/2},\qquad N=\Bigl\lfloor\sqrt{\tfrac{t}{2\pi}}\Bigr\rfloor,\ \ p=\sqrt{\tfrac{t}{2\pi}}-N"></div>
+</section>
+
+<section id="s-count">
+  <h2>8 · Counting the zeros</h2>
+  <p>Let <i>N</i>(<i>T</i>) be the number of zeros ρ = β + <i>i</i>γ in the strip with 0 &lt; γ ≤ <i>T</i>. The argument principle applied to ξ, together with the functional equation, gives the Riemann–von Mangoldt formula: a smooth main term, plus the argument of ζ on the line.</p>
+  <div class="sci-eq" data-tex="N(T)=\frac{\class{m6}{\theta(T)}}{\pi}+1+\class{m5}{S(T)},\qquad \class{m5}{S(T)}=\frac1\pi\arg\zeta\bigl(\tfrac12+iT\bigr),\qquad \frac{\theta(T)}{\pi}+1=\frac{T}{2\pi}\ln\frac{T}{2\pi e}+\frac78+O\!\left(\tfrac1T\right)"></div>
+  <p>The green staircase below counts the sign changes of <i>Z</i>. Each is a zero on the line, so the staircase is a lower bound for <i>N</i>(<i>T</i>). The lavender curve is the smooth part θ(<i>T</i>)/π + 1. The yellow trace at the bottom is the difference <i>S</i>(<i>T</i>) between the two, which stays within ±1 over the range of this page. Turing’s method uses bounds on <i>S</i>(<i>T</i>) to prove that a count is complete, and computer searches have used it far beyond this page: Platt and Trudgian (2021) report that every zero up to height 3·10<sup>12</sup> is on the line.</p>
+  <div class="demo" id="countDemo">
+    <div class="stage wide"><canvas id="countCv" aria-label="The zero count N of T against the Riemann von Mangoldt formula"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="sym">T</span><input type="range" id="countT" min="30" max="390" step="1" value="150"><output id="countTV"></output></label>
+      <div class="sci-eq small" id="countTex"></div>
+      <p class="hint">The 100th zero is at t = 236.5242…, and the 200th at 396.38…</p>
+    </div>
+  </div>
+</section>
+
+<section id="s-had">
+  <h2>9 · The zeros build the function</h2>
+  <p>ξ is entire of order 1, so Hadamard’s factorisation theorem writes it as a product over its zeros. Group each zero with its mirror 1 − ρ, which is ρ̄ on the critical line. The pair (1 − <i>s</i>/ρ)(1 − <i>s</i>/(1 − ρ)) is 1 − <i>s</i>(1 − <i>s</i>)/(¼ + γ²), and ξ(0) = ½:</p>
+  <div class="sci-eq" data-tex="\class{m6}{\xi(s)}=\tfrac12\prod_{\class{m3}{\rho}}\Bigl(1-\frac{s}{\class{m3}{\rho}}\Bigr)=\tfrac12\prod_{\class{m3}{\gamma}>0}\Bigl(1-\frac{s(1-s)}{\tfrac14+\class{m3}{\gamma}^{2}}\Bigr)\quad\text{(if all zeros lie on the line)}"></div>
+  <p>The second form assumes every zero is on the line, which holds for all the zeros used here. At <i>s</i> = 2, ξ(2) = ζ(2)/π = π/6 = 0.5235988. This is the product over the first <i>N</i> zeros found by the page:</p>
+  <div id="hadEqs"></div>
+  <p>The product converges because Σ 1/γ² does, but slowly, and the error shrinks like the tail of the zeros above height 396. The product for ζ itself adds the factors from the pole and the trivial zeros:</p>
+  <div class="sci-eq" data-tex="\class{m1}{\zeta(s)}=\frac{\pi^{s/2}\,e^{bs}}{2\,(s-1)\,\Gamma\bigl(1+\tfrac s2\bigr)}\prod_{\class{m3}{\rho}}\Bigl(1-\frac{s}{\class{m3}{\rho}}\Bigr)e^{s/\class{m3}{\rho}},\qquad b=-\tfrac{\gamma_E}{2}-1+\tfrac12\ln 4\pi"></div>
+  <p>Here γ<sub>E</sub> is Euler’s constant. Each non-trivial zero is a factor that vanishes at ρ, so the zeros fix ζ completely; the next section shows what they say about the primes.</p>
+</section>
+
+<section id="s-prime">
+  <h2>10 · Primes from zeros</h2>
+  <p>Chebyshev’s function ψ(<i>x</i>) adds ln <i>p</i> for every prime power <i>p</i><sup><i>k</i></sup> up to <i>x</i>. It jumps by ln <i>p</i> at each prime power, and ψ(<i>x</i>) ~ <i>x</i> is the prime number theorem. Taking the logarithmic derivative of the Euler product and inverting a Mellin transform gives Riemann’s explicit formula (as proved by von Mangoldt):</p>
+  <div class="sci-eq" data-tex="\psi(x)=\sum_{p^{k}\le x}\ln\class{m2}{p}=x-\sum_{\class{m3}{\rho}}\frac{x^{\class{m3}{\rho}}}{\class{m3}{\rho}}-\ln 2\pi-\tfrac12\ln\bigl(1-x^{-2}\bigr)"></div>
+  <p>The sum is over the non-trivial zeros, taken in pairs. With ρ = ½ + <i>i</i>γ each pair is a wave in ln <i>x</i> whose height grows like √<i>x</i>:</p>
+  <div class="sci-eq" data-tex="-\bigl(\tfrac{x^{\rho}}{\rho}+\tfrac{x^{\bar\rho}}{\bar\rho}\bigr)=-\frac{2\sqrt{x}}{\tfrac14+\class{m3}{\gamma}^{2}}\Bigl(\tfrac12\cos(\class{m3}{\gamma}\ln x)+\class{m3}{\gamma}\sin(\class{m3}{\gamma}\ln x)\Bigr)"></div>
+  <p>Slide <i>N</i> up and the staircase of primes is rebuilt from waves, one zero at a time. Each wave puts a small step where a prime power sits. At the jumps the sum settles to the midpoint. If a zero sat off the line, its wave would have a height <i>x</i><sup>β</sup> with β &gt; ½, and the error in ψ(<i>x</i>) would be larger, which is why the hypothesis is equivalent to a bound on the error in the prime number theorem (von Koch, 1901).</p>
+  <div class="demo" id="psiDemo">
+    <div class="stage wide"><canvas id="psiCv" aria-label="Chebyshev psi of x rebuilt from the first N zeros"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="m3 sym">N</span><input type="range" id="psiN" min="0" max="200" step="1" value="30"><output id="psiNV"></output></label>
+      <label class="ctl"><span class="sym">x ≤</span><input type="range" id="psiX" min="20" max="150" step="1" value="60"><output id="psiXV"></output></label>
+      <div class="seg" id="psiMode" aria-label="Plot"><button data-v="psi" class="on">ψ(x)</button><button data-v="dev">ψ(x) − x</button></div>
+      <div class="btns"><button id="psiPlay" class="acc">Play</button></div>
+      <div class="sci-eq small" id="psiTex"></div>
+    </div>
+  </div>
+</section>
+
+<section id="s-rh">
+  <h2>11 · The Riemann hypothesis</h2>
+  <p>Riemann noted in 1859 that it is “very probable” that all the roots of ξ are real, in his variable, which is the same as the following statement about ζ. It is one of the Clay Mathematics Institute’s Millennium Prize problems.</p>
+  <div class="sci-eq" data-tex="\textbf{Riemann hypothesis.}\qquad \class{m1}{\zeta(s)}=0\ \text{and}\ 0<\class{m5}{\sigma}<1\ \Longrightarrow\ \class{m5}{\sigma}=\tfrac12"></div>
+  <p>Equivalent forms include: ψ(<i>x</i>) = <i>x</i> + <i>O</i>(√<i>x</i> ln²<i>x</i>); and, in terms of the zeros, that every wave in the explicit formula has height √<i>x</i>/|ρ|. The formulas above are about whether it holds for every zero; the checks on this page reach only as far as the heights drawn.</p>
+  <aside class="note" id="rhStatus">
+    <p><b>Status.</b> A proof of the hypothesis was reported as announced on 20 November 2026, and reports of how it has been checked differ, so check its current status. The author of this page could not read a primary source for that announcement. The one primary source read, Anthropic’s page <a href="https://anthropic.com/research/riemann-zeta" target="_blank" rel="noopener">anthropic.com/research/riemann-zeta</a> (dated 10 August 2026), reports a different result: that a research version of Claude raised the known lower bound on the proportion of zeros on the critical line from 41.6% to 67.2%, and it says the authors do not expect the technique to prove the hypothesis. For the problem itself see the <a href="https://www.claymath.org/millennium-problems/" target="_blank" rel="noopener">Clay Mathematics Institute</a>.</p>
+  </aside>
+</section>
+
+<section id="s-sources">
+  <h2>Sources</h2>
+  <ul class="refs">
+    <li>B. Riemann, <i>Über die Anzahl der Primzahlen unter einer gegebenen Grösse</i>, Monatsberichte der Berliner Akademie (1859): the continuation, the functional equation, the explicit formula and the hypothesis.</li>
+    <li>H. M. Edwards, <i>Riemann’s Zeta Function</i> (Academic Press, 1974; Dover, 2001): the explicit formula, the Riemann–Siegel formula, Gram points.</li>
+    <li>E. C. Titchmarsh, <i>The Theory of the Riemann Zeta-Function</i>, 2nd ed., revised by D. R. Heath-Brown (Oxford, 1986): Hardy’s Z, the zero count, the Hadamard product.</li>
+    <li>P. Borwein, <i>An efficient algorithm for the Riemann zeta function</i>, in Constructive, Experimental, and Nonlinear Analysis, CMS Conf. Proc. 27 (2000): the η-series method used in the tests.</li>
+    <li>W. Gabcke, <i>Neue Herleitung und explizite Restabschätzungen der Riemann–Siegel-Formel</i>, doctoral thesis, Göttingen (1979): the correction terms C<sub>0</sub> to C<sub>3</sub>. The tests check them against the full computation.</li>
+    <li>NIST <i>Digital Library of Mathematical Functions</i>, chapter 25, <a href="https://dlmf.nist.gov/25" target="_blank" rel="noopener">Zeta and related functions</a>: the values at integers, the product forms, the functional equation.</li>
+    <li>A. Odlyzko, <a href="https://www-users.cse.umn.edu/~odlyzko/zeta_tables/" target="_blank" rel="noopener">Tables of zeros of the Riemann zeta function</a>: the zero heights the tests compare with.</li>
+    <li>D. Platt and T. Trudgian, <i>The Riemann hypothesis is true up to 3·10<sup>12</sup></i>, Bulletin of the London Mathematical Society 53 (2021), arXiv:2004.09765.</li>
+    <li>J. I. Hutchinson, <i>On the roots of the Riemann zeta function</i>, Transactions of the AMS 27 (1925): the first failure of Gram’s law, which the tests recompute.</li>
+    <li>Anthropic, <a href="https://anthropic.com/research/riemann-zeta" target="_blank" rel="noopener">anthropic.com/research/riemann-zeta</a> (10 August 2026, updated 13 August 2026), read for the status note; and the <a href="https://www.claymath.org/millennium-problems/" target="_blank" rel="noopener">Clay Mathematics Institute</a>, Millennium Prize problems.</li>
+    <li>The drawings, the numerics (engine.js) and the proofs sketched on the page are this page’s own; the tests check every number quoted.</li>
+  </ul>
+</section>
+</article>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
