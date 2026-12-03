@@ -128,7 +128,7 @@ A port is a page that runs or translates code that we did not write.
 ## Page table
 
 <!-- PAGES:BEGIN (written by tools/nav-sync.js; do not edit by hand) -->
-237 registered pages in 6 regions and 26 constellations.
+238 registered pages in 6 regions and 26 constellations.
 Columns: Home = how the home page uses the page (shown; search only for the EXCLUDED ports; directory only).
 Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb = thumbs/list.js names the key.
 
@@ -249,6 +249,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `dice` | Dice Lab | Mathematics > Numbers & Chance | 3D | Physics dice from d4 to d20, tested for fairness. |  | shown | hook, tier 3, default | yes |
 | `hopf-fibration` | Hopf Fibration | Mathematics > Geometry & Tensors | GPU | The 3-sphere as linked circles, in 3D. |  | shown | hook, tier 4, default | yes |
 | `tensor-calculus` | Tensor Calculus | Mathematics > Geometry & Tensors | 3D | Tensor calculus in three linked views: the index equation, a 3D picture and its Penrose diagram, played step by step. |  | shown | hook, tier 4, default | yes |
+| `sudoku-geometry` | Sudoku Geometry | Mathematics > Geometry & Tensors | MATH | The Phistomefel ring and the set theory under every sudoku. |  | shown | hook, tier 3, default | no |
 | `chordlab` | ChordLab | Sound & Vibration > Music | MIC | Sing or play: it names the chord live. |  | shown | generic, tier 5 | yes |
 | `string-lab` | String Lab | Sound & Vibration > Music | 3D | Pluck, strum and bow a guitar and a violin in slow motion and see the harmonic ratios. |  | shown | hook, tier 3, default | yes |
 | `alto-sax` | Alto Saxophone | Sound & Vibration > Music | 3D | Every key, rod, spring and pad of an alto sax in 3D: press a key or pick a note and watch the linkages move. |  | shown | hook, tier 4, default | yes |
