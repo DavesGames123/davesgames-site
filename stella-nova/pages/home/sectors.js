@@ -62,6 +62,7 @@ const EXCLUDED = new Set([
 // a visitor types that the label does not hold (a game it is like, a
 // common name, the science term).
 const SEARCH_WORDS = {
+  'sudoku-geometry': 'sudoku puzzle phistomefel phistomephel ring set equivalence theory set theory multiset numberphile cracking the cryptic simon anthony gurth symmetry latin square graph colouring coloring chromatic polynomial exact cover dancing links algorithm x 17 clue burnside group theory 45 secret',
   billiard: 'pool billiards 8-ball eight ball 9-ball nine ball snooker cue ball pool table pocket rack break shot ghost ball cut angle 90 degree rule 30 degree rule throw english side spin top spin follow draw stun rolling sliding friction elastic collision momentum impulse line of centres tangent line vectors velocity acceleration components manim ai plays itself trick shot physics',
   'pattern-animator': 'animated patterns animation motion graphics loop seamless loop looping gif webm mp4 video export generative art pattern designer motion design kinetic op art moire truchet tiling guilloche spirograph colour cycle color cycle palette cycling morph keyframes timeline easing ease sine bounce noise wallpaper background screensaver svg png frames',
   'fly-duel': 'fruit fly drosophila brain connectome mushroom body neurons neuroscience card game trading card game tcg magic the gathering mtg deck duel play against ai reinforcement learning dopamine flywire hemibrain',
@@ -155,7 +156,7 @@ const SECTOR_TEXT = {
     blurb: 'The planet at work: real tidal currents, a terrain generator, 540 million years of drifting continents, 3D cities from map data and from a seed, and map projections.' },
   weather: { at: [710, 270], tilt: 0, lead: 'weather-map',
     blurb: 'Weather you can watch: live US weather on a globe, tropical storms, the thunder of a lightning channel, and the convection cells that make clouds and solar granules.' },
-  fields: { at: [350, 290], tilt: 40, lead: 'magnetlab',
+  fields: { at: [350, 290], tilt: 35, lead: 'magnetlab',
     blurb: 'Magnets, currents and Maxwell’s equations, then light itself: aperture diffraction, the double slit and circular polarization.' },
   patterns: { at: [470, 215], tilt: -25, lead: 'attractorlab',
     blurb: 'Simple rules, rich results: strange attractors, vector fields, reaction-diffusion, Lenia, the Game of Life, Julia sets and diffusion-limited aggregation.' },
@@ -369,6 +370,7 @@ const BLURBS = {
   'ramanujan-pi': 'Race Ramanujan-Sato series for pi, digit by digit.',
   'hopf-fibration': 'The 3-sphere as linked circles, in 3D.',
   dice: 'Physics dice from d4 to d20, tested for fairness.',
+  'sudoku-geometry': 'The Phistomefel ring and the set theory under every sudoku.',
   'radial-engine': 'A radial aero engine cut away: master and link rods.',
   'gear-types': 'Spur, helical, bevel, worm and rack gears in 3D.',
   cvt: 'A push-belt CVT and a toroidal drive change ratio.',

@@ -246,7 +246,8 @@ w.SN_NAV = [
     ] },
     { h: "Geometry & Tensors", p: [
       ["hopf-fibration", "Hopf Fibration", "GPU"],
-      ["tensor-calculus", "Tensor Calculus", "3D"]
+      ["tensor-calculus", "Tensor Calculus", "3D"],
+      ["sudoku-geometry", "Sudoku Geometry", "MATH"]
     ] }
   ] },
   { id: "sound", label: "Sound & Vibration", short: "Sound", icon: "♪", color: "#ff8ac2", color2: "#ffb478", groups: [
