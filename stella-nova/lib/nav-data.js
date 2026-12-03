@@ -244,10 +244,16 @@ w.SN_NAV = [
       ["ramanujan-pi", "Ramanujan–Sato Series", "MATH"],
       ["dice", "Dice Lab", "3D"]
     ] },
+    { h: "Analysis & Primes", p: [
+      ["basel-problem", "The Basel Problem", "MATH"],
+      ["riemann-zeta", "Riemann Zeta Function", "MATH"],
+      ["zeta-and-primes", "How Zeta Knows the Primes", "MATH"]
+    ] },
     { h: "Geometry & Tensors", p: [
       ["hopf-fibration", "Hopf Fibration", "GPU"],
       ["tensor-calculus", "Tensor Calculus", "3D"],
-      ["sudoku-geometry", "Sudoku Geometry", "MATH"]
+      ["sudoku-geometry", "Sudoku Geometry", "MATH"],
+      ["print-gallery", "Escher's Print Gallery", "MATH"]
     ] }
   ] },
   { id: "sound", label: "Sound & Vibration", short: "Sound", icon: "♪", color: "#ff8ac2", color2: "#ffb478", groups: [
