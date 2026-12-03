@@ -109,6 +109,7 @@ export function installSaver(app) {
     if (!S) return;
     S.raf = requestAnimationFrame(frame);
     if (S.bandFn && now - S.bandAt > 300) { S.bandAt = now; const b = S.bandFn(innerHeight); if (b) S.band = b; }
+    if (S.gl && !S.gl.poll() && S.gl.failed) { try { S.gl.dispose(); } catch (e) { /* lost */ } S.gl = null; S.cpu = null; }   // link failed: the CPU painter takes over
     const c = S.canvas, dpr = Math.min(2, devicePixelRatio || 1) * (S.gl ? S.q : 0.25), cw = Math.round(innerWidth * dpr), ch = Math.round(innerHeight * dpr);
     if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
     const shot = S.shot; if (!shot) return;
@@ -122,11 +123,16 @@ export function installSaver(app) {
     P.oy = -(innerHeight / 2 - R.cy) * dpr;       // gl y is up: a centre lower on screen is a negative offset
     if (S.gl) { if (S.gl.poll()) S.gl.draw(P); }
     else if (shot.kind !== 'donut' && shot.kind !== 'lattice') {
-      const g = c.getContext('2d'); if (g && now - (S.cpuAt || 0) > 160) {
+      const g = c.getContext('2d');
+      if (g && !S.cpu && now - (S.cpuAt || 0) > 160) {
         S.cpuAt = now;
-        const w = Math.max(40, cw), h = Math.max(30, ch), img = g.createImageData(w, h);
-        E.paintRows(img.data, w, h, 0, h, { t: o.t, r: shot.r, s: o.s, scale: band * 0.52 * dpr, grid: o.grid > 0.5, cy: 0 });
-        g.putImageData(img, 0, 0);
+        const w = Math.max(40, cw), h = Math.max(30, ch);
+        S.cpu = { w, h, y: 0, img: g.createImageData(w, h), P: { t: o.t, r: shot.r, s: o.s, scale: band * 0.52 * dpr, grid: o.grid > 0.5, cy: 0 } };
+      }
+      if (g && S.cpu) {                       // paint in slices of at most 12 ms, so a frame never stalls
+        const J = S.cpu, t0 = performance.now();
+        while (J.y < J.h && performance.now() - t0 < 12) { E.paintRows(J.img.data, J.w, J.h, J.y, Math.min(J.h, J.y + 2), J.P); J.y += 2; }
+        if (J.y >= J.h) { g.putImageData(J.img, 0, 0); S.cpu = null; }
       }
     }
     live(shot, o, now);

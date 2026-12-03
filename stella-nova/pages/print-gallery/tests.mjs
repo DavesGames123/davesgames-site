@@ -237,7 +237,7 @@ async function bootChild(mode) {
   const gl = new Proxy({}, { get(t, k) {
     if (k === 'drawArrays') return () => { calls.draw++; };
     if (k === 'getExtension') return () => null;
-    if (k === 'getProgramParameter') return () => true;
+    if (k === 'getProgramParameter') return () => !calls.failLink;
     if (k === 'getUniformLocation') return (p, n) => ({ n });
     if (k === 'uniform1i') return (l, v) => { if (l && l.n === 'uMode') calls.modes.add(v); if (l && l.n === 'uPhoto' && v) calls.photo++; };
     if (k === 'uniform1f') return (l, v) => { if (l && l.n === 'uT') calls.ts.add(Math.round(v * 1000)); if (l && l.n === 'uGrid') calls.lastU.grid = v; if (l) calls.lastU[l.n] = v; };
@@ -315,6 +315,14 @@ async function bootChild(mode) {
     ck(!errors.length, 'the saver runs every shot kind' + (errors.length ? ': ' + errors.join('; ') : ''));
     w.snSaver.exit();
     ck(!doc.getElementById('pgSaver'), 'saver exit removes its canvas');
+    if (mode === 'gl') {   // a program that does not link: the saver must paint with the CPU
+      calls.failLink = true; const put0 = calls.put;
+      w.snSaver.enter({ seed: 3, calm: 0.5, label: () => {} }); w.snSaver.cut('zoom');
+      const t1 = performance.now() + 900000;
+      for (let k = 0; k < 400 && raf.length; k++) raf.shift()(t1 + k * 40);
+      ck(calls.put > put0, `saver with a failed link falls back to the CPU painter (${calls.put - put0} images put)`);
+      w.snSaver.exit(); calls.failLink = false;
+    }
   } catch (e) { ck(false, 'controls or saver: ' + (e && e.stack || e)); }
   // generated TeX of the readouts
   const m = await import('./main.js');
