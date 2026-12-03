@@ -301,5 +301,17 @@ else {
   ok(!bad.length && texSeen.size > 50, `${texSeen.size} TeX strings (static and generated) typeset with MathJax 3.2.2` + (bad.length ? ':\n       ' + bad.join('\n       ') : ''));
 }
 
+section('minor QA fixes');
+{
+  let mx = 0; for (let T = 14; T <= 396.3; T += 0.05) mx = Math.max(mx, Math.abs(E.countN(T) - E.riemannN(T)));
+  const pg = readFileSync(new URL('./index.html', import.meta.url), 'utf8'), sv = readFileSync(new URL('./saver.js', import.meta.url), 'utf8'), css = readFileSync(new URL('./style.css', import.meta.url), 'utf8');
+  ok(mx < 1.01 && /below about 1\.01/.test(pg) && !/within ±1 over/.test(pg), `|S(T)| max ${mx.toFixed(4)} on 14..396.3 is under 1.01 and the page states that bound`);
+  const m = /zeros: E\.zeros\((\d+)\)/.exec(sv), zmax = 8 + 120 + 9 * 12 + 40;
+  ok(m && E.zeros(+m[1]).at(-1) >= zmax, `saver loads ${m && m[1]} zeros, reaching ${m && E.zeros(+m[1]).at(-1).toFixed(1)}, window top ${zmax}`);
+  ok(/removable/.test(pg) && /2πik|2π<i>ik<\/i>/.test(pg), 'the eta paragraph says the other zeros of 1 − 2^(1−s) are removable');
+  ok(/pointer:coarse[^}]*min-width:44px/.test(css.replace(/\n/g, '')), 'coarse-pointer buttons get min-width 44px');
+  ok(!/>refining</.test(pg) && /id="mapBusy"/.test(pg), 'the map busy cue is a progress line, not a text badge');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
