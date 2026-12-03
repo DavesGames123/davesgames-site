@@ -293,6 +293,16 @@ else {
     click(doc.querySelector('#mertMode button[data-v=log]')); ok(doc.getElementById('mertXctl').hidden && !doc.getElementById('mertSctl').hidden, 'the log view hides the x slider and shows the s slider');
   } catch (e) { ok(false, 'controls: ' + e.stack); }
   try {
+    const heavy = new Set(['mertens', 'pi', 'schoenfeld']); let firstHeavy = 0, built = '';
+    for (let sd = 1; sd <= 40; sd++) { w.snSaver.enter({ seed: sd, label: () => {} }); const q = w.snSaver.debug(); if (heavy.has(q.kind)) firstHeavy++; if (sd === 1) built = q.ready; w.snSaver.exit(); }
+    ok(firstHeavy === 0 && built === 'small', `saver enter builds only the small tables, no first shot of 40 seeds needs the 10^6 tables (ready: "${built}")`);
+    ok(!/\{\}\^\{\\\\prime\}/.test(saverSrc) && /text\{no \}p_j/.test(saverSrc), 'the saver sieve plate states the sum condition instead of an undefined prime mark');
+    ok(/const whenData = f => \{ if \(DATA\.primes\) f\(\); else dataWaiters\.push\(f\);/.test(main), 'whenData queues a callback only while the data is missing');
+    const css = readFileSync(path.join(HERE, 'style.css'), 'utf8');
+    ok(/section\{[^}]*scroll-margin-top:calc\(var\(--top\)/.test(css) && /pointer:coarse[^]*\.chain a\{min-height:44px/.test(css), 'sections clear the fixed bar on anchor jumps and chain links are 44 px on touch');
+    ok(!/it is enough to know that Re/.test(html) && /four things/.test(html) && !/is a zero, but the line/.test(html), 'section 4 and 7 wording and the 3-4-1 hint no longer overclaim');
+  } catch (e) { ok(false, 'saver slices: ' + e.stack); }
+  try {
     const labels = [], res = w.snSaver.enter({ seed: 7, calm: 0.5, label: l => labels.push(l) });
     ok(res && res.canvas && doc.getElementById('zpSaver') === res.canvas && res.warmupMs > 0, 'saver enter returns its canvas, in the document');
     const t0 = performance.now(); let k = 0;

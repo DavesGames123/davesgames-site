@@ -156,9 +156,9 @@
   <p>To pull the staircase out of the series, we need a machine that turns <i>n</i><sup>−<i>s</i></sup> into a 1 when <i>n</i> ≤ <i>x</i> and into a 0 when <i>n</i> &gt; <i>x</i>. The machine is an integral along a vertical line Re <i>s</i> = <i>c</i> with <i>c</i> &gt; 0:</p>
   <div class="sci-eq" data-tex="\frac{1}{2\pi i}\int_{c-i\infty}^{c+i\infty}\frac{\class{m4}{y}^{\class{m5}{s}}}{\class{m5}{s}}\,ds=\begin{cases}1&\class{m4}{y}>1\\[2pt]\tfrac12&\class{m4}{y}=1\\[2pt]0&0<\class{m4}{y}<1\end{cases}"></div>
   <p><i>Why.</i> If <i>y</i> &gt; 1 then |<i>y<sup>s</sup></i>| = <i>y</i><sup>Re <i>s</i></sup> shrinks as Re <i>s</i> → −∞, so close the line with a huge semicircle on the left. The only pole inside is <i>s</i> = 0, with residue <i>y</i><sup>0</sup> = 1. If <i>y</i> &lt; 1 close on the right: <i>y<sup>s</sup></i> shrinks there and there is no pole, so the integral is 0. The right-hand figure shows what happens when the line is cut at height ±<i>T</i> instead of running to infinity: a step with small ripples that sharpen as <i>T</i> grows.</p>
-  <p>Put <i>y</i> = <i>x</i>/<i>n</i> in the kernel, multiply by Λ(<i>n</i>) and add. For <i>c</i> &gt; 1 the Dirichlet series converges absolutely, so the sum and the integral can be swapped, and the sum becomes −ζ′/ζ:</p>
+  <p>Put <i>y</i> = <i>x</i>/<i>n</i> in the kernel, multiply by Λ(<i>n</i>) and add. For <i>c</i> &gt; 1 the Dirichlet series converges absolutely, so the sum and the integral can be swapped when the integral is cut at height ±<i>T</i>, and the sum becomes −ζ′/ζ:</p>
   <div class="sci-eq" data-tex="\class{m2}{\psi}(\class{m4}{x})=\sum_{n}\class{m2}{\Lambda}(n)\,\frac{1}{2\pi i}\int_{(c)}\Bigl(\frac{\class{m4}{x}}{n}\Bigr)^{s}\frac{ds}{s}=\frac{1}{2\pi i}\int_{c-i\infty}^{c+i\infty}\Bigl(-\frac{\class{m1}{\zeta'}(s)}{\class{m1}{\zeta}(s)}\Bigr)\frac{\class{m4}{x}^{\class{m5}{s}}}{\class{m5}{s}}\,ds\qquad(c>1)"></div>
-  <p>This is Perron's formula for ψ. At a prime power exactly equal to <i>x</i> the half-weight ½Λ(<i>x</i>) appears, so the left side is the midpoint version ψ<sub>0</sub>(<i>x</i>). Now the trick: the integrand is a meromorphic function. Slide the line to the left, and every time it crosses a pole, add that pole's residue. The poles of −ζ′/ζ(<i>s</i>) · <i>x<sup>s</sup></i>/<i>s</i> are:</p>
+  <p>This is Perron's formula for ψ, with the integral understood as the limit of the cut integrals as <i>T</i> → ∞. At a prime power exactly equal to <i>x</i> the half-weight ½Λ(<i>x</i>) appears, so the left side is the midpoint version ψ<sub>0</sub>(<i>x</i>). Now the trick: the integrand is a meromorphic function. Slide the line to the left, and every time it crosses a pole, add that pole's residue. The poles of −ζ′/ζ(<i>s</i>) · <i>x<sup>s</sup></i>/<i>s</i> are:</p>
   <div class="tbl">
     <div class="sci-eq" data-tex="\operatorname*{Res}_{s=1}=\class{m4}{x}\qquad\text{since }\zeta\sim\tfrac{1}{s-1},\ -\tfrac{\zeta'}{\zeta}\sim\tfrac{1}{s-1}"></div>
     <div class="sci-eq" data-tex="\operatorname*{Res}_{s=0}=-\ln 2\pi\qquad\text{since }\tfrac{\zeta'(0)}{\zeta(0)}=\ln 2\pi"></div>
@@ -185,7 +185,7 @@
       <p class="hint">The ripple near y = 1 does not shrink in height, it only narrows. It is the same Gibbs effect that appears in the central figure.</p>
     </div>
   </div>
-  <p><i>What is still a sketch.</i> Moving the line to the left across infinitely many poles needs three things that this page does not prove: bounds on ζ′/ζ along horizontal segments at heights ±<i>T</i> (von Mangoldt, 1895), a choice of <i>T</i> that stays away from the zeros, and the observation that the sum over ρ converges only when the zeros are taken in order of |γ|, as symmetric pairs. Davenport's <em>Multiplicative Number Theory</em>, in its chapters on the explicit formula for ψ(<i>x</i>), gives the full argument. Edwards, chapter 3, follows von Mangoldt's original.</p>
+  <p><i>What is still a sketch.</i> Moving the line to the left across infinitely many poles needs four things that this page does not prove: bounds on ζ′/ζ along horizontal segments at heights ±<i>T</i> (von Mangoldt, 1895), a choice of <i>T</i> that stays away from the zeros, control of the error made by cutting the integral at ±<i>T</i> (the kernel does not decay fast enough for the swap to hold on the whole line), and the observation that the sum over ρ converges only when the zeros are taken in order of |γ|, as symmetric pairs. Davenport's <em>Multiplicative Number Theory</em>, in its chapters on the explicit formula for ψ(<i>x</i>), gives the full argument. Edwards, chapter 3, follows von Mangoldt's original.</p>
 </section>
 
 <section id="s-explicit">
@@ -235,7 +235,7 @@
 
 <section id="s-pnt">
   <h2>7 · The prime number theorem needs no zero on Re s = 1</h2>
-  <p>In the explicit formula the terms <i>x</i><sup>ρ</sup>/ρ have size <i>x</i><sup>Re ρ</sup>/|ρ|. To show that they are small next to the main term <i>x</i>, it is enough to know that Re ρ &lt; 1. Hadamard and de la Vallée Poussin (1896, independently) showed that ζ(1 + <i>it</i>) ≠ 0 for every real <i>t</i>, and from that they obtained the prime number theorem. The proof of the non-vanishing is short. It uses the logarithm series of section 2 once more, for σ &gt; 1:</p>
+  <p>In the explicit formula the terms <i>x</i><sup>ρ</sup>/ρ have size <i>x</i><sup>Re ρ</sup>/|ρ|. To show that they are small next to the main term <i>x</i>, the key input is that Re ρ &lt; 1 for every zero. That alone is necessary, and it becomes sufficient only with a further Tauberian step, which the section 4 sketch does not cover. Hadamard and de la Vallée Poussin (1896, independently) showed that ζ(1 + <i>it</i>) ≠ 0 for every real <i>t</i>, and from that they obtained the prime number theorem. The proof of the non-vanishing is short. It uses the logarithm series of section 2 once more, for σ &gt; 1:</p>
   <div class="sci-eq" data-tex="\ln\bigl|\class{m1}{\zeta}(\class{m5}{\sigma}+i\class{m5}{t})\bigr|=\operatorname{Re}\log\class{m1}{\zeta}(s)=\sum_{\class{m2}{p}}\sum_{\class{m6}{k}}\frac{\class{m2}{p}^{-k\class{m5}{\sigma}}}{\class{m6}{k}}\cos\bigl(k\class{m5}{t}\ln\class{m2}{p}\bigr)"></div>
   <p>Take three times this at <i>t</i> = 0, four times it at <i>t</i>, and once at 2<i>t</i>. The cosines combine into a perfect square:</p>
   <div class="sci-eq" data-tex="\ln\Bigl|\class{m1}{\zeta}(\sigma)^{3}\,\class{m1}{\zeta}(\sigma+it)^{4}\,\class{m1}{\zeta}(\sigma+2it)\Bigr|=\sum_{p,k}\frac{p^{-k\sigma}}{k}\,\Bigl(3+4\cos\theta+\cos2\theta\Bigr)\ge0,\qquad 3+4\cos\theta+\cos2\theta=2(1+\cos\theta)^{2}"></div>
@@ -249,7 +249,7 @@
       <label class="ctl"><span class="m5 sym">t</span><input type="range" id="triT" min="0" max="60" step="0.05" value="14.13" aria-label="The height t"><output id="triTV"></output></label>
       <label class="ctl"><span class="m5 sym">σ</span><input type="range" id="triS" min="1.02" max="3" step="0.01" value="1.1" aria-label="The real part sigma"><output id="triSV"></output></label>
       <div class="sci-eq small" id="triTex"></div>
-      <p class="hint">At t = 14.13 the point ½ + 14.13<i>i</i> is a zero, but the line σ = 1 is far from it, and the bound holds with room to spare.</p>
+      <p class="hint">At t = 14.13 the point ½ + 14.13<i>i</i> lies close to the first zero (γ ≈ 14.1347), but the line σ = 1 is far from it, and the bound holds with room to spare.</p>
     </div>
   </div>
   <p>From ζ(1 + <i>it</i>) ≠ 0 to ψ(<i>x</i>) ~ <i>x</i> there is one more step, a Tauberian argument: it converts information about −ζ′/ζ near Re <i>s</i> = 1 into information about the partial sums of Λ. The original proofs shift the Perron contour into the zero-free region, as in section 4. Newman's short proof (1980) and the Wiener–Ikehara theorem do it without residues. Either way the result is the same, and it is equivalent to the statement about primes themselves:</p>
@@ -274,7 +274,7 @@
       <p class="hint" id="schNote">Move across the plot to read the values at one x.</p>
     </div>
   </div>
-  <p>Notice also that π(<i>x</i>) &lt; li(<i>x</i>) at every prime up to 10<sup>6</sup>, which makes it tempting to believe it always holds. It does not. Littlewood (1914) proved that π(<i>x</i>) − li(<i>x</i>) changes sign infinitely often, and the proof uses the zeros: the waves <i>x</i><sup>ρ</sup>/ρ cannot all stay in phase on one side. The first sign change is far beyond anything a sieve can reach. The proof is in Ingham's <em>The Distribution of Prime Numbers</em> and is not reproduced here.</p>
+  <p>Notice also that π(<i>x</i>) &lt; li(<i>x</i>) at every prime up to 10<sup>6</sup>, which makes it tempting to believe it always holds. It does not. Littlewood (1914) proved that π(<i>x</i>) − li(<i>x</i>) changes sign infinitely often, and the proof uses the zeros: the waves <i>x</i><sup>ρ</sup>/ρ cannot all stay in phase on one side. Direct computation has not found one, and the first sign change lies far beyond what a sieve can reach. The proof is in Ingham's <em>The Distribution of Prime Numbers</em> and is not reproduced here.</p>
 </section>
 
 <section id="s-back">

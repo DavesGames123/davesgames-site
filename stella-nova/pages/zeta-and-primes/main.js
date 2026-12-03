@@ -101,7 +101,7 @@ compute.tables(1e6).then(({ primes, sch }) => {
   const cum = new Float64Array(primes.length); let s = 0; for (let i = 0; i < primes.length; i++) { s += 1 / primes[i]; cum[i] = s; }
   DATA.cum = cum; dataWaiters.forEach(f => f());
 });
-const whenData = f => { dataWaiters.push(f); if (DATA.primes) f(); };
+const whenData = f => { if (DATA.primes) f(); else dataWaiters.push(f); };
 
 // ---- 1. the sieve --------------------------------------------------------------------------------
 function sieveWidget() {
