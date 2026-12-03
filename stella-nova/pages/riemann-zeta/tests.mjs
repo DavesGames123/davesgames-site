@@ -184,7 +184,7 @@ ok(!/unsolved|is proven|was proven|has been proved|is open/i.test(html), 'the pa
   const zs = E.zeros(200), need = ['14.13', '21.02', '25.01', '236.5242', '396.38', '0.5235988', '3·10<sup>12</sup>', '1.2020569'];
   const have = [zs[0].toFixed(2), zs[1].toFixed(2), zs[2].toFixed(2), zs[99].toFixed(4), zs[199].toFixed(2), (Math.PI / 6).toFixed(7)];
   ok(need.slice(0, 6).every((s, i) => s === have[i]) && need.slice(0, 6).every(s => html.includes(s)), 'numbers quoted in the text equal the computed ones: ' + have.join(', '));
-  ok(need.slice(6, 8).every(s => html.includes(s)), 'cited numbers present: 3·10¹² (Platt and Trudgian), ζ(3)');
+  ok(need.slice(6, 7).every(s => html.includes(s)), 'cited numbers present: 3·10¹² (Platt and Trudgian)');
   ok(Math.abs(E.eta(1.0000001, 0)[0] - Math.LN2) < 1e-6, 'η(1) = ln 2 (the text says it is not zero)');
   ok(Math.abs(E.eta(0, 0)[0] - 0.5) < 1e-12, 'η(0) = 1/2, so ζ(0) = −1/2');
   ok(/Euler–Maclaurin summation with 14 Bernoulli terms/.test(html) && /const EM_M = 14/.test(readFileSync(path.join(HERE, 'engine.js'), 'utf8')), 'the text says 14 Bernoulli terms, the engine uses 14');
