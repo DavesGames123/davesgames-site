@@ -41,8 +41,8 @@ function tex(id, s, display = true) {
 function player(btn, o) {
   let raf = 0, t0 = 0, on = false;
   const label = btn.textContent;
-  const stop = () => { on = false; cancelAnimationFrame(raf); btn.textContent = o.label || label; };
-  const tick = now => { if (!on) return; const u = (now - t0) / o.ms; if (u >= 1) { o.at(1); if (o.loop) { t0 = now; raf = requestAnimationFrame(tick); } else stop(); return; } o.at(u); raf = requestAnimationFrame(tick); };
+  const stop = () => { on = false; cancelAnimationFrame(raf); btn.textContent = o.label || label; if (o.onStop) o.onStop(); };
+  const tick = now => { if (!on) return; const u = (now - t0) / o.ms; if (u >= 1) { o.at(1); if (o.loop) { t0 = now; raf = requestAnimationFrame(tick); } else stop(); return; } if (o.at(u) === true) { stop(); return; } raf = requestAnimationFrame(tick); };
   btn.addEventListener('click', () => {
     if (on) { stop(); return; }
     on = true; btn.textContent = 'Pause'; t0 = performance.now(); if (o.start) o.start(); raf = requestAnimationFrame(tick);
@@ -70,8 +70,8 @@ function sineWidget() {
     const c = E.polyCoeffs(N, 1)[1];
     tex('sineTex', `\\class{m1}{[x^{2}]\\,P_{${N}}}=-S_{${N}}=${f(c, 6)}\\qquad\\class{m5}{[x^{2}]\\tfrac{\\sin\\pi x}{\\pi x}}=-\\tfrac{\\pi^{2}}{6}=${f(-E.Z2, 6)}`);
   };
-  bindRange('sineN', set);
-  player($('sinePlay'), { ms: 9000, loop: false, start() { set(1); }, at: u => set(1 + 39 * ease(u)) });
+  const pl = player($('sinePlay'), { ms: 9000, loop: false, start() { set(1); }, at: u => set(1 + 39 * ease(u)) });
+  bindRange('sineN', v => { pl.stop(); set(v); });
   set(3);
 }
 
@@ -83,8 +83,8 @@ function fourierWidget() {
     const pk = E.fpeak(N).v / Math.PI;
     tex('fouTex', `\\class{m3}{\\sum_{n\\le ${N}}\\tfrac1{n^{2}}}=${f(E.partial(N), 5)}\\to\\class{m5}{\\tfrac{\\pi^{2}}{6}}\\qquad\\class{m2}{\\max S_{${N}}}=${f(pk, 4)}\\,\\pi`);
   };
-  bindRange('fouN', set);
-  player($('fouPlay'), { ms: 11000, start() { set(1); }, at: u => set(1 + 79 * ease(u) ** 1.6) });
+  const pl = player($('fouPlay'), { ms: 11000, start() { set(1); }, at: u => set(1 + 79 * ease(u) ** 1.6) });
+  bindRange('fouN', v => { pl.stop(); set(v); });
   set(3);
 }
 
@@ -100,10 +100,10 @@ function squareWidget() {
       ? `\\class{m5}{I}=\\class{m3}{\\tfrac{\\pi^{2}}{18}}+\\class{m1}{\\tfrac{\\pi^{2}}{9}}=${f(E.pieceA() + E.pieceB(), 6)}=\\class{m5}{\\tfrac{\\pi^{2}}{6}}`
       : `\\class{m5}{I}=\\int_{0}^{1}\\!\\!\\int_{0}^{1}\\frac{dx\\,dy}{1-xy}=${f(E.squareIntegral(30, 6, 12), 6)}`);
   };
-  bindRange('sqRot', v => { st.rot = v / 100; draw(); });
   bindRange('sqK', v => { st.K = v > 40 ? 0 : v; draw(); });
   seg('sqMode', v => { st.mode = v; draw(); });
-  player($('sqPlay'), { ms: 4200, label: 'Turn it', at: u => { st.rot = u < 0.5 ? ease(u * 2) : ease(1 - (u - 0.5) * 2); setRange(rot, Math.round(st.rot * 100)); draw(); } });
+  const pl = player($('sqPlay'), { ms: 4200, label: 'Turn it', at: u => { st.rot = u < 0.5 ? ease(u * 2) : ease(1 - (u - 0.5) * 2); setRange(rot, Math.round(st.rot * 100)); draw(); } });
+  bindRange('sqRot', v => { pl.stop(); st.rot = v / 100; draw(); });
   void kr; draw();
 }
 
@@ -114,8 +114,8 @@ function cauchyWidget() {
     m = clamp(Math.round(m), 1, 40); setRange(rg, m); $('cauMv').textContent = String(m); view.set({ m });
     tex('cauTex', `\\class{m1}{${f(E.cauchyLo(m), 4)}}<\\class{m5}{S_{${m}}=${f(E.partial(m), 4)}}<\\class{m4}{${f(E.cauchyHi(m), 4)}}\\qquad\\sum_{k\\le ${m}}\\cot^{2}\\theta_{k}=${f(E.cot2sum(m), 3)}=\\tfrac{${m}\\cdot ${2 * m - 1}}{3}`);
   };
-  bindRange('cauM', set);
-  player($('cauPlay'), { ms: 9000, start() { set(1); }, at: u => set(1 + 39 * ease(u)) });
+  const pl = player($('cauPlay'), { ms: 9000, start() { set(1); }, at: u => set(1 + 39 * ease(u)) });
+  bindRange('cauM', v => { pl.stop(); set(v); });
   set(4);
 }
 
@@ -180,14 +180,20 @@ function coprimeWidget() {
   };
   const draw = () => {
     const k = st.sieve, q = k ? G.SIEVE_PRIMES[k - 1] : 0, prod = G.SIEVE_PRIMES.slice(0, k).reduce((a, p) => a * (1 - 1 / (p * p)), 1);
-    $('coSieveV').textContent = k ? `${k} ≤ ${q}` : 'none';
+    $('coSieveV').textContent = k ? `${k} primes` : 'none';
     view.set({ sieve: k, M: st.M, mc: st.mc, maxN: MC_MAX });
-    tex('coTex', `\\class{m1}{\\prod_{p\\le ${q || 1}}\\Bigl(1-\\tfrac1{p^{2}}\\Bigr)}=${f(prod, 4)}\\qquad\\text{points left}=${f(survivors(st.M, k), 4)}`);
+    tex('coTex', `\\class{m1}{${k ? `\\prod_{p\\le ${q}}\\Bigl(1-\\tfrac1{p^{2}}\\Bigr)` : '1'}}=${f(prod, 4)}\\qquad\\text{points left}=${f(survivors(st.M, k), 4)}`);
     showMc();
   };
   bindRange('coSieve', v => { st.sieve = v; draw(); });
-  player($('coRun'), { ms: 1e9, label: 'Sample', at: () => { mcStep(st.mc, 900); view.set({ mc: st.mc }); if (st.mc.n % 4500 < 900) showMc(); } });
-  $('coReset').addEventListener('click', () => { st.mc = newMc(seed + Math.floor(Math.random() * 1e6)); draw(); });
+  let shown = 0;
+  const showNow = () => { shown = st.mc.n; showMc(); };
+  player($('coRun'), { ms: 1e9, label: 'Sample', onStop: showNow, at: () => {
+    mcStep(st.mc, 900); view.set({ mc: st.mc });
+    if (st.mc.n - shown >= 4500 || st.mc.n >= MC_MAX) showNow();
+    return st.mc.n >= MC_MAX;
+  } });
+  $('coReset').addEventListener('click', () => { st.mc = newMc(seed + Math.floor(Math.random() * 1e6)); shown = 0; draw(); });
   draw();
 }
 

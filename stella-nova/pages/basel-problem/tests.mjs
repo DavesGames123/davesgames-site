@@ -363,6 +363,16 @@ else {
     click(doc.getElementById('coRun')); pump(8, performance.now() + 1000, 50); click(doc.getElementById('coRun'));
     await wait(100);
     ok(/pairs/.test(doc.getElementById('coMcTex').dataset.tex || ''), 'the Monte Carlo readout names the pairs');
+    // Sample runs to MC_MAX: final readout shown, player stops; a slider stops Play
+    click(doc.getElementById('coReset'));
+    click(doc.getElementById('coRun')); pump(2000, performance.now() + 1000, 50);
+    await wait(100);
+    ok(/after \}100000\\text/.test(doc.getElementById('coMcTex').dataset.tex || ''), 'the Monte Carlo readout shows the final count 100000');
+    ok(doc.getElementById('coRun').textContent === 'Sample', 'Sample stops itself at the cap (button label Sample)');
+    click(doc.getElementById('sinePlay')); pump(3, performance.now() + 500, 300);
+    slide('sineN', 20); pump(3, performance.now() + 900, 300);
+    ok(doc.getElementById('sinePlay').textContent === 'Play' && doc.getElementById('sineN').value === '20', 'moving a slider stops its Play loop');
+    ok(/\d+ primes|none/.test(doc.getElementById('coSieveV').textContent) && !/≤/.test(doc.getElementById('coSieveV').textContent), 'the sieve value reads as a count of primes');
   } catch (e) { ok(false, 'controls: ' + e + (e.stack ? ' ' + e.stack.split('\n')[1] : '')); }
   try {
     const run = seedv => {

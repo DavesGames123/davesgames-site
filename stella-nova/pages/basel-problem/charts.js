@@ -158,8 +158,8 @@ export function drawSquare(ctx, W, H, p) {
     const o = rp(0, 0);
     ctx.strokeStyle = C.m6; ctx.beginPath(); ctx.moveTo(o[0] - 14, o[1]); ctx.lineTo(o[0] + L * 1.45, o[1]); ctx.stroke();
     txt(ctx, 'u', o[0] + L * 1.45 - 2, o[1] - 7, C.m6, s + 2, 'right', SERIF);
-    ctx.beginPath(); ctx.moveTo(rp(0.5, 0.5)[0], rp(0.5, 0.5)[1] - L * 0.4); ctx.lineTo(rp(0.5, 0.5)[0], rp(0.5, 0.5)[1] + L * 0.4); ctx.stroke();
-    txt(ctx, 'v', rp(0.5, 0.5)[0] + 8, rp(0.5, 0.5)[1] - L * 0.38, C.m6, s + 2, 'left', SERIF);
+    ctx.beginPath(); ctx.moveTo(o[0], o[1] - L * 0.4); ctx.lineTo(o[0], o[1] + L * 0.4); ctx.stroke();
+    txt(ctx, 'v', o[0] + 8, o[1] - L * 0.38, C.m6, s + 2, 'left', SERIF);
     const [ax, ay] = rp(0.25, 0.25), [bx, by] = rp(0.75, 0.75);
     txt(ctx, 'A  π²/18', ax, ay + 4, C.m3, s + 1, 'center', SERIF); txt(ctx, 'B  π²/9', bx - 4, by + 4, C.m1, s + 1, 'center', SERIF);
     ctx.globalAlpha = 1;
