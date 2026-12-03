@@ -30,26 +30,49 @@ import * as D from './draw.js';
 const ease = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const clamp01 = v => Math.max(0, Math.min(1, v));
 const KINDS = ['sieve', 'mertens', 'lambda', 'contour', 'kernel', 'waves', 'pi', 'triple', 'schoenfeld', 'backwards'];
-let S = null, DATA = null;
+let S = null;
 
 function shuffle(a, r) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function buildShots(r) { return shuffle(KINDS, r).concat(shuffle(KINDS, r)); }
-// the primes to 10^6 (about 10 ms) and the tables built from them, once per page
-function data() {
-  if (DATA) return DATA;
-  const primes = E.segSieve(1e6), cum = new Float64Array(primes.length); let s = 0;
-  for (let i = 0; i < primes.length; i++) { s += 1 / primes[i]; cum[i] = s; }
-  DATA = { primes, cum, sch: E.schoenfeldTable(primes), small: E.segSieve(200), p4: E.segSieve(10000), L: E.lambdaTable(200), P: E.psiTable(200) };
-  return DATA;
+// The tables are built in three slices, each well under the 50 ms frame budget:
+// small (200 and 10^4, a few ms), primes (the sieve to 10^6 and the 1/p sums,
+// about 15 ms) and sch (the Schoenfeld table, about 17 ms). enter() builds only
+// small; the others run on timers, one per tick, and shots that need them wait
+// until they are ready. drawShot() builds a missing slice at once as a fallback.
+const DATA = {};
+const STAGES = {
+  small() { DATA.small = E.segSieve(200); DATA.p4 = E.segSieve(10000); DATA.L = E.lambdaTable(200); DATA.P = E.psiTable(200); },
+  primes() {
+    const primes = E.segSieve(1e6), cum = new Float64Array(primes.length); let s = 0;
+    for (let i = 0; i < primes.length; i++) { s += 1 / primes[i]; cum[i] = s; }
+    DATA.primes = primes; DATA.cum = cum;
+  },
+  sch() { STAGES.primes_(); DATA.sch = E.schoenfeldTable(DATA.primes); },
+};
+STAGES.primes_ = () => { if (!DATA.primes) STAGES.primes(); };
+const NEEDS = { sieve: ['small'], mertens: ['small', 'primes'], lambda: ['small'], waves: ['small'], pi: ['primes'], schoenfeld: ['sch'] };
+const has = st => st === 'small' ? !!DATA.small : st === 'primes' ? !!DATA.primes : !!DATA.sch;
+const ready = kind => (NEEDS[kind] || []).every(has);
+function need(kind) { for (const st of NEEDS[kind] || []) if (!has(st)) STAGES[st](); }
+let timer = 0;
+function warm() {
+  clearTimeout(timer); timer = 0;
+  const st = ['small', 'primes', 'sch'].find(k => !has(k));
+  if (st && S) timer = setTimeout(() => { timer = 0; if (S) { STAGES[st](); warm(); } }, 0);
 }
 const tcurve = (sigma, n = 240) => { const xs = [], ys = []; for (let i = 0; i <= n; i++) { xs.push(60 * i / n); ys.push(E.tripleLog(sigma, 60 * i / n)); } return { xs, ys }; };
 
 function nextShot(now = performance.now()) {
-  const kind = S.shots[S.i++ % S.shots.length], r = S.rng, shot = { kind, t0: now, dur: 1000 * (5 + 5 * S.calm + r() * 2) };
-  const lab = o => S.label(o), d = data();
+  // take the next shot whose tables are ready; a shot that must wait swaps back into the queue
+  const n = S.shots.length, i0 = S.i % n; // only positions not yet played
+  for (let k = i0; k < n; k++) {
+    if (ready(S.shots[k])) { [S.shots[i0], S.shots[k]] = [S.shots[k], S.shots[i0]]; break; }
+  }
+  const kind = S.shots[S.i++ % n], r = S.rng, shot = { kind, t0: now, dur: 1000 * (5 + 5 * S.calm + r() * 2) };
+  const lab = o => S.label(o);
   if (kind === 'sieve') {
     shot.s = 1.2 + r() * 1.6; shot.N = 80 + Math.round(r() * 60);
-    lab({ title: 'The sieve on the series', sub: 'Each prime removes its multiples; what is left sums to 1.', tex: ['\\zeta(s)\\prod_{j\\le k}\\bigl(1-p_j^{-s}\\bigr)=1+\\sum_{n>p_k}{}^{\\prime}\\,n^{-s}', '\\zeta(s)=\\prod_{p}\\bigl(1-p^{-s}\\bigr)^{-1}'], params: [{ name: 's', value: shot.s.toFixed(2) }] });
+    lab({ title: 'The sieve on the series', sub: 'Each prime removes its multiples; what is left sums to 1.', tex: ['\\zeta(s)\\prod_{j\\le k}\\bigl(1-p_j^{-s}\\bigr)=1+\\sum_{\\substack{n>p_k\\\\ \\text{no }p_j\\,\\mid\\,n}}n^{-s}', '\\zeta(s)=\\prod_{p}\\bigl(1-p^{-s}\\bigr)^{-1}'], params: [{ name: 's', value: shot.s.toFixed(2) }] });
   } else if (kind === 'mertens') {
     shot.mode = r() < 0.6 ? 'sum' : 'log'; shot.s = 1.4 + r() * 1.2;
     lab({ title: shot.mode === 'sum' ? 'The primes just barely diverge' : 'The logarithm sees the primes', sub: shot.mode === 'sum' ? 'The sum of 1/p tracks ln ln x plus a constant.' : 'log ζ(s) is a sum over primes of −ln(1 − p^−s).', tex: shot.mode === 'sum' ? ['\\sum_{p\\le x}\\frac1p=\\ln\\ln x+M+O\\bigl(1/\\ln x\\bigr)'] : ['\\log\\zeta(s)=\\sum_p\\sum_{k\\ge1}\\frac{p^{-ks}}{k}'], params: [{ name: 'M', value: '0.26150' }] });
@@ -77,7 +100,7 @@ function nextShot(now = performance.now()) {
     shot.N0 = 1 + Math.round(r() * 10);
     lab({ title: 'Running the formula backwards', sub: 'Waves from the zeros cancel everywhere except at ln of a prime power.', tex: ['-\\sum_{\\gamma}\\cos(\\gamma u)\\ \\text{peaks at}\\ u=\\ln p^{k}'], params: [] });
   }
-  S.shot = shot; return d;
+  S.shot = shot;
 }
 function band() {
   const W = innerWidth, H = innerHeight, b = S.band;
@@ -85,7 +108,7 @@ function band() {
   return { x: (W - cw) / 2 + 12, y: t + 6, w: cw - 24, h: Math.max(140, H - t - bot - 12) };
 }
 function drawShot(g, R, shot, u, now) {
-  const d = data();
+  need(shot.kind); const d = DATA;
   if (shot.kind === 'sieve') {
     const f = ease(u * 1.1) * 25, k = Math.min(25, Math.floor(f));
     D.drawSieve(g, R, { N: shot.N, k, s: shot.s, primes: d.small, flash: 1 - (f - k) });
@@ -144,15 +167,15 @@ window.snSaver = {
     S = { calm: Math.max(0, Math.min(1, o.calm ?? 0.7)), rng: rr, shots: buildShots(rr), i: 0, canvas, style: st, zeros: E.ZEROS100,
       label: typeof o.label === 'function' ? o.label : () => {}, band: null, bandFn: null, bandAt: 0, shot: null };
     import('../../lib/saver-clear.js').then(m => { if (S) S.bandFn = m.plateBand; }).catch(() => {});
-    nextShot();
+    STAGES.small(); nextShot(); warm();
     S.raf = requestAnimationFrame(frame);
     return { canvas, warmupMs: 300 };
   },
   exit() {
     if (!S) return;
-    cancelAnimationFrame(S.raf);
+    cancelAnimationFrame(S.raf); clearTimeout(timer); timer = 0;
     try { S.label(null); } catch (e) { /* the shell is gone */ }
     S.canvas.remove(); S.style.remove(); S = null;
   },
-  debug() { return S && S.shot ? { kind: S.shot.kind, dur: Math.round(S.shot.dur), order: S.shots.join(' ') } : null; },
+  debug() { return S && S.shot ? { kind: S.shot.kind, dur: Math.round(S.shot.dur), order: S.shots.join(' '), ready: ['small', 'primes', 'sch'].filter(has).join(' ') } : null; },
 };

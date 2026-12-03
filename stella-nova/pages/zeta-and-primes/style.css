@@ -38,7 +38,7 @@ html.in-frame .topbar{display:none}
 .hero h1{font-family:var(--sci-serif);font-weight:500;font-size:2.7rem;line-height:1.15;color:#f6f4fb;margin-bottom:12px}
 .lede{font-size:1.06rem;color:#cdd2df;margin-bottom:10px;max-width:740px}
 .lede.small{font-size:0.88rem;color:var(--dim)}
-section{margin-top:56px}
+section{margin-top:56px;scroll-margin-top:calc(var(--top) + 12px)}
 h2{font-family:var(--sci-serif);font-weight:500;font-size:1.6rem;color:#f1f0f8;margin-bottom:12px;padding-top:10px;border-top:1px solid var(--line)}
 section p{margin:10px 0;color:#cfd4df;max-width:780px}
 section p.small{font-size:0.88rem;color:var(--dim)}
@@ -99,6 +99,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
   input[type=range]::-webkit-slider-thumb{width:26px;height:26px;margin-top:-11.5px}
   input[type=range]::-moz-range-thumb{width:26px;height:26px}
   .hint{font-size:0.86rem}
+  .chain a{min-height:44px;align-items:center}
 }
 
 /* PHONE */
