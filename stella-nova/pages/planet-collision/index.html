@@ -40,7 +40,7 @@
 
    LAYOUT  (# marks an element id main.js binds to)
      ┌──────────────────────────────────────────────────────────────────┐
-     │ #bar [#preset ▾] [⚄ #rollBtn] [◎ #aimBtn] [⟲ #resetBtn ❚❚ #playBtn]│
+     │ #bar [#preset ▾] [Shuffle #rollBtn] [◎ #aimBtn] [⟲ #resetBtn ❚❚ #playBtn]│
      │      [#speed ¼ ½ 1 2 4] [#modeSel ▾] [#cutBtn] [#followBtn] [?]   │
      │                                                   ┌────────────┐ │
      │ #gpu  the collision (drag: orbit, wheel: zoom)    │ #aim       │ │
@@ -52,13 +52,13 @@
      #busy    "settling the bodies" while the relax runs
      #info    what is simulated, what is drawn, the simplifications
      #nogpu   no WebGPU here
-   KEYS  Space pause · R restart · N random · A aim · C cutaway
+   KEYS  Space pause · R restart · N or S shuffle · A aim · C cutaway
          M colour mode · F follow · - and = slower and faster
    LINKS ?run=<preset key> a preset; ?seed=<integer> a random draw;
          ?aim=<target>,<impactor>,<angle deg>,<v / v_esc>,<spin h>,<comp>
 
    PHONE (max-width 768px, or a short coarse screen): #bar keeps the
-   preset and ?, #caption goes to the top, #dock (play, speed, random,
+   preset and ?, #caption goes to the top, #dock (play, speed, shuffle,
    aim, more) sits at the base, #aim and #info open as bottom sheets over
    the dock. main.js frames the bodies in the clear band between the
    caption and the dock or the open sheet (fn clearBand). 44 px targets.
@@ -84,7 +84,7 @@
 
 <header id="bar">
   <label class="pill sel"><span class="vh">Collision</span><select id="preset" aria-label="Collision"></select></label>
-  <button id="rollBtn" class="pill roll" title="A random collision (N). The seed goes in the link." aria-label="Random collision"><span class="die" aria-hidden="true">⚄</span><span class="rl">Random</span></button>
+  <button id="rollBtn" class="pill roll" title="Shuffle: a new random collision (N or S). The seed goes in the link." aria-label="Shuffle: a new random collision"><span class="die" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></span><span class="rl">Shuffle</span></button>
   <button id="aimBtn" class="pill" aria-pressed="false" aria-controls="aim" title="Choose the bodies, the angle and the speed (A)"><span aria-hidden="true">◎</span> Aim</button>
   <div class="grp tr">
     <button id="resetBtn" class="ib" title="Restart (R)" aria-label="Restart">⟲</button>
@@ -104,6 +104,7 @@
 <section id="caption" aria-live="polite">
   <h1 id="capTitle"></h1>
   <p id="capSub"></p>
+  <p id="capDraw" hidden></p>
   <div id="nums"></div>
   <p id="capSrc"></p>
   <a id="ctaCap" class="cta" target="_blank" rel="noopener">Stella Nova, the gravity sandbox, on Steam ↗</a>
@@ -156,7 +157,7 @@
 <nav id="dock" aria-label="Quick controls">
   <button id="dockPlay" aria-label="Pause">❚❚</button>
   <div class="seg" id="dockSpeed"><button data-d="-1" aria-label="Slower">−</button><span id="dockSpeedV">×2</span><button data-d="1" aria-label="Faster">+</button></div>
-  <button id="dockRoll" aria-label="Random collision">⚄</button>
+  <button id="dockRoll" aria-label="Shuffle: a new random collision"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
   <button id="dockAim" aria-label="Aim a collision">◎</button>
   <button id="dockMore" aria-label="More">⋯</button>
 </nav>

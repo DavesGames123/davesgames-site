@@ -38,8 +38,10 @@ button,select{touch-action:manipulation;-webkit-tap-highlight-color:transparent;
   background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);
   background-position:calc(100% - 9px) 55%,calc(100% - 4px) 55%;background-size:5px 5px;background-repeat:no-repeat}
 .pill select option{background:#0b1018;color:var(--ink)}
-.pill.roll{color:var(--warm);padding:0 12px;gap:6px}
-.pill.roll .die{font-size:1.15rem;line-height:1}
+.pill.roll{color:#1a1208;background:var(--warm);border-color:var(--warm);font-weight:700;padding:0 14px 0 11px;gap:7px}
+.pill.roll:hover{filter:brightness(1.1)}
+.pill.roll .die{display:inline-flex;line-height:1}
+#capDraw{color:var(--warm);font-size:0.84rem;margin-top:3px}
 .grp{display:flex;align-items:center;gap:4px;height:38px;padding:0 5px;border:1px solid var(--line);border-radius:19px;background:var(--card);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .ib{width:30px;height:30px;border:0;border-radius:15px;background:transparent;cursor:pointer;font-size:0.95rem;line-height:1}
 .ib:hover{background:rgba(255,255,255,0.07)}
@@ -106,6 +108,7 @@ html.in-frame #bar{top:8px}
   #caption{left:8px;right:8px;top:calc(60px + env(safe-area-inset-top));bottom:auto;max-width:none;padding:8px 12px}
   #capTitle{font-size:0.95rem}
   #capSub,#capSrc,#ctaCap{display:none}
+  #dockRoll{display:flex;align-items:center;justify-content:center;color:#1a1208;background:var(--warm);border-color:var(--warm)}
   #nums{grid-template-columns:repeat(3,1fr);gap:3px 10px;margin-top:6px;font-size:0.72rem}
   #nums b{font-size:0.6rem}
   #dock{display:flex;position:fixed;z-index:40;left:0;right:0;bottom:0;height:var(--dock-h);padding:7px 12px calc(7px + env(safe-area-inset-bottom));gap:8px;

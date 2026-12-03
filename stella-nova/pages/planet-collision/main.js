@@ -2,6 +2,10 @@
 //  PLANET COLLISION  ·  main.js — boot, the run, the frame loop, the bar,
 //  the aim panel and the phone dock
 // ----------------------------------------------------------------------------
+//  SHUFFLE (fn roll, shuffle.js): the Shuffle button (bar and dock; keys N
+//  and S) starts a random collision now, with a new seed at every press;
+//  #capDraw says what was drawn.
+//
 //  ONE RUN (fn startRun): build.js buildScenario -> sim.upload ->
 //  ren.attach -> the relax (RELAX_STEPS damped steps, RELAX_PER_FRAME a
 //  frame, drawn as it settles) -> sim.launch -> the run. The solver and the
@@ -68,6 +72,7 @@ import { outcome, M_MOON } from './analysis.js';
 import { previewArc } from './arc.js';
 import { installSaver } from './saver.js';
 import { impactFlash } from './optics.js';
+import { drawSeed, caption as shuffleCaption } from './shuffle.js';
 
 const RELAX_STEPS = 200, RELAX_PER_FRAME = 20, STATS_EVERY = 6, OUTCOME_MS = 1500;
 export const SPEEDS = [0.25, 0.5, 1, 2, 4];
@@ -78,7 +83,7 @@ const PHONE_Q = matchMedia('(max-width: 768px), (max-height: 500px) and (pointer
 
 export const S = {
   dev: null, ctx: null, sim: null, ren: null, prof: pickProfile({ phone, touch }),
-  sc: null, setup: null, seed: 1, phase: 'idle', relaxDone: 0,
+  sc: null, setup: null, seed: 1, drawn: [], phase: 'idle', relaxDone: 0,
   paused: false, speed: 2, acc: 0, cap: 8, dtAvg: 16, lastNow: 0, frameNo: 0,
   stats: null, contact: null, peak: { P: 0, melt: 0, vap: 0, esc: 0, T99: 0 },
   out: null, outAt: 0, outBusy: false,
@@ -145,6 +150,7 @@ function resize() {
 // o.N: fewer particles than the profile cap (the saver).
 export function startRun(sc, seed = 1, o = {}) {
   S.sc = sc; S.seed = seed;
+  $('capDraw').hidden = true;
   S.setup = buildScenario(sc, Math.min(S.prof.N, o.N || S.prof.N), seed);
   S.prm = makeParams(S.setup, { KG: S.prof.KG });
   S.sim.upload(S.setup, S.prm);
@@ -454,7 +460,7 @@ function buildUI() {
     if (S.dir) return;
     if (e.code === 'Space') { e.preventDefault(); togglePause(); }
     else if (e.key === 'r' || e.key === 'R') restart();
-    else if (e.key === 'n' || e.key === 'N') roll();
+    else if (e.key === 'n' || e.key === 'N' || e.key === 's' || e.key === 'S') roll();
     else if (e.key === 'a' || e.key === 'A') openAim(!S.aimOpen);
     else if (e.key === 'c' || e.key === 'C') toggleCut();
     else if (e.key === 'f' || e.key === 'F') toggleFollow();
@@ -465,7 +471,16 @@ function buildUI() {
   });
 }
 function restart() { if (S.sc) startRun(S.sc, S.seed); }
-function roll() { const seed = 1 + Math.floor(Math.random() * 1e6); startRun(randomScenario(seed), seed); }
+// Shuffle: a fresh random collision now, a new seed on every press
+// (shuffle.js: never the run on screen or one of the last twelve); the
+// caption says what was drawn
+function roll() {
+  if (S.sc && S.sc.key.startsWith('random-') && !S.drawn.includes(S.seed)) S.drawn.push(S.seed);
+  const seed = drawSeed(Math.random, S.drawn);
+  startRun(randomScenario(seed), seed);
+  const el = $('capDraw');
+  el.textContent = shuffleCaption(S.sc.title, seed); el.hidden = false;
+}
 function more(on) { $('moreMenu').classList.toggle('off', !on); $('dockMore').classList.toggle('on', on); }
 function togglePause() {
   S.paused = !S.paused;
