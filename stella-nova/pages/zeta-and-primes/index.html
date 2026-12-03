@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>How zeta knows the primes — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   HOW ZETA KNOWS THE PRIMES  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   A guided derivation in eight steps, each with its mathematics in colour-coded
+   TeX and its own live figure: unique factorisation and the Euler product,
+   Euler's divergence of Σ 1/p, the logarithmic derivative −ζ'/ζ and the von
+   Mangoldt function, Perron's formula, the residues and the explicit formula
+   for ψ(x), the passage from ψ to π, the prime number theorem and the 3-4-1
+   inequality, and how the position of the zeros sets the size of the error.
+   A ninth view runs the explicit formula backwards. Sister pages:
+   ../riemann-zeta/ (the function itself) and ../basel-problem/ (ζ(2)).
+   Every number on the page is computed by engine.js and checked in
+   tests.mjs, or it is cited in the Sources. No GPU is used.
+
+   FILES
+     engine.js      sieve, π, ψ, Λ, μ, li, Li, R, the explicit formula, Perron kernel  (no DOM)
+     zeros-data.js  the first 100 zeros γ of ζ
+     draw.js        the canvas painters, shared by the page and the saver
+     compute.js     runs the sieve to 10^6 in worker.js, or inline if there is no Worker
+     worker.js      module worker
+     main.js        the widgets, the TeX readouts, boot
+     saver.js       window.snSaver, the screensaver director
+     style.css      the article, the widgets, the phone layout
+     tests.mjs      node tests: numerics, page links, a jsdom boot, MathJax
+
+   VIEWS  (# marks the canvas main.js binds to)
+     #sieveCv  #mertCv  #lamCv  #conCv + #kerCv  #psiCv  #piCv  #triCv  #schCv  #revCv
+
+   GREP MAP  (main.js)   grep -n 'function sieveWidget'  (and mertWidget, lamWidget,
+     conWidget, kerWidget, psiWidget, piWidget, triWidget, schWidget, revWidget)
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<meta name="description" content="How the Riemann zeta function connects to the prime numbers, step by step: the Euler product from unique factorisation, the logarithmic derivative, Perron's formula, the residues that give the explicit formula for the primes, the prime number theorem and the error term, each step with its mathematics and a live figure.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+
+<div class="topbar">
+  <div class="brand">Stella Nova</div>
+  <div class="pagetitle">How zeta knows the primes</div>
+</div>
+
+<article id="doc">
+<header class="hero">
+  <h1>How zeta knows the primes</h1>
+  <p class="lede">The primes look irregular. The function ζ(<i>s</i>) is smooth. This page follows the eight steps that tie them together, starting from the fact that every integer factors into primes in exactly one way and ending with a formula that rebuilds the prime staircase out of the zeros of ζ. Each step has a short proof or an honest sketch, and a figure you can move.</p>
+  <p class="lede small">Everything on the canvases is computed in your browser. The function itself is on the <a href="../riemann-zeta/">Riemann zeta function</a> page, and the value ζ(2) on the <a href="../basel-problem/">Basel problem</a> page. This page owns the mechanism.</p>
+  <div class="key" aria-label="Colour key for the equations">
+    <span class="m1">ζ</span> the zeta function ·
+    <span class="m2"><i>p</i></span> primes and what counts them ·
+    <span class="m3">ρ, γ</span> zeros ·
+    <span class="m4"><i>x</i></span> how far we count ·
+    <span class="m5"><i>s</i>, σ, <i>t</i></span> the complex variable ·
+    <span class="m6"><i>n</i>, <i>k</i></span> integers and exponents
+  </div>
+</header>
+
+<section id="s-chain">
+  <h2>The chain at a glance</h2>
+  <ol class="chain">
+    <li><a href="#s-euler"><b>1</b> Factorisation gives a product</a><div class="sci-eq small" data-tex="\class{m1}{\zeta(s)}=\sum_{\class{m6}{n}}\class{m6}{n}^{-s}=\prod_{\class{m2}{p}}\bigl(1-\class{m2}{p}^{-s}\bigr)^{-1}"></div></li>
+    <li><a href="#s-diverge"><b>2</b> Taking logs sees the primes</a><div class="sci-eq small" data-tex="\log\class{m1}{\zeta(s)}=\sum_{\class{m2}{p}}\sum_{\class{m6}{k}}\frac{\class{m2}{p}^{-ks}}{\class{m6}{k}}"></div></li>
+    <li><a href="#s-lambda"><b>3</b> Differentiating counts them</a><div class="sci-eq small" data-tex="-\frac{\class{m1}{\zeta'}}{\class{m1}{\zeta}}(s)=\sum_{\class{m6}{n}}\frac{\class{m2}{\Lambda}(\class{m6}{n})}{\class{m6}{n}^{s}}"></div></li>
+    <li><a href="#s-perron"><b>4</b> Perron's formula cuts at x</a><div class="sci-eq small" data-tex="\class{m2}{\psi}(\class{m4}{x})=\frac{1}{2\pi i}\int_{(c)}-\frac{\class{m1}{\zeta'}}{\class{m1}{\zeta}}(s)\frac{\class{m4}{x}^{s}}{s}\,ds"></div></li>
+    <li><a href="#s-explicit"><b>5</b> Residues give the zeros' music</a><div class="sci-eq small" data-tex="\class{m2}{\psi_0}(\class{m4}{x})=\class{m4}{x}-\sum_{\class{m3}{\rho}}\frac{\class{m4}{x}^{\class{m3}{\rho}}}{\class{m3}{\rho}}-\cdots"></div></li>
+    <li><a href="#s-pi"><b>6</b> From ψ to the count π</a><div class="sci-eq small" data-tex="\class{m2}{\pi}(\class{m4}{x})=\sum_{\class{m6}{n}}\frac{\mu(\class{m6}{n})}{\class{m6}{n}}\,J\bigl(\class{m4}{x}^{1/\class{m6}{n}}\bigr)"></div></li>
+    <li><a href="#s-pnt"><b>7</b> No zeros on Re s = 1</a><div class="sci-eq small" data-tex="\class{m2}{\psi}(\class{m4}{x})\sim\class{m4}{x}\ \Longleftarrow\ \class{m1}{\zeta}(1+it)\ne0"></div></li>
+    <li><a href="#s-error"><b>8</b> Where the zeros sit sets the error</a><div class="sci-eq small" data-tex="\class{m2}{\pi}(\class{m4}{x})-\operatorname{li}(\class{m4}{x})=O\bigl(\class{m4}{x}^{\Theta}\ln\class{m4}{x}\bigr),\quad \Theta=\sup\operatorname{Re}\class{m3}{\rho}"></div></li>
+  </ol>
+</section>
+
+<section id="s-euler">
+  <h2>1 · Unique factorisation gives the Euler product</h2>
+  <p>For a real number <i>s</i> &gt; 1 define the sum over all positive integers. Everything about primes enters through one fact: every integer <i>n</i> ≥ 2 is a product of primes in exactly one way. The proof is a sieve, the same one Eratosthenes used to list primes, run on the series.</p>
+  <div class="sci-eq" data-tex="\class{m1}{\zeta(s)}=\sum_{\class{m6}{n}=1}^{\infty}\frac{1}{\class{m6}{n}^{\class{m5}{s}}}=1+\frac{1}{2^{s}}+\frac{1}{3^{s}}+\frac{1}{4^{s}}+\cdots"></div>
+  <p>Multiply by 1 − 2<sup>−<i>s</i></sup>. The product subtracts every term whose index is a multiple of 2, because (2<i>n</i>)<sup>−<i>s</i></sup> = 2<sup>−<i>s</i></sup><i>n</i><sup>−<i>s</i></sup>. Only the odd indices survive. Now multiply by 1 − 3<sup>−<i>s</i></sup>: that removes the multiples of 3 that are left. Each step deletes the multiples of the next prime:</p>
+  <div class="sci-eq" data-tex="\class{m1}{\zeta(s)}\bigl(1-\class{m2}{2}^{-s}\bigr)=\sum_{n\ \text{odd}}n^{-s},\qquad \class{m1}{\zeta(s)}\bigl(1-\class{m2}{2}^{-s}\bigr)\bigl(1-\class{m2}{3}^{-s}\bigr)=\sum_{2\nmid n,\ 3\nmid n}n^{-s}"></div>
+  <p>After the first <i>k</i> primes, what is left is 1 together with the integers that have no prime factor among <span class="m2"><i>p</i><sub>1</sub>, …, <i>p<sub>k</sub></i></span>. Every such integer above 1 is larger than <i>p<sub>k</sub></i>, so the leftover sum is squeezed to 1:</p>
+  <div class="sci-eq" data-tex="\class{m1}{\zeta(s)}\prod_{j=1}^{k}\bigl(1-\class{m2}{p_j}^{-s}\bigr)=1+\sum_{\substack{n>p_k\\ \text{no }p_j\,\mid\,n}}n^{-s},\qquad 0\le\sum_{n>p_k}n^{-\class{m5}{\sigma}}\xrightarrow[k\to\infty]{}0"></div>
+  <p>The tail of a convergent series goes to zero, so in the limit the product of all the factors times ζ(<i>s</i>) is 1. Dividing gives Euler's product, one factor for each prime <span class="m2"><i>p</i></span>:</p>
+  <div class="sci-eq" data-tex="\class{m1}{\zeta(s)}=\prod_{\class{m2}{p}}\frac{1}{1-\class{m2}{p}^{-s}}"></div>
+  <p>The figure runs the sieve. The tiles are 1, 2, 3, … <i>N</i>. Step through the primes and watch the multiples of each one go dark. The chart below the tiles shows the partial product as a fraction of ζ(<i>s</i>), which climbs towards 1. The nearer <i>s</i> is to 1, the more primes it needs.</p>
+
+  <div class="demo" id="sieveDemo">
+    <div class="stage sq"><canvas id="sieveCv" aria-label="The integers as tiles, the sieve removing multiples of each prime in turn, and the partial Euler product approaching zeta of s"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="m2 sym">k</span><input type="range" id="sieveK" min="0" max="25" step="1" value="3" aria-label="Primes sieved"><output id="sieveKV"></output></label>
+      <label class="ctl"><span class="m5 sym">s</span><input type="range" id="sieveS" min="1.1" max="4" step="0.05" value="2" aria-label="The exponent s"><output id="sieveSV"></output></label>
+      <label class="ctl"><span class="m6 sym">N</span><input type="range" id="sieveN" min="20" max="150" step="1" value="100" aria-label="Number of tiles"><output id="sieveNV"></output></label>
+      <div class="btns"><button id="sievePlay" class="acc">Sieve step by step</button></div>
+      <div class="sci-eq small" id="sieveTex"></div>
+      <p class="hint">Orange tiles are the primes already used, dark tiles are removed, light tiles are what the sieve has not touched yet.</p>
+    </div>
+  </div>
+  <p class="small">Convergence in the figure is of the product only. It does not use ζ(<i>s</i>) from the sum: ζ(<i>s</i>) comes from the engine of the <a href="../riemann-zeta/">Riemann zeta function</a> page.</p>
+</section>
+
+<section id="s-diverge">
+  <h2>2 · Euler's divergence of the prime sum</h2>
+  <p>A product is hard to differentiate and hard to bound. A sum is easy. Take the logarithm of the Euler product and expand each −log(1 − <i>u</i>) = <i>u</i> + <i>u</i><sup>2</sup>/2 + <i>u</i><sup>3</sup>/3 + ⋯ with <i>u</i> = <i>p</i><sup>−<i>s</i></sup>:</p>
+  <div class="sci-eq" data-tex="\log\class{m1}{\zeta(s)}=-\sum_{\class{m2}{p}}\log\bigl(1-\class{m2}{p}^{-s}\bigr)=\sum_{\class{m2}{p}}\sum_{\class{m6}{k}\ge1}\frac{\class{m2}{p}^{-\class{m6}{k}\class{m5}{s}}}{\class{m6}{k}}"></div>
+  <p>The terms with <span class="m6"><i>k</i></span> ≥ 2 form a convergent sum that stays bounded as <i>s</i> falls to 1: for <i>s</i> ≥ 1 each is at most <i>p</i><sup>−<i>k</i></sup>/<i>k</i>, so the whole double sum over <i>k</i> ≥ 2 is less than ½ Σ 1/(<i>p</i>(<i>p</i> − 1)) ≤ ½. Meanwhile ζ(<i>s</i>) ≥ 1/(<i>s</i> − 1), by comparing the series with an integral, so log ζ(<i>s</i>) grows without limit as <i>s</i> → 1⁺. That leaves only the first term to carry the blow-up:</p>
+  <div class="sci-eq" data-tex="\sum_{\class{m2}{p}}\class{m2}{p}^{-\class{m5}{s}}\ \ge\ \log\class{m1}{\zeta(s)}-\tfrac12\ \ge\ \log\frac{1}{s-1}-\tfrac12\ \xrightarrow[s\to1^{+}]{}\ \infty"></div>
+  <p>By monotone convergence, Σ 1/<i>p</i> diverges. This is Euler's proof, and it is stronger than Euclid's: the primes are not merely infinite, they are dense enough that the sum of their reciprocals diverges. Mertens (1874) made it exact. The constant <i>M</i> = 0.2614972128476428… is the Meissel–Mertens constant:</p>
+  <div class="sci-eq" data-tex="\sum_{\class{m2}{p}\le\class{m4}{x}}\frac{1}{\class{m2}{p}}=\ln\ln\class{m4}{x}+M+O\!\left(\frac{1}{\ln \class{m4}{x}}\right),\qquad M=0.2614972128476428\ldots"></div>
+  <p>The figure shows the sum against ln ln <i>x</i> + <i>M</i>. Switch to the second view to see the identity above: ln ζ(<i>s</i>) is the sum over primes of −ln(1 − <i>p</i><sup>−<i>s</i></sup>), and the plain Σ <i>p</i><sup>−<i>s</i></sup> falls short by exactly the <i>k</i> ≥ 2 terms.</p>
+
+  <div class="demo" id="mertDemo">
+    <div class="stage wide"><canvas id="mertCv" aria-label="The sum of reciprocals of primes against ln ln x plus Mertens' constant, or log zeta against the sums over primes"></canvas></div>
+    <div class="side">
+      <div class="seg" id="mertMode" aria-label="View"><button data-v="sum" class="on">Σ 1/p against ln ln x</button><button data-v="log">log ζ(s) from the primes</button></div>
+      <label class="ctl" id="mertXctl"><span class="m4 sym">x</span><input type="range" id="mertX" min="2" max="6" step="0.05" value="6" aria-label="log10 of x"><output id="mertXV"></output></label>
+      <label class="ctl" id="mertSctl" hidden><span class="m5 sym">s</span><input type="range" id="mertS" min="1.3" max="3" step="0.05" value="2" aria-label="The exponent s"><output id="mertSV"></output></label>
+      <div class="sci-eq small" id="mertTex"></div>
+      <p class="hint" id="mertNote"></p>
+    </div>
+  </div>
+</section>
+
+<section id="s-lambda">
+  <h2>3 · The logarithmic derivative counts prime powers</h2>
+  <p>Differentiate the double sum for log ζ with respect to <i>s</i>. Since d/d<i>s</i> <i>p</i><sup>−<i>ks</i></sup> = −<i>k</i> ln <i>p</i> · <i>p</i><sup>−<i>ks</i></sup>, the 1/<i>k</i> cancels and each prime power contributes a plain ln <i>p</i>:</p>
+  <div class="sci-eq" data-tex="\frac{\class{m1}{\zeta'}(s)}{\class{m1}{\zeta}(s)}=\frac{d}{ds}\log\class{m1}{\zeta(s)}=-\sum_{\class{m2}{p}}\sum_{\class{m6}{k}\ge1}\ln\class{m2}{p}\;\class{m2}{p}^{-\class{m6}{k}\class{m5}{s}}"></div>
+  <p>Group the terms by the integer <i>n</i> = <i>p<sup>k</sup></i>. The weight in front of <i>n</i><sup>−<i>s</i></sup> is the von Mangoldt function (1895), which is ln <i>p</i> at a prime power and 0 elsewhere:</p>
+  <div class="sci-eq" data-tex="-\frac{\class{m1}{\zeta'}(s)}{\class{m1}{\zeta}(s)}=\sum_{\class{m6}{n}\ge1}\frac{\class{m2}{\Lambda}(\class{m6}{n})}{\class{m6}{n}^{\class{m5}{s}}},\qquad \class{m2}{\Lambda}(n)=\begin{cases}\ln \class{m2}{p}&n=\class{m2}{p}^{\class{m6}{k}},\ k\ge1\\[2pt]0&\text{otherwise}\end{cases}"></div>
+  <p>Adding up Λ(<i>n</i>) over <i>n</i> ≤ <i>x</i> gives Chebyshev's function, a staircase that jumps by ln <i>p</i> at every prime power. It is also the logarithm of the least common multiple of 1, 2, …, ⌊<i>x</i>⌋:</p>
+  <div class="sci-eq" data-tex="\class{m2}{\psi}(\class{m4}{x})=\sum_{n\le\class{m4}{x}}\class{m2}{\Lambda}(n)=\sum_{\class{m2}{p}^{k}\le\class{m4}{x}}\ln\class{m2}{p}=\ln\operatorname{lcm}(1,2,\ldots,\lfloor\class{m4}{x}\rfloor)"></div>
+  <p>This is why the next steps use ψ and not π: its jumps are the coefficients of a series that ζ gives us for free. The figure draws Λ(<i>n</i>) as bars, coloured by prime, and ψ(<i>x</i>) as a staircase hugging the line <i>y</i> = <i>x</i>. The readout checks the identity numerically at a chosen <i>s</i>.</p>
+
+  <div class="demo" id="lamDemo">
+    <div class="stage wide"><canvas id="lamCv" aria-label="The von Mangoldt function as bars and the Chebyshev function as a staircase against y equals x"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="m6 sym">N</span><input type="range" id="lamN" min="10" max="200" step="1" value="60" aria-label="Range of n"><output id="lamNV"></output></label>
+      <label class="ctl"><span class="m5 sym">s</span><input type="range" id="lamS" min="1.5" max="4" step="0.05" value="2" aria-label="The exponent s"><output id="lamSV"></output></label>
+      <div class="sci-eq small" id="lamTex"></div>
+      <p class="hint">Prime powers such as 4, 8, 9 get bars too, at the height of ln 2 or ln 3. Every bar of the same prime has the same colour and the same height.</p>
+    </div>
+  </div>
+</section>
+
+<section id="s-perron">
+  <h2>4 · Perron's formula cuts the series at x</h2>
+  <p>To pull the staircase out of the series, we need a machine that turns <i>n</i><sup>−<i>s</i></sup> into a 1 when <i>n</i> ≤ <i>x</i> and into a 0 when <i>n</i> &gt; <i>x</i>. The machine is an integral along a vertical line Re <i>s</i> = <i>c</i> with <i>c</i> &gt; 0:</p>
+  <div class="sci-eq" data-tex="\frac{1}{2\pi i}\int_{c-i\infty}^{c+i\infty}\frac{\class{m4}{y}^{\class{m5}{s}}}{\class{m5}{s}}\,ds=\begin{cases}1&\class{m4}{y}>1\\[2pt]\tfrac12&\class{m4}{y}=1\\[2pt]0&0<\class{m4}{y}<1\end{cases}"></div>
+  <p><i>Why.</i> If <i>y</i> &gt; 1 then |<i>y<sup>s</sup></i>| = <i>y</i><sup>Re <i>s</i></sup> shrinks as Re <i>s</i> → −∞, so close the line with a huge semicircle on the left. The only pole inside is <i>s</i> = 0, with residue <i>y</i><sup>0</sup> = 1. If <i>y</i> &lt; 1 close on the right: <i>y<sup>s</sup></i> shrinks there and there is no pole, so the integral is 0. The right-hand figure shows what happens when the line is cut at height ±<i>T</i> instead of running to infinity: a step with small ripples that sharpen as <i>T</i> grows.</p>
+  <p>Put <i>y</i> = <i>x</i>/<i>n</i> in the kernel, multiply by Λ(<i>n</i>) and add. For <i>c</i> &gt; 1 the Dirichlet series converges absolutely, so the sum and the integral can be swapped, and the sum becomes −ζ′/ζ:</p>
+  <div class="sci-eq" data-tex="\class{m2}{\psi}(\class{m4}{x})=\sum_{n}\class{m2}{\Lambda}(n)\,\frac{1}{2\pi i}\int_{(c)}\Bigl(\frac{\class{m4}{x}}{n}\Bigr)^{s}\frac{ds}{s}=\frac{1}{2\pi i}\int_{c-i\infty}^{c+i\infty}\Bigl(-\frac{\class{m1}{\zeta'}(s)}{\class{m1}{\zeta}(s)}\Bigr)\frac{\class{m4}{x}^{\class{m5}{s}}}{\class{m5}{s}}\,ds\qquad(c>1)"></div>
+  <p>This is Perron's formula for ψ. At a prime power exactly equal to <i>x</i> the half-weight ½Λ(<i>x</i>) appears, so the left side is the midpoint version ψ<sub>0</sub>(<i>x</i>). Now the trick: the integrand is a meromorphic function. Slide the line to the left, and every time it crosses a pole, add that pole's residue. The poles of −ζ′/ζ(<i>s</i>) · <i>x<sup>s</sup></i>/<i>s</i> are:</p>
+  <div class="tbl">
+    <div class="sci-eq" data-tex="\operatorname*{Res}_{s=1}=\class{m4}{x}\qquad\text{since }\zeta\sim\tfrac{1}{s-1},\ -\tfrac{\zeta'}{\zeta}\sim\tfrac{1}{s-1}"></div>
+    <div class="sci-eq" data-tex="\operatorname*{Res}_{s=0}=-\ln 2\pi\qquad\text{since }\tfrac{\zeta'(0)}{\zeta(0)}=\ln 2\pi"></div>
+    <div class="sci-eq" data-tex="\operatorname*{Res}_{s=\class{m3}{\rho}}=-\frac{\class{m4}{x}^{\class{m3}{\rho}}}{\class{m3}{\rho}}\qquad\text{since }-\tfrac{\zeta'}{\zeta}\sim\tfrac{-1}{s-\rho}"></div>
+    <div class="sci-eq" data-tex="\operatorname*{Res}_{s=-2k}=\frac{\class{m4}{x}^{-2k}}{2k}\qquad\text{the trivial zeros}"></div>
+  </div>
+  <p>A zero of ζ of multiplicity <i>m</i> makes ζ′/ζ look like <i>m</i>/(<i>s</i> − ρ), which is where the −1 in front of <i>x<sup>ρ</sup></i>/ρ comes from. The first figure draws the <i>s</i>-plane: the yellow line is the contour, the green dots are the non-trivial zeros ρ = ½ + <i>iγ</i> and their mirror images, and each pole lights up when the line has passed it. The readout adds up the residues collected so far at the chosen <i>x</i>.</p>
+
+  <div class="demo" id="conDemo">
+    <div class="stage tall"><canvas id="conCv" aria-label="The complex plane with the integration line Re s equals c, which can be moved to the left past the poles"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="m5 sym">c</span><input type="range" id="conC" min="-4.5" max="2.2" step="0.05" value="2.2" aria-label="Position of the line"><output id="conCV"></output></label>
+      <label class="ctl"><span class="m4 sym">x</span><input type="range" id="conX" min="5" max="100" step="0.5" value="30.5" aria-label="The point x"><output id="conXV"></output></label>
+      <div class="btns"><button id="conPlay" class="acc">Shift the line left</button></div>
+      <div class="sci-eq small" id="conTex"></div>
+      <p class="hint">The line stays at Re s = c &gt; 1 for the formula above. Moving it left is the use of the residue theorem; it needs the bounds below.</p>
+    </div>
+  </div>
+  <div class="demo" id="kerDemo">
+    <div class="stage wide"><canvas id="kerCv" aria-label="The Perron kernel: the integral of y to the s over s on a line cut at height T, as a function of y, against the ideal step"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="m5 sym">T</span><input type="range" id="kerT" min="2" max="200" step="1" value="12" aria-label="Height of the cut"><output id="kerTV"></output></label>
+      <div class="sci-eq small" id="kerTex"></div>
+      <p class="hint">The ripple near y = 1 does not shrink in height, it only narrows. It is the same Gibbs effect that appears in the central figure.</p>
+    </div>
+  </div>
+  <p><i>What is still a sketch.</i> Moving the line to the left across infinitely many poles needs three things that this page does not prove: bounds on ζ′/ζ along horizontal segments at heights ±<i>T</i> (von Mangoldt, 1895), a choice of <i>T</i> that stays away from the zeros, and the observation that the sum over ρ converges only when the zeros are taken in order of |γ|, as symmetric pairs. Davenport's <em>Multiplicative Number Theory</em>, in its chapters on the explicit formula for ψ(<i>x</i>), gives the full argument. Edwards, chapter 3, follows von Mangoldt's original.</p>
+</section>
+
+<section id="s-explicit">
+  <h2>5 · The residues are the explicit formula</h2>
+  <p>Add up the four kinds of residue and drop the leftover integral. The result is von Mangoldt's explicit formula, with a plain sum over the non-trivial zeros ρ:</p>
+  <div class="sci-eq" data-tex="\class{m2}{\psi_0}(\class{m4}{x})=\underbrace{\class{m4}{x}}_{s=1}-\underbrace{\sum_{\class{m3}{\rho}}\frac{\class{m4}{x}^{\class{m3}{\rho}}}{\class{m3}{\rho}}}_{\text{zeros}}-\underbrace{\ln 2\pi}_{s=0}-\underbrace{\tfrac12\ln\bigl(1-\class{m4}{x}^{-2}\bigr)}_{\text{trivial zeros}}"></div>
+  <p>The last term is the sum of the trivial-zero residues: Σ<sub><i>k</i>≥1</sub> <i>x</i><sup>−2<i>k</i></sup>/(2<i>k</i>) = −½ ln(1 − <i>x</i><sup>−2</sup>). The first term is the smooth part of ψ. Everything that makes it a staircase is in the sum over zeros.</p>
+  <p>The zeros come in conjugate pairs ρ and ρ̄, so the terms pair up into real waves. Write ρ = ½ + <i>iγ</i>. Then <i>x</i><sup>ρ</sup> = √<i>x</i> · e<sup><i>iγ</i> ln <i>x</i></sup> and 1/ρ = e<sup>−<i>i</i> arg ρ</sup>/|ρ|, so:</p>
+  <div class="sci-eq" data-tex="\frac{\class{m4}{x}^{\class{m3}{\rho}}}{\class{m3}{\rho}}+\frac{\class{m4}{x}^{\bar{\class{m3}{\rho}}}}{\bar{\class{m3}{\rho}}}=2\operatorname{Re}\frac{\class{m4}{x}^{\class{m3}{\rho}}}{\class{m3}{\rho}}=\frac{2\sqrt{\class{m4}{x}}}{|\class{m3}{\rho}|}\cos\bigl(\class{m3}{\gamma}\ln\class{m4}{x}-\arg\class{m3}{\rho}\bigr),\qquad \class{m3}{\rho}=\tfrac12+i\class{m3}{\gamma}"></div>
+  <p>Each zero is a note. Its pitch is γ, measured against ln <i>x</i>, and its loudness is 2√<i>x</i>/|ρ|, so the low zeros are loud and the high ones quiet. The primes are what you hear when all of the notes sound together:</p>
+  <div class="sci-eq" data-tex="\class{m2}{\psi_0}(\class{m4}{x})\approx\class{m4}{x}-\sum_{k=1}^{\class{m3}{N}}\frac{2\sqrt{\class{m4}{x}}}{|\class{m3}{\rho_k}|}\cos\bigl(\class{m3}{\gamma_k}\ln\class{m4}{x}-\arg\class{m3}{\rho_k}\bigr)-\ln 2\pi-\tfrac12\ln\bigl(1-\class{m4}{x}^{-2}\bigr)"></div>
+  <p>Drag the slider for <span class="m3"><i>N</i></span>, or press the button. With no zeros the green curve is just <i>x</i> − ln 2π. Each added wave bends it a little closer to the prime-power staircase, which it reaches in the limit, taking the midpoint at each jump. Below the main plot the waves are stacked, one strip for each of the first six zeros, with the newest one in white. The page uses the first 100 zeros, the highest being γ = 236.5242.</p>
+
+  <div class="demo stack" id="psiDemo">
+    <div class="stage big"><canvas id="psiCv" aria-label="The prime staircase rebuilt from the first N zeros of the zeta function, with the individual waves stacked below"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="m3 sym">N</span><input type="range" id="psiN" min="0" max="100" step="1" value="12" aria-label="Number of zeros"><output id="psiNV"></output></label>
+      <label class="ctl"><span class="m4 sym">x</span><input type="range" id="psiX" min="20" max="150" step="1" value="60" aria-label="Largest x shown"><output id="psiXV"></output></label>
+      <div class="seg" id="psiMode" aria-label="What to draw"><button data-v="psi" class="on">ψ₀(x)</button><button data-v="dev">ψ₀(x) − x</button></div>
+      <div class="btns"><button id="psiPlay" class="acc">Add the zeros one by one</button></div>
+      <div class="sci-eq small" id="psiTex"></div>
+      <p class="hint" id="psiNote"></p>
+    </div>
+  </div>
+</section>
+
+<section id="s-pi">
+  <h2>6 · From ψ to the count of primes</h2>
+  <p>The staircase ψ counts every prime power with weight ln <i>p</i>. Riemann's original function counts them with weight 1/<i>k</i>, and a Möbius inversion then recovers π(<i>x</i>) itself:</p>
+  <div class="sci-eq" data-tex="J(\class{m4}{x})=\sum_{\class{m6}{n}\ge1}\frac{\class{m2}{\pi}\bigl(\class{m4}{x}^{1/\class{m6}{n}}\bigr)}{\class{m6}{n}}=\sum_{\class{m2}{p}^{k}\le\class{m4}{x}}\frac{1}{\class{m6}{k}}=\sum_{n\le\class{m4}{x}}\frac{\class{m2}{\Lambda}(n)}{\ln n}"></div>
+  <p>It is a ψ with a different weight, and the same Perron argument applies to it, starting from log ζ(<i>s</i>) in place of −ζ′/ζ(<i>s</i>). The inversion uses μ, the Möbius function (μ(<i>n</i>) = 0 if a square divides <i>n</i>, otherwise (−1) to the number of its prime factors), whose key property is Σ<sub><i>d</i>|<i>n</i></sub> μ(<i>d</i>) = 0 for <i>n</i> &gt; 1:</p>
+  <div class="sci-eq" data-tex="\sum_{n\ge1}\frac{\mu(\class{m6}{n})}{\class{m6}{n}}J\bigl(\class{m4}{x}^{1/\class{m6}{n}}\bigr)=\sum_{n,m}\frac{\mu(n)}{nm}\class{m2}{\pi}\bigl(\class{m4}{x}^{1/nm}\bigr)=\sum_{N\ge1}\frac{\class{m2}{\pi}(\class{m4}{x}^{1/N})}{N}\sum_{d\mid N}\mu(d)=\class{m2}{\pi}(\class{m4}{x})"></div>
+  <p>Riemann (1859) applied the explicit formula to <i>J</i> and found a main term, the logarithmic integral Li, and a sum over zeros of Li(<i>x</i><sup>ρ</sup>). Inverting the main term the same way gives the function now called Riemann's <i>R</i>, which has a series (Gram, 1884) that converges for every <i>x</i>:</p>
+  <div class="sci-eq" data-tex="\operatorname{Li}(\class{m4}{x})=\int_2^{\class{m4}{x}}\frac{dt}{\ln t},\qquad R(\class{m4}{x})=\sum_{n\ge1}\frac{\mu(n)}{n}\operatorname{li}\bigl(\class{m4}{x}^{1/n}\bigr)=1+\sum_{k\ge1}\frac{(\ln \class{m4}{x})^{k}}{k\,\class{m1}{\zeta}(k+1)\,k!}"></div>
+  <p>Here li(<i>x</i>) is the same integral from 0 as a principal value, so li = Li + 1.04516. The figure compares four approximations to π(<i>x</i>) up to 10<sup>6</sup>: Gauss's <i>x</i>/ln <i>x</i>, which is off by 8 percent at 10<sup>6</sup>, Li, and Riemann's <i>R</i>, which is closer still. Switch to the difference view to see how much closer. The primes come from a sieve running in a Web Worker.</p>
+
+  <div class="demo stack" id="piDemo">
+    <div class="stage big"><canvas id="piCv" aria-label="The prime counting function against Li, R and x over log x, up to one million"></canvas></div>
+    <div class="side">
+      <div class="seg" id="piMode" aria-label="What to draw"><button data-v="values" class="on">The four curves</button><button data-v="diff">Difference from π(x)</button></div>
+      <label class="ctl"><span class="m4 sym">x</span><input type="range" id="piX" min="2" max="6" step="0.05" value="6" aria-label="log10 of the largest x"><output id="piXV"></output></label>
+      <div class="sci-eq small" id="piTex"></div>
+      <p class="hint" id="piNote">Move across the plot to read the values at one x.</p>
+    </div>
+  </div>
+</section>
+
+<section id="s-pnt">
+  <h2>7 · The prime number theorem needs no zero on Re s = 1</h2>
+  <p>In the explicit formula the terms <i>x</i><sup>ρ</sup>/ρ have size <i>x</i><sup>Re ρ</sup>/|ρ|. To show that they are small next to the main term <i>x</i>, it is enough to know that Re ρ &lt; 1. Hadamard and de la Vallée Poussin (1896, independently) showed that ζ(1 + <i>it</i>) ≠ 0 for every real <i>t</i>, and from that they obtained the prime number theorem. The proof of the non-vanishing is short. It uses the logarithm series of section 2 once more, for σ &gt; 1:</p>
+  <div class="sci-eq" data-tex="\ln\bigl|\class{m1}{\zeta}(\class{m5}{\sigma}+i\class{m5}{t})\bigr|=\operatorname{Re}\log\class{m1}{\zeta}(s)=\sum_{\class{m2}{p}}\sum_{\class{m6}{k}}\frac{\class{m2}{p}^{-k\class{m5}{\sigma}}}{\class{m6}{k}}\cos\bigl(k\class{m5}{t}\ln\class{m2}{p}\bigr)"></div>
+  <p>Take three times this at <i>t</i> = 0, four times it at <i>t</i>, and once at 2<i>t</i>. The cosines combine into a perfect square:</p>
+  <div class="sci-eq" data-tex="\ln\Bigl|\class{m1}{\zeta}(\sigma)^{3}\,\class{m1}{\zeta}(\sigma+it)^{4}\,\class{m1}{\zeta}(\sigma+2it)\Bigr|=\sum_{p,k}\frac{p^{-k\sigma}}{k}\,\Bigl(3+4\cos\theta+\cos2\theta\Bigr)\ge0,\qquad 3+4\cos\theta+\cos2\theta=2(1+\cos\theta)^{2}"></div>
+  <p>The right-hand side is a sum of non-negative terms, so the product is at least 1 for every σ &gt; 1 and every <i>t</i>. Now suppose ζ(1 + <i>it</i><sub>0</sub>) = 0 for some real <i>t</i><sub>0</sub> ≠ 0. As σ → 1⁺, ζ(σ)<sup>3</sup> grows like (σ − 1)<sup>−3</sup>, ζ(σ + <i>it</i><sub>0</sub>)<sup>4</sup> shrinks at least like (σ − 1)<sup>4</sup>, and ζ(σ + 2<i>it</i><sub>0</sub>) stays bounded, so the product goes to 0. That contradicts the bound ≥ 1:</p>
+  <div class="sci-eq" data-tex="1\le\bigl|\class{m1}{\zeta}(\sigma)\bigr|^{3}\bigl|\class{m1}{\zeta}(\sigma+it_0)\bigr|^{4}\bigl|\class{m1}{\zeta}(\sigma+2it_0)\bigr|\ \lesssim\ (\sigma-1)^{-3}(\sigma-1)^{4}\cdot C\ \xrightarrow[\sigma\to1^{+}]{}\ 0"></div>
+  <p>The figure tests the inequality directly. Pick a height <i>t</i> and watch ln of the product stay above the red line as σ runs from just above 1 to 3, or fix σ and sweep <i>t</i>. The little inset plots the trigonometric identity that makes it work.</p>
+  <div class="demo" id="triDemo">
+    <div class="stage wide"><canvas id="triCv" aria-label="The logarithm of the absolute value of zeta of sigma cubed times zeta of sigma plus i t to the fourth times zeta of sigma plus 2 i t, which stays above zero"></canvas></div>
+    <div class="side">
+      <div class="seg" id="triMode" aria-label="Horizontal axis"><button data-v="sigma" class="on">Sweep σ</button><button data-v="t">Sweep t</button></div>
+      <label class="ctl"><span class="m5 sym">t</span><input type="range" id="triT" min="0" max="60" step="0.05" value="14.13" aria-label="The height t"><output id="triTV"></output></label>
+      <label class="ctl"><span class="m5 sym">σ</span><input type="range" id="triS" min="1.02" max="3" step="0.01" value="1.1" aria-label="The real part sigma"><output id="triSV"></output></label>
+      <div class="sci-eq small" id="triTex"></div>
+      <p class="hint">At t = 14.13 the point ½ + 14.13<i>i</i> is a zero, but the line σ = 1 is far from it, and the bound holds with room to spare.</p>
+    </div>
+  </div>
+  <p>From ζ(1 + <i>it</i>) ≠ 0 to ψ(<i>x</i>) ~ <i>x</i> there is one more step, a Tauberian argument: it converts information about −ζ′/ζ near Re <i>s</i> = 1 into information about the partial sums of Λ. The original proofs shift the Perron contour into the zero-free region, as in section 4. Newman's short proof (1980) and the Wiener–Ikehara theorem do it without residues. Either way the result is the same, and it is equivalent to the statement about primes themselves:</p>
+  <div class="sci-eq" data-tex="\class{m2}{\psi}(\class{m4}{x})\sim\class{m4}{x}\iff\class{m2}{\pi}(\class{m4}{x})\sim\frac{\class{m4}{x}}{\ln\class{m4}{x}}"></div>
+</section>
+
+<section id="s-error">
+  <h2>8 · Where the zeros sit sets the size of the error</h2>
+  <p>Each term of the explicit formula has size <i>x</i><sup>β</sup>/|ρ|, where β = Re ρ. So the error in ψ(<i>x</i>) ≈ <i>x</i> is governed by the largest real part of any zero, and the whole question of how well the primes are approximated becomes a question of where the zeros are:</p>
+  <div class="sci-eq" data-tex="\bigl|\class{m2}{\psi}(\class{m4}{x})-\class{m4}{x}\bigr|\ \lesssim\ \sum_{\class{m3}{\rho}}\frac{\class{m4}{x}^{\operatorname{Re}\class{m3}{\rho}}}{|\class{m3}{\rho}|}"></div>
+  <p>A zero-free region of the kind de la Vallée Poussin found, no zeros with Re ρ &gt; 1 − <i>c</i>/ln(|γ| + 2), gives an error that is smaller than any power of ln <i>x</i> relative to <i>x</i>:</p>
+  <div class="sci-eq" data-tex="\class{m2}{\pi}(\class{m4}{x})=\operatorname{li}(\class{m4}{x})+O\bigl(\class{m4}{x}\,e^{-c'\sqrt{\ln \class{m4}{x}}}\bigr)"></div>
+  <p>The Riemann hypothesis is the statement that every non-trivial zero has Re ρ = ½. For the status of the hypothesis, see the <a href="../riemann-zeta/">Riemann zeta function</a> page. What follows are equivalences and conditional theorems, which hold whatever that status is. Von Koch (1901) showed that the hypothesis is equivalent to the best possible error term, and Schoenfeld (1976) made the constant explicit:</p>
+  <div class="sci-eq" data-tex="\operatorname{Re}\class{m3}{\rho}=\tfrac12\ \text{for all }\class{m3}{\rho}\iff\class{m2}{\pi}(\class{m4}{x})=\operatorname{li}(\class{m4}{x})+O\bigl(\sqrt{\class{m4}{x}}\,\ln\class{m4}{x}\bigr)"></div>
+  <div class="sci-eq" data-tex="\text{if Re}\,\class{m3}{\rho}=\tfrac12\text{ for all }\class{m3}{\rho}:\qquad \bigl|\class{m2}{\pi}(\class{m4}{x})-\operatorname{li}(\class{m4}{x})\bigr|<\frac{\sqrt{\class{m4}{x}}\,\ln\class{m4}{x}}{8\pi}\quad(\class{m4}{x}\ge2657)"></div>
+  <p>The figure compares the real |π(<i>x</i>) − li(<i>x</i>)| with that bound on a log-log chart, using the primes up to 10<sup>6</sup>. The orange curve stays below the blue one the whole way. This is a computation up to 10<sup>6</sup> and not a proof of the bound, which is a theorem only under the hypothesis. On this range the largest ratio of the two is 0.98, reached at <i>x</i> = 2659, so the constant 8π is nearly sharp where it starts.</p>
+  <div class="demo stack" id="schDemo">
+    <div class="stage big"><canvas id="schCv" aria-label="The absolute difference between the prime counting function and li, against the Schoenfeld bound, on a log-log chart"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="m4 sym">x</span><input type="range" id="schX" min="4" max="6" step="0.05" value="6" aria-label="log10 of the largest x"><output id="schXV"></output></label>
+      <div class="sci-eq small" id="schTex"></div>
+      <p class="hint" id="schNote">Move across the plot to read the values at one x.</p>
+    </div>
+  </div>
+  <p>Notice also that π(<i>x</i>) &lt; li(<i>x</i>) at every prime up to 10<sup>6</sup>, which makes it tempting to believe it always holds. It does not. Littlewood (1914) proved that π(<i>x</i>) − li(<i>x</i>) changes sign infinitely often, and the proof uses the zeros: the waves <i>x</i><sup>ρ</sup>/ρ cannot all stay in phase on one side. The first sign change is far beyond anything a sieve can reach. The proof is in Ingham's <em>The Distribution of Prime Numbers</em> and is not reproduced here.</p>
+</section>
+
+<section id="s-back">
+  <h2>9 · Running it backwards</h2>
+  <p>The formula also works in the other direction. Differentiate the explicit formula and the staircase turns into a row of spikes, one at each prime power <i>n</i> with weight Λ(<i>n</i>). On the right, the sum over zeros becomes a sum of cosines in ln <i>x</i>. That sum is a row of peaks, in the sense of distributions, at ln <i>n</i> for each prime power:</p>
+  <div class="sci-eq" data-tex="-\sum_{\class{m3}{\gamma}}\cos\bigl(\class{m3}{\gamma}\,u\bigr)\ \text{peaks at}\ u=\ln\class{m6}{n}\ \text{for }\class{m6}{n}=\class{m2}{p}^{k}\qquad(u=\ln\class{m4}{x})"></div>
+  <p>With a finite number of zeros the spikes become narrow bumps, about 2π/γ<sub>max</sub> wide. Drag the slider up. The coloured lines mark ln 2, ln 3, ln 4, ln 5, … and the bumps rise exactly under them, one per prime power and none under the composites that are not prime powers, such as 6 or 10. A smooth sum of waves finds the primes by interference. The zeros do not list the primes; they cancel everywhere except at them.</p>
+  <div class="demo" id="revDemo">
+    <div class="stage wide"><canvas id="revCv" aria-label="Minus the sum of cosines of gamma times ln x over the first N zeros, with lines at the logarithms of the prime powers"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="m3 sym">N</span><input type="range" id="revN" min="1" max="100" step="1" value="40" aria-label="Number of zeros"><output id="revNV"></output></label>
+      <div class="sci-eq small" id="revTex"></div>
+      <p class="hint">Composites that are not prime powers, such as 6, 10 and 12, have no line and no bump.</p>
+    </div>
+  </div>
+</section>
+
+<section id="s-src">
+  <h2>Sources</h2>
+  <ol class="refs">
+    <li>B. Riemann, “Ueber die Anzahl der Primzahlen unter einer gegebenen Grösse”, <em>Monatsberichte der Berliner Akademie</em>, November 1859, pp. 671–680. Sections 1, 5 and 6 here follow its argument: the product, the function <i>J</i>, the series for <i>R</i>.</li>
+    <li>H. von Mangoldt, “Zu Riemanns Abhandlung ‘Über die Anzahl der Primzahlen unter einer gegebenen Grösse’”, <em>J. reine angew. Math.</em> 114 (1895), 255–305. The explicit formula for ψ and the function Λ.</li>
+    <li>J. Hadamard, “Sur la distribution des zéros de la fonction ζ(s) et ses conséquences arithmétiques”, <em>Bull. Soc. Math. France</em> 24 (1896), 199–220.</li>
+    <li>C. J. de la Vallée Poussin, “Recherches analytiques sur la théorie des nombres premiers”, <em>Ann. Soc. Sci. Bruxelles</em> 20 (1896), 183–256 and 281–397.</li>
+    <li>H. von Koch, “Sur la distribution des nombres premiers”, <em>Acta Math.</em> 24 (1901), 159–182. The equivalence with the error term O(√<i>x</i> ln <i>x</i>).</li>
+    <li>J. E. Littlewood, “Sur la distribution des nombres premiers”, <em>C. R. Acad. Sci. Paris</em> 158 (1914), 1869–1872. Sign changes of π(<i>x</i>) − li(<i>x</i>).</li>
+    <li>F. Mertens, “Ein Beitrag zur analytischen Zahlentheorie”, <em>J. reine angew. Math.</em> 78 (1874), 46–62. The constant <i>M</i> and the estimate of Σ 1/<i>p</i>.</li>
+    <li>L. Schoenfeld, “Sharper bounds for the Chebyshev functions θ(<i>x</i>) and ψ(<i>x</i>). II”, <em>Math. Comp.</em> 30 (1976), 337–360. The bound |π(<i>x</i>) − li(<i>x</i>)| &lt; √<i>x</i> ln <i>x</i>/(8π) for <i>x</i> ≥ 2657, on the Riemann hypothesis.</li>
+    <li>H. M. Edwards, <em>Riemann’s Zeta Function</em>, Academic Press, 1974 (Dover reprint 2001). Chapters 1 to 3.</li>
+    <li>H. Davenport, <em>Multiplicative Number Theory</em>, 3rd ed., revised by H. L. Montgomery, Springer GTM 74, 2000. The explicit formula for ψ(<i>x</i>) and the zero-free region for ζ(<i>s</i>).</li>
+    <li>A. E. Ingham, <em>The Distribution of Prime Numbers</em>, Cambridge Tracts in Mathematics 30, 1932. Littlewood’s theorem.</li>
+    <li>D. J. Newman, “Simple analytic proof of the prime number theorem”, <em>Amer. Math. Monthly</em> 87 (1980), 693–696.</li>
+    <li>J. P. Gram, “Undersøgelser angaaende Maengden af Primtal under en given Graense”, <em>Kgl. Danske Videnskabernes Selskabs Skrifter</em>, 1884. The series for <i>R</i>(<i>x</i>).</li>
+    <li>H. Riesel and G. Göhl, “Some calculations related to Riemann’s prime number formula”, <em>Math. Comp.</em> 24 (1970), 969–983. Numerical values of <i>R</i>(<i>x</i>) and the sum over zeros.</li>
+  </ol>
+  <p class="small">Numbers on this page are computed by the page's own code. The first ten zeros and the hundredth are checked in <code>tests.mjs</code> against published values. See also <a href="../riemann-zeta/">The Riemann zeta function</a> and <a href="../basel-problem/">The Basel problem</a>.</p>
+</section>
+</article>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
