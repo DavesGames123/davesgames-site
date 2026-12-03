@@ -67,6 +67,7 @@ import { UNIT, SOURCES, BODIES } from './data.js';
 import { outcome, M_MOON } from './analysis.js';
 import { previewArc } from './arc.js';
 import { installSaver } from './saver.js';
+import { impactFlash } from './optics.js';
 
 const RELAX_STEPS = 200, RELAX_PER_FRAME = 20, STATS_EVERY = 6, OUTCOME_MS = 1500;
 export const SPEEDS = [0.25, 0.5, 1, 2, 4];
@@ -254,8 +255,8 @@ export function frameOf(now, dt, steps) {
   if (S.contact) {
     const s = (now - S.contact.wall) / 1000;
     for (let b = 0; b < 2; b++) f.bodies[b] = { atm: Math.max(0, 1 - s / 4), shadow: Math.max(0, 1 - s / 0.6) };
-    if (f.flashes[0]) f.flashes[0].I = S.contact.I0 * Math.exp(-s / 0.5);
-    if (s > 4) f.flashes = [];
+    // two sprites, the flash and the fireball afterglow (optics.js impactFlash)
+    f.flashes = s > 8 ? [] : impactFlash(s, S.contact.vKms, S.contact.R1).map(q => Object.assign(q, { p: S.contact.p }));
   }
   return f;
 }
@@ -271,8 +272,8 @@ function onStats(st, now) {
     const d = norm([c1[0] - c0[0], c1[1] - c0[1], c1[2] - c0[2]]);
     const R1 = S.setup.bodies[1] ? S.setup.bodies[1].R : B[0].R;
     const p = [0, 1, 2].map(k => c0[k] + d[k] * B[0].R);
-    S.contact = { wall: now, simT: st.t, I0: 5, p };
-    S.f.flashes = [{ p, r: 0.45 * R1, I: 5, T: 6500 }];
+    S.contact = { wall: now, simT: st.t, I0: 5, p, R1, vKms: S.setup.impact.vImp * UNIT.V / 1000 };
+    S.f.flashes = impactFlash(0, S.contact.vKms, R1).map(q => Object.assign(q, { p }));
     if (S.dir && S.dir.event) S.dir.event('contact', now);
   }
   numbers();

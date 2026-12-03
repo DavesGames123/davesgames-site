@@ -42,7 +42,7 @@
 //              debris droplets (under the smoke when behind its 0.5
 //              depth) and their streaks (debris.wgsl)
 //    bloom     post.wgsl (the roche-limit chain, a copy): only light above
-//              f.bloomThreshold (hot melt, the sun) blooms
+//              f.bloomThreshold (1.5: hot melt, the flash, the sun) blooms
 //    expose    post.wgsl cs_expose: the exposure adapts to the lit pixels
 //    final     exposure, the hue-keeping ACES tone map (optics.js toneMap),
 //              vignette -> canvas
@@ -187,7 +187,7 @@ export function defaultFrame() {
     glowGain: 0.6, ambient: 0.012,
     bodies: [{ atm: 1, shadow: 1 }, { atm: 1, shadow: 1 }, { atm: 0, shadow: 0 }, { atm: 0, shadow: 0 }],
     flashes: [],                  // [{ p, r, I, T }]
-    exposure: 1.0, bloom: 0.035, bloomThreshold: 2.0, vignette: 0.3,
+    exposure: 1.0, bloom: 0.05, bloomThreshold: 1.5, vignette: 0.3,
     adapt: true,                  // the exposure adapts (post.wgsl cs_expose; false: held at 1)
     coolH: -1,                    // sim hours since the first contact (< 0 before): the skin cools
     grid: 144,                    // volume cells per side (0: no volume, particle spheres)

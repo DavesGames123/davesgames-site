@@ -3,7 +3,8 @@
 //  atmospheres and the smoke composite (after common.wgsl, scene.wgsl)
 // ----------------------------------------------------------------------------
 //  Full-screen passes on one triangle (vs_full), in the scene pass:
-//    fs_sky       stars and the sun disc (the roche-limit sky, cut down).
+//    fs_sky       stars (three shells, black-body colours, a magnitude
+//                 law), the Milky Way with dust lanes, the sun disc.
 //    fs_surface   the smoothed depth (smooth.wgsl) -> position; the normal
 //                 of the depth pass (the field gradient of march.wgsl, or
 //                 the sphere of fluid.wgsl), else from the depth;
@@ -24,7 +25,7 @@
 //  The bindings of group 2 and the shadow helpers are in scene.wgsl.
 //
 //  grep -n targets: "fn vs_full", "fn fs_sky", "fn normalAt",
-//  "fn atmosphere", "fn fs_surface", "fn fs_smokeComp"
+//  "fn planetshine", "fn atmosphere", "fn fs_surface", "fn fs_smokeComp"
 // ============================================================================
 
 struct VOut { @builtin(position) pos: vec4f };
@@ -40,8 +41,11 @@ fn vs_full(@builtin(vertex_index) vi: u32) -> VOut {
 fn fs_sky(in: VOut) -> @location(0) vec4f {
   let d = normalize(rayAt(in.pos.xy));
   var col = vec3f(0.003, 0.004, 0.007);
-  for (var lv = 0; lv < 2; lv++) {
-    let sc = select(90.0, 210.0, lv == 1);
+  // stars: three shells of cells, a star in 1.5 % of them, a magnitude law
+  // (many faint, few bright), and a colour from a black body of 3800-11000 K, paled toward white
+  // (the sky of a real star field: orange dwarfs, white and blue giants)
+  for (var lv = 0; lv < 3; lv++) {
+    let sc = select(select(90.0, 210.0, lv == 1), 470.0, lv == 2);
     let q = d * sc;
     let cell = floor(q);
     let hsh = hash3(cell + vec3f(f32(lv) * 7.0));
@@ -50,16 +54,24 @@ fn fs_sky(in: VOut) -> @location(0) vec4f {
       let sp = cell + 0.2 + 0.6 * off;
       let dist = length(q - sp);
       let mag = pow((hsh - 0.985) / 0.015, 3.0);
-      let tint = mix(vec3f(1.0, 0.75, 0.55), vec3f(0.7, 0.82, 1.0), hash3(cell + vec3f(3.0, 5.0, 7.0)));
-      col = col + tint * mag * 2.0 * exp(-dist * dist * select(140.0, 260.0, lv == 1));
+      let Tst = mix(3800.0, 11000.0, pow(hash3(cell + vec3f(3.0, 5.0, 7.0)), 1.5));
+      // the eye sees stars paler than their black body: 65 % toward white
+      let tint = mix(blackbody(Tst), vec3f(1.0), 0.65);
+      let sharp = select(select(140.0, 260.0, lv == 1), 420.0, lv == 2);
+      col = col + tint * mag * select(2.0, 1.1, lv == 2) * exp(-dist * dist * sharp);
     }
   }
+  // the Milky Way: a band of unresolved stars with dust lanes cut into it
   let gn = normalize(vec3f(0.3, -0.5, 0.81));
   let band = exp(-pow(dot(d, gn) / 0.22, 2.0));
   if (band > 0.02) {
     let q = d * 3.0 + vec3f(2.0);
     let neb = 0.5 * vnoise(q) + 0.25 * vnoise(q * 2.03 + vec3f(1.7, 9.2, 3.1));
-    col = col + band * (0.008 + 0.018 * neb) * mix(vec3f(0.55, 0.45, 0.70), vec3f(0.40, 0.55, 0.75), neb);
+    let lane = smoothstep(0.55, 0.85, vnoise(q * 3.1 + vec3f(5.0, 1.0, 8.0)) * (0.6 + 0.8 * band));
+    let glowC = band * (0.008 + 0.018 * neb) * mix(vec3f(0.55, 0.45, 0.70), vec3f(0.40, 0.55, 0.75), neb);
+    // a warm bulge toward the middle of the band
+    let bulge = exp(-pow(dot(d, normalize(vec3f(-0.6, 0.1, 0.5))) - 1.0, 2.0) * 9.0);
+    col = col + (glowC + vec3f(0.014, 0.010, 0.005) * band * bulge) * (1.0 - 0.8 * lane);
   }
   let cs = dot(d, U0.sun.xyz);
   col = col + vec3f(1.0, 0.92, 0.80) * (smoothstep(0.99996, 0.99999, cs) * 60.0 + pow(max(cs, 0.0), 900.0) * 1.5 + pow(max(cs, 0.0), 40.0) * 0.03);
@@ -130,6 +142,31 @@ fn atmosphere(e: vec3f, D: vec3f, tEnd: f32) -> vec3f {
     col = col + mix(U0.atm[b].rgb, vec3f(1.0, 0.45, 0.22), sunset) * amount * U0.sun.w * (0.9 + 2.5 * fwdS);
   }
   return col;
+}
+
+// Planetshine: the sunlight a lit body throws on the near side of its
+// neighbour (before the bodies merge). A Lambert sphere of albedo 0.3: the
+// flux ratio to the sun is a (2/3) phi(alpha) (R/d)^2, with phi the phase
+// function (sin a + (pi - a) cos a) / pi. optics.js planetshineRatio is
+// the CPU twin. The tint is the atmosphere colour of the lit body.
+fn planetshine(P: vec3f, n: vec3f, mine: i32) -> vec3f {
+  var s = vec3f(0.0);
+  let L = U0.sun.xyz;
+  for (var b = 0; b < 4; b++) {
+    let amt = U0.bodies[b].w;
+    if (b == mine || amt <= 0.0 || centres[b].w < 1.0) { continue; }
+    let v = P - centres[b].xyz;
+    let R = U0.bodies[b].y;
+    let d = length(v);
+    if (d < 1.05 * R) { continue; }
+    let cosA = clamp(dot(L, v / d), -1.0, 1.0);
+    let al = acos(cosA);
+    let phi = (sin(al) + (3.14159265 - al) * cosA) / 3.14159265;
+    let e = min(0.3 * 0.6666667 * phi * (R / d) * (R / d), 0.25);
+    let tint = vec3f(0.5, 0.48, 0.45) + select(vec3f(0.0), 0.5 * U0.atm[b].rgb, U0.atm[b].w > 0.0);
+    s = s + tint * (e * amt * max(dot(n, -v / d), 0.0));
+  }
+  return s * U0.sun.w;
 }
 
 struct SurfOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 };
@@ -224,7 +261,8 @@ fn fs_surface(in: VOut) -> SurfOut {
     let fill = select(vec3f(0.0), glow(skinCap(0.6)) * (0.035 * (1.0 - 0.7 * crustShare())), coolH() >= 0.0);
     // the crust is thin: some glow of the melt under it shows through
     let under = glow(skinT(T, 0.6)) * (0.07 * skin.y * melt);
-    col = base * (U0.sun.w * diff + U0.view.w + fill * (0.5 + 0.5 * max(-ndl2, 0.0))) + vec3f(spec) * U0.sun.w * 0.6 + em + under;
+    col = base * (U0.sun.w * diff + U0.view.w + fill * (0.5 + 0.5 * max(-ndl2, 0.0))) + vec3f(spec) * U0.sun.w * 0.6 + em + under
+      + base * planetshine(P, n, bi) * (1.0 - step(0.5, cutF));
   } else {
     let mc = modeColor(mode, T, b1, mixw, speed, fIron, fIce);
     col = mc * (0.30 + 0.70 * max(ndl, 0.0) * mix(1.0, shadow, 0.6));
