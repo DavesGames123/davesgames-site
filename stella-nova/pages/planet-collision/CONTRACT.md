@@ -18,9 +18,10 @@ All modules are static ES modules with no DOM. Only `engine.js` needs WebGPU.
 | `arc.js` | `previewArc(setup)`: the point-mass path of the approach, for the aim panel. |
 | `budget.js` | `PROFILES`, `pickProfile`, `stepMs`, `stepsPerFrame`, `gpuBytes`. |
 | `render.js` | `Renderer`: the density volume and its iso surface, debris, the smoke volume, sky and post (step 2). `shaders/common.wgsl` + `vol`, `march`, `fluid`, `smooth`, `smoke`; `common` + `scene` + `shade`, `debris`; `centres`, `post`. |
-| `optics.js` | The light and matter rules of the renderer on the CPU: the black body (Planck x CIE 1931), Henyey-Greenstein phase, the gas and dust share of a particle (`smokeWeights`), the temperature -> material map (`matterState`, `skinCap`, `crustShare`, `geotherm`). tests.mjs 13 checks them. |
+| `optics.js` | The light and matter rules of the renderer on the CPU (also `planetshineRatio`, `lambertPhase`, `impactFlash`): the black body (Planck x CIE 1931), Henyey-Greenstein phase, the gas and dust share of a particle (`smokeWeights`), the temperature -> material map (`matterState`, `skinCap`, `crustShare`, `geotherm`). tests.mjs 13 checks them. |
 | `view.js` | The camera: the eye looks at the contact point from the side (perpendicular to the approach axis), frames both bodies and the ejecta, the user's orbit as an offset (no DOM). The ejecta radius is the trimmed action radius of lib/action-camera.js (`actionExt`, held under the mass R90); target and distance move on critically damped springs, the distance in log space with a dead band (out 6 %, in 15 %) and a zoom cap of `ZOOM_RATE` 0.45 per s. tests.mjs 11 checks it (the contact in frame, the steps calm) and section R checks that the action weight stays in view (`actionInView`). |
-| `main.js`, `index.html`, `style.css` | The page: boot, one run, the frame loop, the bar, the aim panel, the phone dock and sheets, the caption and the outcome numbers. `window.__pc = { S, startRun, frameOf, setSpeed, SPEEDS }`; `S.dir` is the hook for a camera director. |
+| `shuffle.js` | The seed of the Shuffle button (no DOM): `drawSeed(rand, recent)` (a new integer in 1..1e6, never one of the last 12), `caption(title, seed)`. |
+| `main.js`, `index.html`, `style.css` | The page: boot, one run, the frame loop, the bar, the aim panel, the phone dock and sheets, the caption and the outcome numbers. The Shuffle button (`#rollBtn` in the bar, `#dockRoll` in the dock, keys N and S) runs `randomScenario(seed)` with a new seed at each press and writes what was drawn in `#capDraw`. `window.__pc = { S, startRun, frameOf, setSpeed, SPEEDS }`; `S.dir` is the hook for a camera director. |
 | `saver-plan.js`, `saver.js` | The screensaver: the seeded reel (presets and five random draws), the shots (approach, slow-motion impact held 8 s past contact, splash, ejecta, then a late cutaway no sooner than 18 s after contact, disk; cut on contact and on escaping mass), the plate text; `window.snSaver` and the director `S.dir`. |
 | `tests.mjs` | `node tests.mjs` runs the CPU tests, then the GPU, render and page tests in Deno. |
 
@@ -273,10 +274,25 @@ skin temperature (common.wgsl `fn glow`, `fn skinT`, `fn lavaSkin`):
 - Drops have their own cooling (0.8-1.08 of the skin temperature), and
   their streaks cool (redder, dimmer) toward the tail.
 
+Light between the bodies and the sky (shade.wgsl, optics.js):
+
+- Planetshine (`fn planetshine`, `planetshineRatio`): before the bodies
+  merge, each body lights the near side of the other: a Lambert sphere of
+  albedo 0.3, flux ratio 0.3 (2/3) phi(alpha) (R/d)^2, the phase function
+  phi = (sin a + (pi - a) cos a) / pi, tinted by the lit body's atmosphere
+  colour, capped at 0.25. It fades with the body shadows at contact.
+- The sky (`fn fs_sky`): three shells of stars with a magnitude law and a
+  black-body colour (3800-11000 K from the optics.js table, paled 65 % toward white), a Milky Way
+  band with dust lanes and a warm bulge.
+- The impact flash (`impactFlash`): two sprites, the contact flash (6500 K
+  falling to 4200 K, 2 s) and the fireball afterglow (3800 K to 2600 K,
+  6 s); the radius grows as t^(2/5) (a Sedov-Taylor blast); the peak
+  follows the square root of the impact speed. Drawn, not simulated.
+
 `coolH` (frame field) is the sim hours since the first contact; main.js
 sets it, and a negative value (the default) means before contact: no
-crust, the 4000 K cap. Bloom: only light over `bloomThreshold` (2.0),
-strength 0.035: the hottest melt only.
+crust, the 4000 K cap. Bloom: only light over `bloomThreshold` (1.5),
+strength 0.05: hot melt, the flash and the sun.
 
 Tone map and exposure (post.wgsl, optics.js `toneMap`, `adaptExposure`):
 the ACES fit on the brightest channel with the channel ratios kept, so
