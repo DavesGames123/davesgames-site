@@ -1,0 +1,103 @@
+/* ============================================================================
+   ESCHER'S PRINT GALLERY  ·  stylesheet
+   ----------------------------------------------------------------------------
+   A scrolling article. The stage (the live picture and its controls) sits at
+   the top: canvas left, controls right on a wide screen; stacked on a phone.
+   Type comes from lib/sci.css (loaded after this file).
+
+     grep -n 'ARTICLE'   column, headings, notes, sources
+     grep -n 'STAGE'     the live view and its controls
+     grep -n 'SIDE'      the three side views
+     grep -n 'TOUCH'     44 px targets on touch screens
+     grep -n 'PHONE'     the stacked layout
+   ========================================================================== */
+:root{
+  --bg:#07080d; --bg2:#10131c; --ink:#dfe3ec; --dim:#8b92a2;
+  --line:rgba(160,175,255,0.10); --line-b:rgba(170,165,255,0.24);
+  --acc:#a9b8ff; --top:52px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);overflow-x:hidden}
+body{font-family:var(--sci-sans);color:var(--ink);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;line-height:1.6}
+button{font-family:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible,.filebtn:focus-within{outline:1px solid var(--acc);outline-offset:1px}
+[hidden]{display:none!important}
+a{color:var(--acc)}
+
+.topbar{position:fixed;top:0;left:0;right:0;height:var(--top);z-index:30;display:flex;align-items:center;gap:18px;padding:0 22px;background:rgba(7,8,13,0.92);border-bottom:1px solid var(--line)}
+.brand{font-size:0.85rem;font-weight:500;color:var(--dim)}
+.pagetitle{font-family:var(--sci-serif);font-size:1.15rem;color:#f1f0f8}
+html.in-frame{--top:0px}
+html.in-frame .topbar{display:none}
+
+/* ARTICLE */
+#doc{max-width:1040px;margin:0 auto;padding:calc(var(--top) + 28px) 22px 80px}
+.hero h1{font-family:var(--sci-serif);font-weight:500;font-size:2.4rem;color:#f4f3fa;margin-bottom:10px}
+.lede{font-size:1.02rem;color:#c9cedb;margin-bottom:10px;max-width:760px}
+.lede.small{font-size:0.86rem;color:var(--dim)}
+section{margin-top:46px}
+section.stage{margin-top:22px}
+h2{font-family:var(--sci-serif);font-weight:500;font-size:1.55rem;color:#f1f0f8;margin-bottom:12px;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-family:var(--sci-serif);font-weight:500;font-size:1.2rem;color:#e8e7f2;margin:26px 0 8px}
+section p{margin:10px 0;color:#cfd4df;max-width:780px}
+em{color:#eef0f6}
+.sci-eq{margin:12px 0;padding:6px 0}
+.sci-eq.small{font-size:0.92em;margin:2px 0}
+.sci-sym{margin:0 2px}
+.note{margin:18px 0;padding:12px 16px;border-left:2px solid var(--m5);background:rgba(255,214,102,0.05);border-radius:0 8px 8px 0}
+.note p{font-size:0.92rem}
+.note-inline{font-size:0.88rem!important;color:var(--dim)!important}
+.refs{margin:8px 0 0 18px;font-size:0.88rem;color:#c3c8d4}
+.refs li{margin:6px 0}
+.hint{font-size:0.84rem;color:var(--dim);margin:0!important}
+
+/* STAGE */
+.stage{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start}
+.view{position:relative;width:100%;aspect-ratio:16/10;background:#0a0b12;border:1px solid var(--line-b);border-radius:12px;overflow:hidden}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y}
+.fb{position:absolute;left:0;right:0;bottom:0;padding:8px 12px;font-size:0.8rem;background:rgba(7,8,13,0.86);color:#c9cedb;margin:0!important;max-width:none!important}
+.ctl{display:flex;flex-direction:column;gap:12px;padding:14px;background:var(--bg2);border:1px solid var(--line-b);border-radius:12px;min-width:0}
+.row{display:grid;grid-template-columns:96px minmax(0,1fr) auto;align-items:center;gap:10px}
+.lab{font-size:0.84rem;color:#c3c8d4;display:flex;align-items:center;gap:4px;white-space:nowrap}
+output{font-family:var(--sci-mono);font-size:0.8rem;color:var(--dim);min-width:42px;text-align:right}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px;background:transparent;touch-action:pan-y}
+.btns{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.btns button,.seg button,.check button,.filebtn,.row button{border:1px solid var(--line-b);background:rgba(20,24,36,0.9);color:#cdd2de;border-radius:8px;padding:6px 10px;font-size:0.8rem;line-height:1.3}
+.btns button:hover,.seg button:hover,.check button:hover,.filebtn:hover,.row button:hover{border-color:var(--acc)}
+.btns button.acc,.seg button.on{border-color:var(--acc);color:#fff;background:rgba(169,184,255,0.16)}
+.filebtn{display:inline-flex;align-items:center;cursor:pointer}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0)}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;color:#c3c8d4;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--acc)}
+.reads{border-top:1px solid var(--line);padding-top:8px;min-height:64px}
+
+/* SIDE */
+.side{margin:18px 0 4px}
+.seg{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.sideview{max-width:760px}
+.sidectl{display:flex;gap:18px;flex-wrap:wrap;margin:10px 0 6px}
+.check{margin:14px 0}
+.curvout{margin-top:10px;font-family:var(--sci-mono);font-size:0.8rem;color:#c3c8d4;overflow-x:auto}
+.curvout table{border-collapse:collapse}
+.curvout td,.curvout th{padding:3px 12px 3px 0;text-align:left;font-weight:400;white-space:nowrap}
+.curvout th{color:var(--dim)}
+
+/* TOUCH */
+@media (pointer:coarse){
+  .btns button,.seg button,.check button,.filebtn,.row button{min-height:44px;font-size:0.86rem;padding:8px 12px}
+  .chk{min-height:44px}
+  .chk input{width:24px;height:24px}
+  input[type=range]{height:44px}
+}
+
+/* PHONE */
+@media (max-width:760px){
+  #doc{padding:calc(var(--top) + 18px) 14px 60px}
+  .hero h1{font-size:1.9rem}
+  .stage{grid-template-columns:1fr}
+  .view{aspect-ratio:1/1.05}
+  .sideview{aspect-ratio:1/1}
+  .row{grid-template-columns:84px minmax(0,1fr) auto}
+  .topbar{padding:0 14px}
+}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
