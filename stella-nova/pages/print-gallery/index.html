@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Escher's Print Gallery — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   ESCHER'S PRINT GALLERY  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   The geometry of M. C. Escher's lithograph Prentententoonstelling (Print
+   Gallery, 1956), after B. de Smit and H. W. Lenstra Jr. A live WebGL2 view
+   draws an original self-containing picture (a gallery, a framed print, a
+   harbour, a building) as a Droste picture of scale factor 256, and bends
+   it with z = v^alpha, alpha = (2 pi i + log 256) / (2 pi i). Side views show
+   the log plane with its lattice, the torus as a rectangle and as a donut.
+   The text then says why this is conformal geometry: pull-backs of the flat
+   metric, the flat cylinder, the flat torus, and K = -e^(-2 phi) Laplacian phi.
+
+   COPYRIGHT. Escher's works are under copyright. The page shows none of
+   them, and none of the Leiden team's completed image. The scene is drawn in
+   code (shader.js). A visitor can use their own photo; it stays in the
+   browser (a file input, a canvas, a texture, no upload).
+
+   FILES
+     engine.js   the maths: alpha, the twist, rings, lattices, numbers, K
+     shader.js   GLSL ES 3.00 fragment shader and the WebGL2 wrapper
+     main.js     the page: controls, views, CPU fallback, TeX readouts
+     saver.js    the screensaver director (window.snSaver)
+     style.css   article, stage, phone layout
+     tests.mjs   node tests (maths, shader text, page, jsdom boot, MathJax)
+
+   GREP MAP
+     grep -n 'function kick'        the frame loop
+     grep -n 'function mainParams'  what the stage draws
+     grep -n 'window.snSaver'       the screensaver hook (saver.js)
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<meta name="description" content="How Escher's Print Gallery works: a straight Droste picture, the complex logarithm, a twist z to z^alpha, and the flat torus behind it. A live shader with a twist slider, an endless zoom, a conformal grid and the torus as a donut, and the Riemannian geometry stated and checked.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">Stella Nova</div>
+  <div class="pagetitle">Escher's Print Gallery</div>
+</div>
+
+<article id="doc">
+<header class="hero">
+  <h1>Escher’s Print Gallery</h1>
+  <p class="lede">A young man in a gallery looks at a print of a harbour town. A building in the town holds the gallery, and the gallery holds the man. M. C. Escher made this in 1956 as a lithograph, <i>Prentententoonstelling</i>, and left a round blank in the middle. Bart de Smit and Hendrik Lenstra showed that the picture is a plain nested picture seen through one complex function. Below, that function is yours to move.</p>
+  <p class="lede small">The scene on this page is the page’s own drawing, made in code. It shows nothing of Escher’s print, and nothing of the Leiden team’s completed image: both are linked in the sources. Escher’s works are under copyright (The M. C. Escher Company).</p>
+</header>
+
+<section id="stage" class="stage" aria-label="The twisted picture">
+  <div class="view">
+    <canvas id="mainCv" aria-label="A self-containing picture bent by the Print Gallery map"></canvas>
+    <p id="fallback" class="fb" hidden>This browser has no WebGL2, so the page draws a coarse flat-colour version on the CPU. The shapes and the nesting are right; the detail and the side views need WebGL2.</p>
+  </div>
+  <div class="ctl">
+    <div class="row"><label for="tw" class="lab"><span class="sci-sym" data-tex="\class{m1}{t}" data-inline></span> twist</label><input id="tw" type="range" min="0" max="1" step="0.001" value="0"><output id="twVal">0.000</output></div>
+    <div class="row"><label for="rr" class="lab"><span class="sci-sym" data-tex="\class{m2}{r}" data-inline></span> scale factor</label><input id="rr" type="range" min="2.7725887" max="8.3177662" step="0.001" value="5.5451774"><output id="rrVal">256</output></div>
+    <div class="row"><label for="zoomPos" class="lab"><span class="sci-sym" data-tex="\class{m3}{s}" data-inline></span> zoom</label><input id="zoomPos" type="range" min="0" max="1000" step="1" value="0"><button id="zoomBtn" type="button">Pause zoom</button></div>
+    <div class="row"><label for="spd" class="lab">Loop time</label><input id="spd" type="range" min="6" max="40" step="1" value="16"><output id="spdVal">16 s</output></div>
+    <div class="btns">
+      <button id="presetStraight" type="button">Straight picture</button>
+      <button id="presetEscher" type="button" class="acc">Escher’s twist</button>
+      <button id="presetMorph" type="button">Morph 0 to 1</button>
+      <label class="chk"><input id="gridChk" type="checkbox"> Conformal grid</label>
+    </div>
+    <div class="btns">
+      <label class="filebtn" for="photoFile">Use your own photo</label>
+      <input id="photoFile" type="file" accept="image/*" class="vh">
+      <button id="photoReset" type="button" hidden>Back to the drawing</button>
+      <span id="photoNote" class="hint">Stays in this browser. Nothing is uploaded. Keep the subject off the middle: the next copy covers it.</span>
+    </div>
+    <div class="reads">
+      <div class="sci-eq small" id="alphaTex" data-tex="\alpha=1"></div>
+      <div class="sci-eq small" id="symTex" data-tex="D(rz)=D(z)"></div>
+    </div>
+  </div>
+</section>
+
+<section id="s-work">
+  <h2>1 · What the lithograph does</h2>
+  <p>The scene closes on itself. The gallery has a print on its wall. The print shows a harbour. The harbour has a building. A window of the building opens on the gallery. In the page’s drawing the four kinds of picture are a gallery wall, the framed print, the harbour and the building front, each one sitting in the hole of the one before.</p>
+  <p>Escher drew it with the help of a grid. Whatever sits in a small square of the straight sketch is carried to a bent square of the print. He drew the grid paper by hand so that small squares stay small squares (de Smit, 2005, section 3). That one condition is the whole mathematics of the page. A map that keeps small squares square is a <em>conformal</em> map, and the complex functions are the conformal maps.</p>
+</section>
+
+<section id="s-droste">
+  <h2>2 · The straight picture</h2>
+  <p>Take the picture without the bend. A picture that contains a smaller copy of itself in the middle, which contains a smaller copy again, is a <em>Droste picture</em>. Put the centre at the origin of the complex plane. Then there is a factor <span class="sci-sym" data-tex="r&gt;1" data-inline></span> with
+  </p>
+  <div class="sci-eq" data-tex="D(r\,z)=D(z)\qquad\text{for every } z\neq 0."></div>
+  <p>Only the centre and the factor <i>r</i> belong to the picture. Escher’s four straight sketches together make a Droste picture with <span class="sci-sym" data-tex="r=256" data-inline></span> (de Smit, 2005, section 2). Since <span class="sci-sym" data-tex="256=4^{4}" data-inline></span>, this page reads that as four equal steps of 4, which is its own choice. The stage above draws four rings, each <span class="sci-sym" data-tex="q=r^{1/4}=4" data-inline></span> times smaller than the next. Set the twist slider to 0 and the zoom runs straight into the middle, and after one turn of the zoom the picture is the same picture. Change <i>r</i> and the rings change size, not the idea.</p>
+</section>
+
+<section id="s-log">
+  <h2>3 · The logarithm turns scaling into sliding</h2>
+  <p>Write <span class="sci-sym" data-tex="z=e^{u}" data-inline></span>, that is <span class="sci-sym" data-tex="u=\log z" data-inline></span>. Multiplying <i>z</i> by <i>r</i> adds <span class="sci-sym" data-tex="L=\log r" data-inline></span> to <i>u</i>. Turning <i>z</i> once round the centre adds <span class="sci-sym" data-tex="2\pi i" data-inline></span>. So the Droste picture becomes a picture on the whole <i>u</i> plane that repeats under two slides: a wallpaper.</p>
+  <div class="sci-eq" data-tex="P(u)=D(e^{u}),\qquad P(u+\log 256)=P(u)=P(u+2\pi i),\qquad \Lambda=2\pi i\,\mathbb{Z}+\log 256\,\mathbb{Z}"></div>
+  <p>With <span class="sci-sym" data-tex="\log 256=5.5452" data-inline></span> the cell is almost square: it is 5.545 wide and 6.283 tall. De Smit’s note calls this the exponential transform (section 5). Fold the plane along <span class="sci-sym" data-tex="\Lambda" data-inline></span> and you get a torus, a surface of genus 1. The three views below show the wallpaper, the folded cell and the donut it turns into.</p>
+
+  <div class="side">
+    <div class="seg" id="sideTabs" role="tablist">
+      <button type="button" class="on" data-view="plane" role="tab">Log plane and lattice</button>
+      <button type="button" data-view="rect" role="tab">The torus, cut open</button>
+      <button type="button" data-view="donut" role="tab">The torus, as a donut</button>
+    </div>
+    <div class="view sideview"><canvas id="sideCv" aria-label="The log plane, the torus as a rectangle, or the torus as a donut"></canvas></div>
+    <div class="sidectl">
+      <label class="chk"><input id="latChk" type="checkbox" checked> Show the lattice</label>
+      <label class="chk" id="spinWrap"><input id="spinChk" type="checkbox" checked> Turn the donut</label>
+    </div>
+    <p id="sideCap" class="hint"></p>
+  </div>
+  <p class="note-inline">The donut is a picture of the topology, drawn so you can see the two loops. It is not an isometric embedding: a flat torus has no smooth copy in three-dimensional space that keeps its lengths (see section 6).</p>
+</section>
+
+<section id="s-twist">
+  <h2>4 · The twist</h2>
+  <p>The straight picture came from rolling a carpet up along the period <span class="sci-sym" data-tex="2\pi i" data-inline></span>. Roll it up along another period instead. The period <span class="sci-sym" data-tex="2\pi i+\log 256" data-inline></span> means turning once round the centre <em>and</em> zooming out by 256 at the same time. This is Escher’s choice (de Smit, 2005, section 6). In formulas, the print is the straight picture seen through</p>
+  <div class="sci-eq" data-tex="z=v^{\alpha}=\exp(\alpha\log v),\qquad \alpha=\frac{2\pi i+\log 256}{2\pi i}=1-\frac{\log 256}{2\pi}\,i"></div>
+  <p>and the picture Escher drew is <span class="sci-sym" data-tex="T(v)=D(v^{\alpha})" data-inline></span>. The function <span class="sci-sym" data-tex="v^{\alpha}" data-inline></span> has many values, because <span class="sci-sym" data-tex="\log v" data-inline></span> does. Going once round the origin multiplies it by</p>
+  <div class="sci-eq" data-tex="e^{2\pi i\alpha}=e^{2\pi i+\log 256}=256"></div>
+  <p>and <span class="sci-sym" data-tex="D(256\,z)=D(z)" data-inline></span>, so <i>T</i> takes one value at each point. The Droste property is what makes the multivalued map single-valued. The same fact gives the symmetry that Escher’s print has and the straight picture does not: with <span class="sci-sym" data-tex="\lambda=e^{2\pi i/\alpha}" data-inline></span>,</p>
+  <div class="sci-eq" data-tex="T(\lambda v)=D\big(e^{\alpha\log v+2\pi i}\big)=T(v),\qquad \log\lambda=\frac{2\pi i}{\alpha}=-3.1172+3.5321\,i"></div>
+  <p>So the print holds a copy of itself, shrunk by <span class="sci-sym" data-tex="e^{3.1172}=22.58" data-inline></span> and turned through <span class="sci-sym" data-tex="157.63^{\circ}" data-inline></span> (clockwise). These are the numbers in the Leiden project and in Wikipedia’s account of the work; the page computes them from <i>α</i>, and the tests check them. As a cross-check, <span class="sci-sym" data-tex="|\alpha|=1.3337" data-inline></span> and <span class="sci-sym" data-tex="\arg\alpha=-41.43^{\circ}" data-inline></span>: the Leiden “Method” page says the map between the straight and the bent picture turns by about 41 degrees and scales by about 75 percent, and <span class="sci-sym" data-tex="1/|\alpha|=0.7498" data-inline></span>.</p>
+  <p>The twist slider above runs <i>t</i> from 0 to 1 with <span class="sci-sym" data-tex="\alpha(t)=1-\frac{t\,\log r}{2\pi}\,i" data-inline></span>. <strong>This family is the page’s own.</strong> At <i>t</i> = 0 and <i>t</i> = 1 the map is single-valued. In between it is not: going round the origin multiplies by <span class="sci-sym" data-tex="r^{t}" data-inline></span>, which is not 1, so the picture jumps across a cut (dashed line, with the grid on). The continuous deformation in de Smit’s note is a Dehn twist of the torus, in which the cut moves inside the torus. The slider is a way to watch the grid bend, and it is not that deformation.</p>
+  <p>The zoom needs no new idea. Replacing <i>v</i> by <span class="sci-sym" data-tex="e^{sL/\alpha}v" data-inline></span> multiplies <i>z</i> by <span class="sci-sym" data-tex="r^{s}" data-inline></span>. At <i>s</i> = 1 that is a symmetry of the picture, so the zoom loop closes exactly: at <i>t</i> = 1 it is a spiral zoom, a turn and a shrink at once.</p>
+</section>
+
+<section id="s-centre">
+  <h2>5 · The blank centre</h2>
+  <p>Escher drew the print only on a ring. The middle he left as a round blank, with his signature on it. The rule <span class="sci-sym" data-tex="T(\lambda v)=T(v)" data-inline></span> says what is missing: the middle is the whole print again, smaller by 22.58 and turned. The torus says the same in other words: the picture is defined on the quotient <span class="sci-sym" data-tex="\mathbb{C}^{*}/256^{\mathbb{Z}}" data-inline></span>, and every point of the plane except the centre is a point of that torus. De Smit and Lenstra filled the blank by this rule (Wikipedia, “Print Gallery”, describes it as treating the work as drawn on an elliptic curve over the complex numbers). Their completed image is on the Leiden site, linked below. The endless zoom on this page shows the same thing for the page’s own drawing: no blank is needed, the middle is the print again.</p>
+</section>
+
+<section id="s-riem">
+  <h2>6 · Where Riemannian geometry comes in</h2>
+  <p>The link is through <em>conformal</em> geometry and Riemann surfaces, not through a curved space. The pieces below are standard; the page’s checks of them are at the end.</p>
+
+  <h3>A conformal map pulls the flat metric back to a multiple of itself</h3>
+  <p>Let <span class="sci-sym" data-tex="w=f(z)" data-inline></span> be holomorphic with <span class="sci-sym" data-tex="f'\neq0" data-inline></span>. The flat metric on the <i>w</i> plane is <span class="sci-sym" data-tex="|dw|^{2}" data-inline></span>. Pulled back to the <i>z</i> plane it is</p>
+  <div class="sci-eq" data-tex="f^{*}\big(|dw|^{2}\big)=|f'(z)|^{2}\,|dz|^{2}=e^{2\varphi}\,|dz|^{2},\qquad \varphi=\log|f'(z)|"></div>
+  <p>At each point this is the flat metric times a positive number. Lengths change by the factor <span class="sci-sym" data-tex="e^{\varphi}" data-inline></span> in every direction, so the angle between two directions does not change. That is conformality, and it is why Escher’s grid squares stay square.</p>
+
+  <h3>The cylinder, and why the scaling is an isometry</h3>
+  <p>On <span class="sci-sym" data-tex="\mathbb{C}^{*}" data-inline></span> take the metric <span class="sci-sym" data-tex="|dz|^{2}/|z|^{2}" data-inline></span>. With <span class="sci-sym" data-tex="z=e^{u}" data-inline></span>, <span class="sci-sym" data-tex="|dz|=|z|\,|du|" data-inline></span>, so it equals <span class="sci-sym" data-tex="|du|^{2}=dx^{2}+dy^{2}" data-inline></span>, the flat cylinder in log coordinates. It does not change under <span class="sci-sym" data-tex="z\mapsto\lambda z" data-inline></span>:</p>
+  <div class="sci-eq" data-tex="\frac{|d(\lambda z)|^{2}}{|\lambda z|^{2}}=\frac{|\lambda|^{2}\,|dz|^{2}}{|\lambda|^{2}\,|z|^{2}}=\frac{|dz|^{2}}{|z|^{2}}"></div>
+  <p>So scaling by 256 is an isometry of this metric, and the quotient inherits it. It is a <em>flat torus</em>: the plane <i>u</i> with the lattice <span class="sci-sym" data-tex="\Lambda" data-inline></span> glued, area <span class="sci-sym" data-tex="2\pi\log 256=34.84" data-inline></span>, and a Riemann surface of genus 1, the elliptic curve</p>
+  <div class="sci-eq" data-tex="E=\mathbb{C}^{*}/256^{\mathbb{Z}}\;\cong\;\mathbb{C}/\Lambda,\qquad \tau=\frac{2\pi i}{\log 256}=1.133\,i"></div>
+  <p>Escher’s twist does not change <i>E</i>. It changes which loop of <i>E</i> is the one that goes round the centre. In the <i>s</i> plane, <span class="sci-sym" data-tex="s=\log v" data-inline></span> with <span class="sci-sym" data-tex="u=\alpha s" data-inline></span>, the periods of the picture are <span class="sci-sym" data-tex="\Lambda_s=2\pi i\,\mathbb{Z}+\frac{2\pi i}{\alpha}\,\mathbb{Z}" data-inline></span>, and multiplication by <i>α</i> carries that lattice onto the first one:</p>
+  <div class="sci-eq" data-tex="\alpha\Lambda_s=\alpha\cdot2\pi i\,\mathbb{Z}+2\pi i\,\mathbb{Z}=(2\pi i+\log 256)\,\mathbb{Z}+2\pi i\,\mathbb{Z}=\Lambda"></div>
+  <p>This is the lattice picture in the first side view: at <i>t</i> = 1 it is the straight lattice turned by <span class="sci-sym" data-tex="-\arg\alpha=41.43^{\circ}" data-inline></span> and shrunk by <span class="sci-sym" data-tex="1/|\alpha|" data-inline></span>.</p>
+
+  <h3>The curvature is zero</h3>
+  <p>For a metric <span class="sci-sym" data-tex="e^{2\varphi}(dx^{2}+dy^{2})" data-inline></span> the Gaussian curvature is</p>
+  <div class="sci-eq" data-tex="K=-e^{-2\varphi}\,\Delta\varphi,\qquad \Delta=\partial_{x}^{2}+\partial_{y}^{2}"></div>
+  <p>For the cylinder metric <span class="sci-sym" data-tex="\varphi=-\log|z|=-\operatorname{Re}\log z" data-inline></span>, the real part of a holomorphic function, which is harmonic. So <span class="sci-sym" data-tex="\Delta\varphi=0" data-inline></span> and <span class="sci-sym" data-tex="K=0" data-inline></span>. The same holds for every pull-back above: <span class="sci-sym" data-tex="\varphi=\log|f'|" data-inline></span> is the real part of <span class="sci-sym" data-tex="\log f'" data-inline></span>, and so is harmonic where <span class="sci-sym" data-tex="f'\neq0" data-inline></span>. Conformal pull-backs of the flat metric are flat. For contrast, <span class="sci-sym" data-tex="\varphi=\log\frac{2}{1+|z|^{2}}" data-inline></span> gives <span class="sci-sym" data-tex="K=+1" data-inline></span> (the sphere) and <span class="sci-sym" data-tex="\varphi=\log\frac{2}{1-|z|^{2}}" data-inline></span> gives <span class="sci-sym" data-tex="K=-1" data-inline></span> (the disc of Poincaré). A genus-1 Riemann surface always has a flat metric in its conformal class. Genus 0 has curvature +1 and genus 2 or more has −1. Escher’s picture lives on the flat one.</p>
+  <div class="check">
+    <button id="curvBtn" type="button">Check K numerically</button>
+    <p class="hint">Central differences with step 0.001, in your browser, at five points.</p>
+    <div id="curvOut" class="curvout" aria-live="polite"></div>
+  </div>
+
+  <h3>Why no donut is isometric</h3>
+  <p>Every compact surface in three-dimensional space has a point where its Gaussian curvature is positive (the point farthest from the origin). Curvature does not change when the surface is bent without stretching (Gauss’s Theorema Egregium). So a flat torus has no twice-differentiable copy in space that keeps its lengths. A once-differentiable one exists (Nash and Kuiper), and Borrelli, Jabrane, Lazarus and Thibert drew one in 2012: it is corrugated at every scale. The donut in the third side view is the usual round one. It shows the topology and nothing about the lengths.</p>
+</section>
+
+<section id="s-credit">
+  <h2>7 · What comes from where</h2>
+  <div class="note">
+    <p><strong>From the sources.</strong> The straight Droste picture of scale factor 256 from Escher’s four sketches; the complex logarithm; the map <span class="sci-sym" data-tex="v\mapsto v^{\alpha}" data-inline></span> with <i>α</i> as written; the torus <span class="sci-sym" data-tex="\mathbb{C}^{*}/256^{\mathbb{Z}}" data-inline></span>; the shrink 22.58 and the turn 157.63°; the completion of the blank centre.</p>
+    <p><strong>The page’s own.</strong> The drawing and the shader; the twist family <i>α</i>(<i>t</i>) and its seam; the zoom as <span class="sci-sym" data-tex="r^{s}" data-inline></span>; the lattice pictures; the Riemannian reading in section 6, written from standard texts on conformal metrics and not taken from the Notices article; the numeric curvature check.</p>
+    <p><strong>Not done.</strong> The primary article in the <i>Notices</i> was not available to the page’s author as a download, so the construction here follows de Smit’s later note, which gives it in full, and the Leiden pages. Read the <i>Notices</i> article for the original account.</p>
+  </div>
+</section>
+
+<section id="s-src">
+  <h2>Sources</h2>
+  <ol class="refs">
+    <li>B. de Smit and H. W. Lenstra Jr., <a href="https://www.ams.org/notices/200304/fea-escher.pdf" target="_blank" rel="noopener">The mathematical structure of Escher’s Print Gallery</a>, <i>Notices of the AMS</i> 50(4), 2003, 446–451.</li>
+    <li>B. de Smit, <a href="https://pub.math.leidenuniv.nl/~smitbde/papers/bridges-2005-desmit.pdf" target="_blank" rel="noopener">The Droste-effect and the exponential transform</a>, Renaissance Banff (Bridges) Proceedings, 2005, pp. 169–178. Source of the scale factor 256, the exponential transform, the periods and the Dehn twist.</li>
+    <li>Leiden University, <a href="https://pub.math.leidenuniv.nl/~smitbde/escherdroste/" target="_blank" rel="noopener">Escher and the Droste effect</a> (project site, with the completed picture and animations; copyright is theirs and Escher’s, so it is linked and not copied). Method page: <a href="https://pub.math.leidenuniv.nl/~smitbde/escherdroste/page_menu=symmetry.html" target="_blank" rel="noopener">symmetry</a>.</li>
+    <li>Wikipedia, <a href="https://en.wikipedia.org/wiki/Print_Gallery_(M._C._Escher)" target="_blank" rel="noopener">Print Gallery (M. C. Escher)</a>, for the date and medium and the figures 157.63° and 22.58.</li>
+    <li>The M. C. Escher Company, <a href="https://mcescher.com" target="_blank" rel="noopener">mcescher.com</a>, for the work itself.</li>
+    <li>J. Nash (1954), N. Kuiper (1955); V. Borrelli, S. Jabrane, F. Lazarus, B. Thibert, “Flat tori in three-dimensional space and convex integration”, <i>PNAS</i> 109(19), 2012, for the flat torus in 3-space.</li>
+    <li>Image credit and licence: the picture on this page is drawn in code by the page. No third-party image is used. A photo you choose stays in your browser.</li>
+  </ol>
+</section>
+</article>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
