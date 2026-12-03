@@ -982,6 +982,20 @@ async function pageTest() {
       G.snSaver.exit();
       ok('P saver: exit hands the page back', S.dir === null && S.speed === 2, `dir ${S.dir}, speed ${S.speed}`);
     }
+    {
+      // the Shuffle button: bound, a new seed and a new draw at each press, the caption says what was drawn, the key works
+      const seeds = [], titles = [];
+      for (let k = 0; k < 3; k++) { el('rollBtn').onclick(); seeds.push(S.seed); titles.push(S.sc.title); }
+      el('dockRoll').onclick(); seeds.push(S.seed);
+      const kd = listeners.keydown || []; for (const f of kd) f({ key: 's', target: { tagName: 'DIV' }, code: 'KeyS' }); seeds.push(S.seed);
+      const cd = el('capDraw');
+      ok('P Shuffle: the bar and dock buttons and the S key each start a new random run, the caption names it',
+        new Set(seeds).size === 5 && S.sc.key === 'random-' + S.seed && !cd.hidden && cd.textContent.includes(S.sc.title) && cd.textContent.includes(String(S.seed)) && S.phase === 'relax',
+        `seeds ${seeds.join(', ')}; caption "${cd.textContent}"`);
+      G.__pc.startRun((await import('./scenarios.js')).presetByKey('theia'), 1);
+      ok('P Shuffle: the draw line hides when another run starts', el('capDraw').hidden === true, `hidden ${el('capDraw').hidden}`);
+      await pump(14);
+    }
     G.__pc.startRun((await import('./scenarios.js')).presetByKey('theia'), 1); await pump(14);
     G.__pc.startRun((await import('./scenarios.js')).randomScenario(77), 77); await pump(14);
     ok('P a preset change and a random draw run', S.sc.key === 'random-77' && S.phase === 'run', `now "${S.sc.title}", phase ${S.phase}`);
@@ -996,8 +1010,43 @@ async function pageTest() {
   }
 }
 
+async function shuffleTests() {
+  const SH = await import('./shuffle.js'), O = await import('./optics.js'), fsm = await import('node:fs');
+  const rd = f => fsm.readFileSync(new URL(f, import.meta.url), 'utf8');
+  // drawSeed: always new, even for a stuck generator; the history is bounded
+  const rec = [], got = [];
+  for (let k = 0; k < 40; k++) got.push(SH.drawSeed(Math.random, rec));
+  const stuck = [], g2 = []; for (let k = 0; k < 5; k++) g2.push(SH.drawSeed(() => 0.5, stuck));
+  const inR = got.every(v => v >= 1 && v <= SH.SEED_MAX && Number.isInteger(v));
+  let adj = 0; for (let k = 1; k < got.length; k++) if (got[k] === got[k - 1]) adj++;
+  ok('S1 drawSeed: integers in 1..1e6, never the same twice in a row, a stuck generator still steps, history bounded',
+    inR && adj === 0 && new Set(g2).size === 5 && rec.length === SH.HISTORY, `${got.length} draws, ${adj} repeats; stuck ${g2.join(', ')}; history ${rec.length}`);
+  // the source: the button exists in the bar and the dock, is bound to roll, which uses drawSeed and randomScenario; keys N and S
+  const html = rd('./index.html'), js = rd('./main.js');
+  const hasBtn = /id="rollBtn"[^>]*>[\s\S]*?Shuffle<\/span>/.test(html) && /id="dockRoll"/.test(html) && /id="capDraw"/.test(html);
+  const bound = /\$\('rollBtn'\)\.onclick = roll/.test(js) && /\$\('dockRoll'\)\.onclick = roll/.test(js);
+  const rollSrc = (js.match(/function roll\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  const draws = /drawSeed\(Math\.random, S\.drawn\)/.test(rollSrc) && /startRun\(randomScenario\(seed\), seed\)/.test(rollSrc) && /capDraw/.test(rollSrc) && !/seed = 1\b/.test(rollSrc);
+  const keys = /e\.key === 'n' \|\| e\.key === 'N' \|\| e\.key === 's' \|\| e\.key === 'S'\) roll\(\)/.test(js);
+  ok('S2 Shuffle button: in the bar and the dock, bound to roll, which draws a new seed and runs randomScenario; keys N and S', hasBtn && bound && draws && keys,
+    `markup ${hasBtn}, bound ${bound}, roll draws a seed and names it ${draws}, keys ${keys}`);
+  // planetshine: the Lambert twin
+  const full = O.planetshineRatio(1, 4, 1), quarter = O.planetshineRatio(1, 4, 0), newm = O.planetshineRatio(1, 4, -1), far = O.planetshineRatio(1, 8, 1);
+  ok('S3 planetshine (optics.js): full > quarter > new phase, 1/d^2, Lambert phase 1 at full and 1/pi at quarter, zero inside the body, capped',
+    Math.abs(O.lambertPhase(1) - 1) < 1e-9 && Math.abs(O.lambertPhase(0) - 1 / Math.PI) < 1e-9 && O.lambertPhase(-1) < 1e-9 && full > quarter && quarter > newm && Math.abs(full / far - 4) < 1e-9 && O.planetshineRatio(1, 1, 1) === 0 && O.planetshineRatio(1, 1.06, 1) <= 0.25,
+    `R/d 1/4: full ${full.toFixed(4)}, quarter ${quarter.toFixed(4)}, new ${newm.toExponential(1)}; at d 8 ${far.toFixed(4)}`);
+  const sh = rd('./shaders/shade.wgsl');
+  ok('S3 the WGSL twin: fn planetshine uses the same law and is added to the lit surface', /fn planetshine/.test(sh) && /0\.3 \* 0\.6666667 \* phi/.test(sh) && /planetshine\(P, n, bi\)/.test(sh) && /\(3\.14159265 - al\) \* cosA\) \/ 3\.14159265/.test(sh), 'phi, 2/3 and the 0.3 albedo found');
+  // impact flash
+  const f0 = O.impactFlash(0, 20, 0.3), f1 = O.impactFlash(1, 20, 0.3), f4 = O.impactFlash(4, 20, 0.3), f9 = O.impactFlash(9, 20, 0.3);
+  const slow = O.impactFlash(0, 5, 0.3)[0].I, fast = O.impactFlash(0, 40, 0.3)[0].I;
+  ok('S4 impactFlash (optics.js): two sprites at contact, the flash dies first, both cool and widen, the peak grows with the speed, all gone by 9 s',
+    f0.length === 2 && f1[0].I < f0[0].I && f1[0].T < f0[0].T && f1[0].r > f0[0].r && f0[0].T > 6000 && f1.length === 2 && f4.length === 1 && f4[0].T < 3300 && f4[0].r > f1[1].r * 0.8 && f9.length === 0 && fast > slow && fast / slow < 3,
+    `t0 ${f0.map(q => q.I.toFixed(1) + '/' + Math.round(q.T) + 'K').join(' ')}; t4 ${f4.map(q => q.I.toFixed(2) + '/' + Math.round(q.T) + 'K').join(' ')}; peak 5 km/s ${slow.toFixed(1)}, 40 km/s ${fast.toFixed(1)}; ${f9.length} at 9 s`);
+}
+
 if (!GPU_ONLY) {
-  eosTests(); bodyTests(); geometryTests(); await presetTests(); analysisTests(); saverPlanTests(); cameraTests(); await volumeTests(); await opticsTests(); await toneTests(); cpuTests();
+  eosTests(); bodyTests(); geometryTests(); await presetTests(); analysisTests(); saverPlanTests(); cameraTests(); await volumeTests(); await opticsTests(); await shuffleTests(); await toneTests(); cpuTests();
 }
 if (typeof Deno !== 'undefined') { await gpuTests(); await renderTests(); await pageTest(); }
 else {
