@@ -174,7 +174,7 @@ ok(/@media \(pointer:coarse\)[^]*min-height:44px/.test(css) && /@media \(max-wid
 ok(!/unsolved|is proven|was proven|has been proved|is open/i.test(html), 'the page never calls the hypothesis unsolved or proven');
 {
   const st = html.slice(html.indexOf('id="rhStatus"'), html.indexOf('</aside>', html.indexOf('id="rhStatus"')));
-  ok(/20 November 2026/.test(st) && /claymath\.org/.test(st) && /Check its current status/.test(st) && !/%|expect/.test(st) && (st.match(/<p>/g) || []).length === 1, 'the status note is one neutral paragraph: the date, a link, a pointer to check status');
+  ok(/20 November 2026/.test(st) && /claymath\.org/.test(st) && /techcrunch\.com/.test(st) && /current status/.test(st) && !/%|expect/.test(st) && (st.match(/<p>/g) || []).length === 1, 'the status note is one neutral paragraph: the date, a link, a pointer to check status');
   const zmax = +/id="zT0" min="0" max="(\d+)"/.exec(html)[1], win = Math.max(...[...html.slice(html.indexOf('id="zWin"'), html.indexOf('id="zOpts"')).matchAll(/<button data-v="(\d+)"/g)].map(m => +m[1]));
   ok(zmax + win <= E.zeros(200)[199], `Hardy Z window (t0 max ${zmax} + ${win}) stays within the 200 precomputed zeros`);
   const cj = readFileSync(path.join(HERE, 'compute.js'), 'utf8');
@@ -264,6 +264,7 @@ else {
     const g = id => doc.getElementById(id).dataset.tex || '';
     ok(/\\zeta\(s\)/.test(g('mapTex')) && /S_N|P_N/.test(g('walkTex')) && /\\zeta\(x\)/.test(g('realTex')) && /\\xi\(s\)/.test(g('symTex3')) && /min/.test(g('curveTex')) && /zeros in view/.test(g('zTex')) && /S\(T\)/.test(g('countTex')) && /hat/.test(g('psiTex')), 'every readout holds TeX for its view');
     ok(nonFinite === 0 && calls > 5000, `no canvas call received NaN or Infinity (${calls} calls)`);
+    ok(!/=\s*;|;\s*=/.test(g('symTex2').replace(/\\;/g, '')), 'the symmetry readout has no stray semicolons (TeX spacing keeps its backslash)');
     ok(/\\chi\(s\)/.test(g('symTex2')), 'the symmetry readout compares ζ(s) with χ(s)ζ(1−s)');
   } catch (e) { ok(false, 'controls: ' + e.stack); }
   try {

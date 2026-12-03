@@ -284,7 +284,7 @@ function symWidget() {
       const a = E.zeta(s[0], s[1]), b = E.cmul(E.chi(s[0], s[1]), E.zeta(one[0], one[1]));
       const x1 = E.xi(s[0], s[1]), x2 = E.xi(one[0], one[1]);
       tex('symTex1', `s=${cn(s, 3)},\\qquad 1-s=${cn(one, 3)}`);
-      tex('symTex2', `\\class{m1}{\\zeta(s)}=${cn(a, 6)}\;=\;\\class{m6}{\\chi(s)}\\class{m1}{\\zeta(1-s)}=${cn(b, 6)}`);
+      tex('symTex2', `\\class{m1}{\\zeta(s)}=${cn(a, 6)}\\;=\\;\\class{m6}{\\chi(s)}\\class{m1}{\\zeta(1-s)}=${cn(b, 6)}`);
       tex('symTex3', `\\class{m6}{\\xi(s)}=${cn(x1, 6)},\\qquad \\class{m6}{\\xi(1-s)}=${cn(x2, 6)}`);
     });
   }
