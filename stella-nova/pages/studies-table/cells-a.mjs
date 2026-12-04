@@ -224,7 +224,7 @@ fn sp_plant(p: vec2f, leaves: f32) -> f32 {
   let leaf = sp_vesica((q - vec2f(0.24, 0.0)).yx, 0.32, 0.27);
   return min(trunk, leaf);
 }`,
-  ['Inigo Quilez: 2D SDF catalog, filtered stripes, Bezier distance', 'Jarzynski and Olano 2020: pcg hashes', 'Bjorn Ottosson: Oklab', 'Khronos Group: PBR Neutral tonemap', 'polar repetition, after hg_sdf (Mercury)'],
+  ['Inigo Quilez: 2D SDF catalog, filtered stripes, Bezier distance', 'Jarzynski and Olano 2020: pcg hashes', 'Bjorn Ottosson: Oklab', 'Khronos Group: PBR Neutral tonemap', 'polar repetition, after hg_sdf (Mercury)', 'Mercury demogroup: hg_sdf (mercury.sexy/hg_sdf)'],
   { cost: 2 }];
 
 
@@ -316,7 +316,7 @@ fn cj_surface(unitPos: vec3f, px: f32, radii: vec3f, beatSpeed: f32, plates: f32
   let strength = keyLight * gate * row * plate * lamp;
   return vec4f((0.09 + spectrum * spectrum) * strength * 2.5, strength);
 }`,
-  ['Inigo Quilez: ray intersectors', 'Jarzynski and Olano 2020: pcg hashes', 'Khronos Group: PBR Neutral tonemap'],
+  ['Inigo Quilez: ray intersectors', 'Jarzynski and Olano 2020: pcg hashes', 'Khronos Group: PBR Neutral tonemap', 'Optical properties of the iridescent organ of Beroe cucumis, Phys. Rev. E 73, 041916 (https://doi.org/10.1103/PhysRevE.73.041916)'],
   { cost: 2 }];
 
 
@@ -401,7 +401,7 @@ fn pc_wallBounce(p: vec3f, n: vec3f, side: f32, panelX: f32, radius: f32, grid: 
   }
   return pc_wallPigment(side) * sum;
 }`,
-  ['Inigo Quilez: ray intersectors', 'Troy Sobotka and Benjamin Wrensch (iolite): AgX, both MIT', 'Jarzynski and Olano 2020: pcg hashes'],
+  ['Inigo Quilez: ray intersectors', 'Troy Sobotka and Benjamin Wrensch (iolite): AgX, both MIT', 'Jarzynski and Olano 2020: pcg hashes', 'Goral, Torrance, Greenberg and Battaile: Modeling the Interaction of Light Between Diffuse Surfaces (https://doi.org/10.1145/800031.808601)'],
   { cost: 2 }];
 
 
@@ -484,7 +484,7 @@ fn st_streaks(p: vec2f, px: f32, radius: f32, len: f32, taps: i32) -> f32 {
   }
   return total / weights;
 }`,
-  ['Inigo Quilez: filtered stripes, value noise derivatives', 'Jarzynski and Olano 2020: pcg hashes'],
+  ['Inigo Quilez: filtered stripes, value noise derivatives', 'Jarzynski and Olano 2020: pcg hashes', 'Cabral and Leedom: line integral convolution (https://www.osti.gov/servlets/purl/10185520-hIb0EP/)', 'MIT Fluids Modules, cylinder potential flow, lecture 10 (https://web.mit.edu/fluids-modules/www/potential_flows/Lectures/lec10/lecture10.pdf)'],
   { cost: 1 }];
 
 

@@ -168,5 +168,54 @@ function lint(src) {
   ok(bad.length === 0, 'no file references color-table: ' + bad.join(', '));
 }
 
+
+// 9 ---------------------------------------------------------------- every CREDITS.md source named for the cell that uses it
+{
+  // [CREDITS.md source name, cell that ports it (gallery file), text that must appear in index.html inside that cell's credit]
+  const MAP = [
+    ['Mercury demogroup, hg_sdf', 'sdf_2d_poster', 'Mercury demogroup: hg_sdf'],
+    ['Cabral and Leedom', 'streamline_press', 'Cabral and Leedom'],
+    ['MIT cylinder flow', 'streamline_press', 'cylinder potential flow, lecture 10'],
+    ['Beroe cucumis comb-row paper', 'comb_jelly', 'Beroe cucumis'],
+    ['Goral et al.', 'pigment_chamber', 'Goral, Torrance, Greenberg and Battaile'],
+    ['Kinoshita et al.', 'morpho', 'Kinoshita et al.'],
+    ['wing-scale curvature study', 'morpho', 'Wing-scale curvature study'],
+    ['Pharr, Jakob and Humphreys', 'banded_agate', 'Pharr, Jakob and Humphreys, PBRT 3e'],
+    ['Gonzalez Vivo and Lowe', 'noise_progression', 'Gonzalez Vivo and Lowe'],
+    ['libnoise Billow', 'noise_progression', 'libnoise Billow'],
+    ['Gustavson (demystified)', 'noise_progression', 'Gustavson: Simplex noise demystified'],
+    ['Gustavson (demystified)', 'ocean', 'Gustavson: Simplex noise demystified'],
+    ['Ken Perlin', 'noise_progression', 'Ken Perlin'],
+    ['Bruneton', 'lensed_disk', 'Bruneton'],
+    ['Krystek', 'lensed_disk', 'Krystek 1985'],
+    ['Hillaire', 'volumetric_clouds', 'Sebastien Hillaire'],
+    ['Schneider', 'volumetric_clouds', 'Andrew Schneider'],
+    ['Cornette and Shanks', 'volumetric_clouds', 'Cornette and Shanks 1992'],
+    ['Neckel', 'volumetric_clouds', 'Neckel 1996'],
+    ['Jimenez', 'volumetric_clouds', 'Jimenez 2014'],
+    ['Mark Finch', 'coastal_water', 'Mark Finch'],
+    ['MIT Marine Hydrodynamics lecture 20', 'coastal_water', 'MIT Marine Hydrodynamics lecture 20'],
+    ['MIT Marine Hydrodynamics lecture 20', 'ocean', 'MIT Marine Hydrodynamics lecture 20'],
+    ['PBRT dielectric Fresnel', 'coastal_water', 'Pharr, Jakob and Humphreys (PBRT): dielectric Fresnel'],
+    ['PBRT transmittance', 'coastal_water', 'PBRT 4e: transmittance'],
+    ['Filament', 'raymarch_sdf', 'Filament/Google'],
+    ['Karis', 'raymarch_sdf', 'Brian Karis'],
+    ['Mueller et al. 2006', 'procedural_city', 'Procedural Modeling of Buildings, SIGGRAPH 2006'],
+    ['SIGGRAPH 2011 urban course', 'procedural_city', 'SIGGRAPH 2011 urban modeling course'],
+    ['Sobotka and Wrensch', 'pigment_chamber', 'Troy Sobotka and Benjamin Wrensch'],
+    ['Khronos Group', 'comb_jelly', 'Khronos Group'],
+    ['Ottosson', 'sdf_2d_poster', 'Bjorn Ottosson'],
+    ['Jarzynski and Olano', 'streamline_press', 'Jarzynski and Olano'],
+    ['Mikkelsen', 'patinated_brass', 'Morten Mikkelsen'],
+    ['SamG-Coder', 'woodland_edge', 'SamG-Coder'],
+    ['Quilez', 'streamline_press', 'Inigo Quilez'],
+  ];
+  for (const [name, cell, text] of MAP) {
+    const re = new RegExp('<li data-credit-cells="([^"]*)">([^<]*)');
+    const hit = [...html.matchAll(new RegExp(re, 'g'))].some(m => m[1].split(' ').includes(cell) && m[2].includes(text));
+    ok(hit, 'CREDITS.md "' + name + '" credited on cell ' + cell);
+  }
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

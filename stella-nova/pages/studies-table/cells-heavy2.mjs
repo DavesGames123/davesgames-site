@@ -383,7 +383,7 @@ fn cw_specGGX(n: vec3f, v: vec3f, l: vec3f, roughness: f32, f0: vec3f) -> vec3f 
   let F = f0 + (1.0 - f0) * (m2 * m2 * m);
   return PI * D * V * F * NoL;
 }`,
-  ['Mark Finch, GPU Gems 1 ch.1: sum-of-sines water waves', 'Pharr, Jakob and Humphreys (PBRT): dielectric Fresnel', 'MIT OCW: finite-depth wave dispersion', 'Filament / Google (Apache-2.0 formulas): GGX, Smith, Schlick', 'Neckel 1996: sun limb darkening', 'Troy Sobotka and Benjamin Wrensch (iolite): AgX tone mapping, both MIT', 'Jarzynski and Olano 2020: pcg hashes'],
+  ['Mark Finch, GPU Gems 1 ch.1: sum-of-sines water waves', 'Pharr, Jakob and Humphreys (PBRT): dielectric Fresnel', 'MIT OCW: finite-depth wave dispersion', 'Filament / Google (Apache-2.0 formulas): GGX, Smith, Schlick', 'Neckel 1996: sun limb darkening', 'Troy Sobotka and Benjamin Wrensch (iolite): AgX tone mapping, both MIT', 'Jarzynski and Olano 2020: pcg hashes', 'MIT Marine Hydrodynamics lecture 20 (https://ocw.mit.edu/courses/2-20-marine-hydrodynamics-13-021-spring-2005/5d48a5937971d973fd8ca90c051a83f8_lecture20.pdf)', 'PBRT 4e: transmittance (https://www.pbr-book.org/4ed/Volume_Scattering/Transmittance)'],
   { cost: 4 }];
 
 // ── procedural_city ─────────────────────────────────────────────────────────
@@ -590,7 +590,7 @@ fn cc_shadePBR(n: vec3f, v: vec3f, l: vec3f, albedo: vec3f, roughness: f32, meta
   let F = f0 + (1.0 - f0) * (m2 * m2 * m);
   return diffuse + PI * D * V * F * NoL;
 }`,
-  ['Mueller et al. 2006: procedural building massing', 'Inigo Quilez: SDF primitives, filtered procedural patterns, soft shadows, height fog', 'Filament / Google (Apache-2.0 formulas): GGX, Smith, Schlick', 'Troy Sobotka and Benjamin Wrensch (iolite): AgX tone mapping, both MIT', 'Jarzynski and Olano 2020: pcg hashes'],
+  ['Mueller et al. 2006: procedural building massing', 'Inigo Quilez: SDF primitives, filtered procedural patterns, soft shadows, height fog', 'Filament / Google (Apache-2.0 formulas): GGX, Smith, Schlick', 'Troy Sobotka and Benjamin Wrensch (iolite): AgX tone mapping, both MIT', 'Jarzynski and Olano 2020: pcg hashes', 'Mueller et al., Procedural Modeling of Buildings, SIGGRAPH 2006 (https://doi.org/10.1145/1141911.1141931)', 'SIGGRAPH 2011 urban modeling course (https://www.cs.purdue.edu/cgvlab/urban/sg_2011_course/contents.html)'],
   { cost: 4 }];
 
 // ── ocean ───────────────────────────────────────────────────────────────────
@@ -947,7 +947,7 @@ fn oc_sunDisk(rd: vec3f, sunDir: vec3f, angR: f32, pixAng: f32) -> vec3f {
   let mu = sqrt(max(1.0 - r * r, 0.0));
   return edge * pow(vec3f(mu), vec3f(0.397, 0.503, 0.652));
 }`,
-  ['Mark Finch, GPU Gems 1 ch.1: sum-of-waves water; MIT OCW: deep-water dispersion', 'Sebastien Hillaire (EGSR 2020): single-scattering atmosphere and constants', 'Neckel 1996: sun limb darkening', 'Cornette and Shanks 1992: Mie phase', 'Inigo Quilez: Voronoi borders, simplex-style noise derivatives', 'Gustavson and McEwan: simplex noise idea (own implementation, psrdnoise not used)', 'Filament / Google (Apache-2.0 formulas): GGX, Smith, Schlick', 'Troy Sobotka and Benjamin Wrensch (iolite): AgX tone mapping, both MIT', 'Jarzynski and Olano 2020: pcg hashes'],
+  ['Mark Finch, GPU Gems 1 ch.1: sum-of-waves water; MIT OCW: deep-water dispersion', 'Sebastien Hillaire (EGSR 2020): single-scattering atmosphere and constants', 'Neckel 1996: sun limb darkening', 'Cornette and Shanks 1992: Mie phase', 'Inigo Quilez: Voronoi borders, simplex-style noise derivatives', 'Gustavson and McEwan: simplex noise idea (own implementation, psrdnoise not used)', 'Filament / Google (Apache-2.0 formulas): GGX, Smith, Schlick', 'Troy Sobotka and Benjamin Wrensch (iolite): AgX tone mapping, both MIT', 'Jarzynski and Olano 2020: pcg hashes', 'Gustavson: Simplex noise demystified (2005)', 'MIT Marine Hydrodynamics lecture 20 (https://ocw.mit.edu/courses/2-20-marine-hydrodynamics-13-021-spring-2005/5d48a5937971d973fd8ca90c051a83f8_lecture20.pdf)'],
   { cost: 4 }];
 
 export default [terrain, coastalWater, proceduralCity, ocean];
