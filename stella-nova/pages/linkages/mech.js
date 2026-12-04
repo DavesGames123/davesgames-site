@@ -26,11 +26,31 @@
 //    b c d e f g h i j k as in Jansen's drawing. The foot G moves on a flat
 //    stance stroke at the bottom and lifts on the way back.
 //
+//  WATT'S LINKAGE (near-straight line, rocking input)
+//    Two equal rockers r on ground pivots O2 = (-r, c/2) and O4 = (r, -c/2),
+//    a coupler c between their ends A and B. The input rocker swings +-SWING
+//    about the horizontal; P is the coupler midpoint and runs near a vertical line.
+//
+//  CHEBYSHEV'S LINKAGE (near-straight line, rocking input)
+//    Four-bar 4:5:2:5 (ground, input rocker, coupler, output rocker) scaled by k.
+//    The input rocker swings between acos(4/5) and acos(-1/5) from the horizontal;
+//    P is the coupler midpoint.
+//
+//  HOECKEN'S LINKAGE (near-straight line, full crank)
+//    Four-bar 2:1:2.5:2.5 (ground, crank, coupler to B, rocker) scaled by k. The
+//    coupler runs on past B to P, so that A-B and B-P are equal: P is at 5 on
+//    the A->B line. B is a pin on the coupler, not its end.
+//
+//  SLIDER-CRANK
+//    Crank r about O, rod l from the crank pin A to the slider S, which runs on
+//    the guide y = 0. S comes from a circle-line meeting (circleLine); the stroke is 2r.
+//
 //  GREP MAP
-//    export const UNITS ......... the three units and their numbers
+//    export const UNITS ......... the units and their numbers
 //    function solve ............. a circle-circle joint with a branch memory
 //    export function makeLinkage  (unit) -> { pose(theta), links, pins }
 //    export function circle2 .... both intersections of two circles
+//    export function circleLine . the far intersection of a circle and a horizontal line
 // ============================================================================
 
 export const TAU = Math.PI * 2;
@@ -42,6 +62,14 @@ export const UNITS = [
   { id: 'jansen', name: 'Jansen walker', kind: 'Strandbeest · three legs on one crank', k: 2.6, legs: [0, 120, 240],
     J: { a: 38, b: 41.5, c: 39.3, d: 40.1, e: 55.8, f: 39.4, g: 36.7, h: 65.7, i: 49, j: 50, k: 61.9, l: 7.8, m: 15 } },
 ];
+
+// Added units: the numbers are the ratios of the sources (see parts.js) times a scale k, in mm.
+UNITS.push(
+  { id: 'watt', name: "Watt's", kind: 'Near-straight line · rocking input', k: 70, r: 70, c: 70, SWING: 20 * D },
+  { id: 'chebyshev', name: "Chebyshev's", kind: 'Near-straight line · 4:5:2:5', k: 20, d: 80, a: 100, b: 40, c: 100, u: 20, v: 0, LO: Math.acos(4 / 5), HI: Math.acos(-1 / 5) },
+  { id: 'hoeckens', name: "Hoecken's", kind: 'Near-straight line · full crank', k: 40, d: 80, a: 40, b: 100, c: 100, u: 200, v: 0 },
+  { id: 'slidercrank', name: 'Slider-crank', kind: 'Rotation to a straight stroke', r: 40, l: 140 },
+);
 export const unit = id => UNITS.find(u => u.id === id);
 
 export function circle2(p1, r1, p2, r2) {
@@ -50,6 +78,12 @@ export function circle2(p1, r1, p2, r2) {
   const a = (r1 * r1 - r2 * r2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, r1 * r1 - a * a));
   const mx = p1[0] + a * dx / d, my = p1[1] + a * dy / d;
   return [[mx + h * dy / d, my - h * dx / d], [mx - h * dy / d, my + h * dx / d]];
+}
+
+// The intersection of the circle (centre p, radius r) with the line y = y0 that has the larger x.
+export function circleLine(p, r, y0) {
+  const h = r * r - (y0 - p[1]) ** 2;
+  return h < 0 ? null : [p[0] + Math.sqrt(h), y0];
 }
 
 // A joint solver with memory. pick(first two answers) chooses at the first
@@ -104,6 +138,60 @@ export function makeLinkage(u) {
         const A = cx(s[0]) > 0 ? s[0] : s[1], Bq = A === s[0] ? s[1] : s[0];
         const P = [A[0] + Bq[0] - C[0], A[1] + Bq[1] - C[1]];
         return { J: { O, O1, C, A, B: Bq, P }, input: phi, out: P[1] };
+      },
+      reset() {},
+    };
+  }
+  if (u.id === 'watt') {
+    const B = solve(lo), O2 = [-u.r, u.c / 2], O4 = [u.r, -u.c / 2];
+    return {
+      links: [{ id: 'crank', from: 'O2', to: 'A', len: u.r }, { id: 'coupler', from: 'A', to: 'B', len: u.c }, { id: 'rocker', from: 'O4', to: 'B', len: u.r }],
+      ground: ['O2', 'O4'], trace: 'P',
+      pose(th) {
+        const phi = u.SWING * Math.sin(th), A = [O2[0] + u.r * Math.cos(phi), O2[1] + u.r * Math.sin(phi)];
+        const Bp = B(A, u.c, O4, u.r), P = [(A[0] + Bp[0]) / 2, (A[1] + Bp[1]) / 2];
+        return { J: { O2, O4, A, B: Bp, P }, input: phi, out: ang(O4, Bp) };
+      },
+      reset() { B.reset(); },
+    };
+  }
+  if (u.id === 'chebyshev' || u.id === 'hoeckens') {
+    // a four-bar with the coupler point on the A->B line (v across). Chebyshev: the input
+    // rocker swings between LO and HI. Hoecken: the crank turns fully, and the coupler is
+    // the bar A-P with the rocker pinned at B on it.
+    const cheb = u.id === 'chebyshev', B = solve(cheb ? hi : lo), O2 = [0, 0], O4 = [u.d, 0];
+    let lastB = null;
+    return {
+      links: [{ id: 'crank', from: 'O2', to: 'A', len: u.a },
+        cheb ? { id: 'coupler', from: 'A', to: 'B', len: u.b } : { id: 'coupler', from: 'A', to: 'P', len: u.u, via: ['B'], at: [u.b] },
+        { id: 'rocker', from: 'O4', to: 'B', len: u.c }],
+      ground: ['O2', 'O4'], trace: 'P',
+      pose(th) {
+        const phi = cheb ? (u.LO + u.HI) / 2 + (u.HI - u.LO) / 2 * Math.sin(th) : th;
+        const A = [u.a * Math.cos(phi), u.a * Math.sin(phi)];
+        // Chebyshev rocks to dead points where A, B and O4 are in line, and a memory solver may leave one
+        // of them in the mirror assembly. So B is chosen by its side: the answer with
+        // cross(B - A, O4 - A) < 0, the assembly that the rocker has when it starts at the lower limit.
+        let Bp;
+        if (cheb) {
+          const q = circle2(A, u.b, O4, u.c), cr = p => (p[0] - A[0]) * (O4[1] - A[1]) - (p[1] - A[1]) * (O4[0] - A[0]);
+          Bp = q ? (cr(q[0]) <= cr(q[1]) ? q[0] : q[1]) : lastB;
+          lastB = Bp;
+        } else Bp = B(A, u.b, O4, u.c);
+        const t = ang(A, Bp), P = [A[0] + u.u * Math.cos(t) - u.v * Math.sin(t), A[1] + u.u * Math.sin(t) + u.v * Math.cos(t)];
+        return { J: { O2, O4, A, B: Bp, P }, input: phi, out: ang(O4, Bp) };
+      },
+      reset() { B.reset(); lastB = null; },
+    };
+  }
+  if (u.id === 'slidercrank') {
+    const O = [0, 0];
+    return {
+      links: [{ id: 'crank', from: 'O', to: 'A', len: u.r }, { id: 'rod', from: 'A', to: 'S', len: u.l }, { id: 'slide', from: 'S', to: 'S', len: 0 }],
+      ground: ['O'], trace: 'S', stroke: 2 * u.r, guideY: 0,
+      pose(th) {
+        const A = [u.r * Math.cos(th), u.r * Math.sin(th)], S = circleLine(A, u.l, 0);
+        return { J: { O, A, S }, input: th, out: S[0] };
       },
       reset() {},
     };

@@ -28,13 +28,13 @@ import * as THREE from 'three';
 import { slab, rod, poly, lathe, circle } from './kit.js';
 import { unit, makeLinkage, traceCurve } from './mech.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeStack, THICK, FRAME, WIDTH, BOARD_M, MOUNT, RAIL_W, envelope, camBox } from './layers.js';
+import { makeStack, THICK, FRAME, WIDTH, BOARD_M, MOUNT, RAIL_W, GUIDE, BEVEL, INPUT, envelope, camBox } from './layers.js';
 
 // One colour per role: input, output, coupler (the links between), ground.
 // The same four colours tint the group names in parts.js GROUP_COLOR.
 const MAT = {
   crank: 'pIn', arm: 'pIn',
-  coupler: 'pCoupler', rocker: 'pOut',
+  coupler: 'pCoupler', rocker: 'pOut', rod: 'pCoupler', slide: 'pOut',
   longA: 'pCoupler', longB: 'pCoupler', rhCA: 'pOut', rhCB: 'pOut', rhAP: 'pOut', rhBP: 'pOut',
   // Jansen: one colour per rigid group. crank orange (input), upper triangle
   // violet (j b d e), knee yellow (kk c f g), foot teal (h i); ground green,
@@ -69,9 +69,13 @@ function dotField(x0, x1, y0, y1, pitch = 10) {
 const NAME = {
   fourbar: { crank: 'Crank', coupler: 'Coupler', rocker: 'Rocker' },
   peaucellier: { arm: 'Input arm', longA: 'Long link', longB: 'Long link', rhCA: 'Rhombus link', rhCB: 'Rhombus link', rhAP: 'Rhombus link', rhBP: 'Rhombus link' },
+  watt: { crank: 'Input rocker', coupler: 'Coupler', rocker: 'Rocker' },
+  chebyshev: { crank: 'Input rocker', coupler: 'Coupler', rocker: 'Rocker' },
+  hoeckens: { crank: 'Crank', coupler: 'Coupler', rocker: 'Rocker' },
+  slidercrank: { crank: 'Crank', rod: 'Connecting rod', slide: 'Slider' },
   jansen: { crank: 'Crank', j: 'Upper crank link', kk: 'Lower crank link', b: 'Top rocker', c: 'Lower rocker', d: 'Back link', e: 'Upper triangle link', f: 'Knee link', g: 'Knee link', h: 'Foot link', i: 'Shin' },
 };
-const INFO = { fourbar: id => id, peaucellier: id => (id.startsWith('rh') ? 'rhombus' : id.startsWith('long') ? 'long' : id), jansen: id => ({ crank: 'crank', j: 'upper', b: 'upper', d: 'upper', e: 'upper', kk: 'knee', c: 'knee', f: 'knee', g: 'knee', h: 'foot', i: 'foot' }[base(id)]) };
+const INFO = { fourbar: id => id, watt: id => id, chebyshev: id => id, hoeckens: id => id, slidercrank: id => id, peaucellier: id => (id.startsWith('rh') ? 'rhombus' : id.startsWith('long') ? 'long' : id), jansen: id => ({ crank: 'crank', j: 'upper', b: 'upper', d: 'upper', e: 'upper', kk: 'knee', c: 'knee', f: 'knee', g: 'knee', h: 'foot', i: 'foot' }[base(id)]) };
 
 // a bar of length len along local +x from (0, 0), width w, thickness t,
 // a hole at each x of holes
@@ -80,6 +84,13 @@ function bar(len, w, h0, t = THICK, holes = [0, len]) {
   s.moveTo(0, -r); s.lineTo(len, -r); s.absarc(len, 0, r, -Math.PI / 2, Math.PI / 2, false); s.lineTo(0, r); s.absarc(0, 0, r, Math.PI / 2, 3 * Math.PI / 2, false);
   for (const x of holes) s.holes.push(circle(3.6, x, 0));
   return slab(s, h0, t, 0.6);
+}
+
+// the slider block: a square of side w with the hole of its pin
+function block(w, h0) {
+  const r = w / 2, s = new THREE.Shape([[-r, -r], [r, -r], [r, r], [-r, r]].map(q => new THREE.Vector2(...q)));
+  s.holes.push(circle(3.6, 0, 0));
+  return slab(s, h0, THICK, 0.6);
 }
 
 // One turned solid from the (r, z0, z1) runs of a pin, bottom up: no faces
@@ -94,7 +105,7 @@ function pinGeom(segs) {
   return poly(pts, 24);
 }
 
-const inPivotOf = id => (id === 'peaucellier' ? 'O1' : id === 'jansen' ? 'O' : 'O2');
+const inPivotOf = id => INPUT[id];
 
 export function build(B, id) {
   const u = unit(id), L = makeLinkage(u), curve = traceCurve(u, 360);
@@ -129,6 +140,11 @@ export function build(B, id) {
     B.mesh(fr, bar(fx.len, FRAME.w, FRAME.z0, FRAME.z1 - FRAME.z0, [0]), 'pGround');
     fr.spin(fx.ang);
   }
+  // slider-crank: two fixed guide rails beside the slider (green, ground)
+  st.fixed.filter(f => f.name.startsWith('guide')).forEach((f, n) => {
+    const gp = B.part('guide' + n, { info: 'guide', label: n ? null : 'Guide', labelAt: [(f.a[0] + f.b[0]) / 2, f.z1, -f.a[1]], at: [f.a[0], 0, -f.a[1]], explode: [0, -20, 0], st: 0, en: 0.5 });
+    B.mesh(gp, bar(f.b[0] - f.a[0], 2 * (f.r - BEVEL), f.z0, f.z1 - f.z0, []), 'pGround');
+  });
   if (id === 'peaucellier') {
     const rail = B.part('rail', { info: 'rail', label: 'Straight line', labelAt: [L.line, depth + 6, -(st.fixed.find(f => f.name === 'rail').b[1] + 4)], explode: [0, 20 + nLay * exStep, 0], st: 0.4, en: 1 });
     // one thin line, 10 mm past the travel of P at each end (layers.js)
@@ -152,7 +168,7 @@ export function build(B, id) {
   const parts = L.links.map((l, i) => {
     const s = st.links[i], nm = NAME[id][base(l.id)];
     const p = B.part('L_' + l.id, { info: INFO[id](l.id), label: i < 3 || id !== 'jansen' ? nm : null, labelAt: [l.len / 2, s.z1, 0], explode: [0, 14 + s.layer * exStep, 0], st: 0.08 * s.layer * 12 / exStep, en: Math.min(1, 0.5 + 0.08 * s.layer * 12 / exStep) });
-    B.mesh(p, bar(l.len, w, s.z0), (MAT[base(l.id)] || 'pCoupler') + (/[0-9]$/.test(l.id) ? 'D' : ''));   // legs 2 and 3 are dimmed
+    B.mesh(p, l.id === 'slide' ? block(w, s.z0) : bar(l.len, w, s.z0, THICK, [0, l.len, ...(l.at || [])]), (MAT[base(l.id)] || 'pCoupler') + (/[0-9]$/.test(l.id) ? 'D' : ''));   // legs 2 and 3 are dimmed
     return { l, p };
   });
   // pins at the moving joints and the ground joints; the boss of a ground
@@ -163,14 +179,19 @@ export function build(B, id) {
     return { nm: q.joint, p };
   });
   // trace and pen
-  const tr = B.part('trace', { info: 'trace', label: id === 'peaucellier' ? 'Path of P' : id === 'jansen' ? 'Foot path' : 'Coupler curve', labelAt: [curve[0][0], depth + 6, -curve[0][1]], explode: [0, 20 + nLay * exStep, 0], st: 0.4, en: 1 });
+  const tr = B.part('trace', { info: 'trace', label: id === 'peaucellier' ? 'Path of P' : id === 'jansen' ? 'Foot path' : id === 'slidercrank' ? 'Slider path' : 'Coupler curve', labelAt: [curve[0][0], depth + 6, -curve[0][1]], explode: [0, 20 + nLay * exStep, 0], st: 0.4, en: 1 });
   // Peaucellier: the arm swings, so P runs up and back down the same line.
   // Tube only the up run (th -90 .. 90 deg); a full turn makes two tubes on
   // one path, and their faces z-fight.
-  const run = id === 'peaucellier' ? [...curve.slice(270), ...curve.slice(0, 91)] : curve;
-  if (id !== 'peaucellier') {   // Peaucellier: the rail above is the path
-  const cp = new THREE.CatmullRomCurve3(run.map(([x, y]) => new THREE.Vector3(x, depth + 6, -y)), id !== 'peaucellier', 'centripetal');
-  B.mesh(tr, new THREE.TubeGeometry(cp, 360, 1.4, 6, id !== 'peaucellier'), 'red', { shadow: false, pick: true });
+  // Watt and Chebyshev: the input rocks, so P goes up and back on one path: tube the up run only.
+  const rocks = id === 'watt' || id === 'chebyshev';
+  const run = id === 'peaucellier' || rocks ? [...curve.slice(270), ...curve.slice(0, 91)] : curve;
+  if (id === 'slidercrank') {   // the slider runs on y = 0: one straight tube, 10 mm past the stroke at each end
+    const lc = new THREE.LineCurve3(new THREE.Vector3(L.pose(Math.PI).J.S[0] - 10, depth + 6, 0), new THREE.Vector3(L.pose(0).J.S[0] + 10, depth + 6, 0));
+    B.mesh(tr, new THREE.TubeGeometry(lc, 2, 1.4, 6, false), 'red', { shadow: false, pick: true });
+  } else if (id !== 'peaucellier') {   // Peaucellier: the rail above is the path
+  const cp = new THREE.CatmullRomCurve3(run.map(([x, y]) => new THREE.Vector3(x, depth + 6, -y)), !rocks, 'centripetal');
+  B.mesh(tr, new THREE.TubeGeometry(cp, 360, 1.4, 6, !rocks), 'red', { shadow: false, pick: true });
   }
   // one red pen on each leg's foot (the other legs' feet run on the same path)
   const pens = (L.traces || [L.trace]).map((tj, n) => {

@@ -27,7 +27,7 @@
 // ============================================================================
 import { UNITS, makeLinkage, traceCurve, TAU } from './mech.js';
 import fs from 'node:fs';
-import { makeStack, clashes, pinReach, CAP, CLR, WIDTH, BEVEL, HUB, camBox, envelope, fitDist, viewZoom, FOV, RAIL_END } from './layers.js';
+import { makeStack, clashes, pinReach, CAP, CLR, WIDTH, BEVEL, HUB, camBox, envelope, fitDist, viewZoom, FOV, RAIL_END, INPUT } from './layers.js';
 
 let fail = 0, n = 0;
 const ok = (c, msg) => { n++; if (!c) { fail++; console.log('FAIL', msg); } };
@@ -120,7 +120,7 @@ function oldStack(id, L) {
     segs: [{ r: 3.5, z0: 0, z1: depth }, { r: 5.5, z0: depth, z1: depth + 3 }] }));
   const fixed = L.ground.map(g => ({ name: 'boss ' + g, a: Q.J[g], b: Q.J[g], r: 12, z0: 0, z1: depth }));
   if (id === 'jansen') fixed.push({ name: 'frame', a: Q.J.Z, b: Q.J.O, r: 9.6, z0: 1, z1: 7 });
-  const input = { fourbar: 'O2', peaucellier: 'O1', jansen: 'O' }[id];
+  const input = INPUT[id];
   return { id, links, pins, fixed, hub: { joint: input, ...HUB }, depth };
 }
 const fmt = c => c.map(x => `${x.pair} (${x.gap.toFixed(1)} mm)`).join(', ');
@@ -142,6 +142,74 @@ for (const u of UNITS) {
   ok(Math.abs(r.a[1] - (Math.min(...ys) - RAIL_END)) < 1e-9 && Math.abs(r.b[1] - (Math.max(...ys) + RAIL_END)) < 1e-9, `peaucellier: rail y ${r.a[1].toFixed(1)}..${r.b[1].toFixed(1)}, P travel ${Math.min(...ys).toFixed(1)}..${Math.max(...ys).toFixed(1)} +-${RAIL_END}`);
   const cb = camBox(u.id, L, st.depth);
   ok(r.a[1] > cb.y0 && r.b[1] < cb.y1, 'peaucellier: rail inside the backboard');
+}
+
+// ── the four named mechanisms: Watt, Chebyshev, Hoecken, slider-crank ───────
+// Numbers are ratios from sources.md times the scale k of mech.js. A deviation is the largest
+// distance of the path of P from its total-least-squares line over inputs at equal steps of the
+// input ANGLE (as the source check did). The bounds are computed here, not published.
+{
+  const D = Math.PI / 180, N = 720, JUMP = 2;
+  const fit = pts => {
+    const n = pts.length, mx = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1], 0) / n;
+    let sxx = 0, sxy = 0, syy = 0;
+    for (const p of pts) { const x = p[0] - mx, y = p[1] - my; sxx += x * x; sxy += x * y; syy += y * y; }
+    const t = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = Math.cos(t), uy = Math.sin(t);
+    let dev = 0, lo = Infinity, hi = -Infinity;
+    for (const p of pts) { const x = p[0] - mx, y = p[1] - my; dev = Math.max(dev, Math.abs(-uy * x + ux * y)); const q = ux * x + uy * y; lo = Math.min(lo, q); hi = Math.max(hi, q); }
+    return { dev, len: hi - lo };
+  };
+  const U = id => UNITS.find(v => v.id === id);
+  // 721 steps: every link length, no branch flip (the largest joint step; the side of B changes only within 1e-7 mm of a dead point, which the 1e-2 mm2 cut ignores)
+  for (const id of ['watt', 'chebyshev', 'hoeckens', 'slidercrank']) {
+    const u = U(id), L = makeLinkage(u); let gap = 0, jump = 0, prev = null, side = new Set();
+    for (let i = 0; i <= N; i++) {
+      const Q = L.pose(TAU * i / N);
+      for (const l of L.links) gap = Math.max(gap, Math.abs(dist(Q.J[l.from], Q.J[l.to]) - l.len));
+      if (prev) for (const k in Q.J) jump = Math.max(jump, dist(Q.J[k], prev[k]));
+      prev = Q.J;
+      if (Q.J.B) { const c = (Q.J.B[0] - Q.J.A[0]) * (Q.J.O4[1] - Q.J.A[1]) - (Q.J.B[1] - Q.J.A[1]) * (Q.J.O4[0] - Q.J.A[0]); if (Math.abs(c) > 1e-2) side.add(Math.sign(c)); }
+    }
+    ok(gap < 1e-9, `${id}: link-length gap over 721 steps ${gap.toExponential(2)} < 1e-9`);
+    ok(jump < JUMP, `${id}: no branch flip, largest joint step ${jump.toFixed(2)} mm < ${JUMP} mm per 0.5 deg`);
+    if (id !== 'slidercrank') ok(side.size === 1, `${id}: B stays on one side of A to O4 (${[...side].join()})`);
+  }
+  // linear sweep of the input angle through the stated range: th with sin th = (phi - mid) / half
+  const sweep = (L, mid, half, a, b, n = 721) => Array.from({ length: n }, (_, i) => { const phi = a + (b - a) * i / (n - 1); return L.pose(Math.asin(Math.max(-1, Math.min(1, (phi - mid) / half)))).J.P; });
+  {
+    const u = U('watt'), L = makeLinkage(u), r = u.r;
+    const d20 = fit(sweep(L, 0, u.SWING, -20 * D, 20 * D)), d10 = fit(sweep(L, 0, u.SWING, -10 * D, 10 * D));
+    ok(d20.dev / r < 8.4e-4 && d20.dev / r > 8.2e-4, `watt: +-20 deg, P off the line by ${(d20.dev / r).toExponential(2)} rocker lengths (${d20.dev.toFixed(3)} mm), stroke ${d20.len.toFixed(1)} mm, 1 part in ${(d20.len / d20.dev).toFixed(0)}`);
+    ok(d10.dev / r < 2.4e-5, `watt: +-10 deg, P off the line by ${(d10.dev / r).toExponential(2)} rocker lengths (${d10.dev.toFixed(4)} mm)`);
+  }
+  {
+    const u = U('chebyshev'), L = makeLinkage(u), mid = (u.LO + u.HI) / 2, half = (u.HI - u.LO) / 2, Lref = 5 * u.k;
+    ok(Math.abs(u.LO / D - 36.87) < 0.01 && Math.abs(u.HI / D - 101.54) < 0.01, `chebyshev: rocker limits ${(u.LO / D).toFixed(2)}..${(u.HI / D).toFixed(2)} deg`);
+    ok(u.d / u.k === 4 && u.a / u.k === 5 && u.b / u.k === 2 && u.c / u.k === 5, 'chebyshev: ratios 4:5:2:5');
+    const full = fit(sweep(L, mid, half, u.LO, u.HI)), win = fit(sweep(L, mid, half, 47.9 * D, 69.0 * D));
+    ok(Math.abs(full.dev / Lref - 0.13926) < 2e-4, `chebyshev: whole range is NOT straight, ${(100 * full.dev / Lref).toFixed(2)}% of the longest link`);
+    ok(win.dev / Lref < 0.0105 && win.dev / Lref > 0.0095, `chebyshev: inputs 47.9..69.0 deg, P within ${(100 * win.dev / Lref).toFixed(3)}% of the longest link (${win.dev.toFixed(3)} mm), line ${win.len.toFixed(1)} mm`);
+  }
+  {
+    const u = U('hoeckens'), L = makeLinkage(u), Lref = 5 * u.k;
+    ok(u.d / u.k === 2 && u.a / u.k === 1 && u.b / u.k === 2.5 && u.c / u.k === 2.5 && u.u / u.k === 5, 'hoeckens: ratios 2:1:2.5:2.5, P at 5');
+    const pts = a => a.map(x => L.pose(x * D).J.P), arc = (s, w) => Array.from({ length: Math.round(w / 0.5) + 1 }, (_, i) => s + i * 0.5);
+    // the straight side: start angles of the source (61 deg, mirrored by the branch) found by a scan
+    let best = null; for (let s0 = 0; s0 < 360; s0 += 0.5) { const f = fit(pts(arc(s0, 238.5))); if (!best || f.dev < best.f.dev) best = { s0, f }; }
+    ok(best.f.dev / Lref < 0.0103, `hoeckens: 238.5 deg of the crank from ${best.s0} deg, P within ${(100 * best.f.dev / Lref).toFixed(3)}% of the longest link (${best.f.dev.toFixed(2)} mm), line ${best.f.len.toFixed(1)} mm = ${(100 * 238.5 / 360).toFixed(1)}% of the turn`);
+    const whole = fit(pts(arc(0, 360)));
+    ok(Math.abs(whole.dev / Lref - 0.1477) < 1e-3, `hoeckens: whole cycle ${(100 * whole.dev / Lref).toFixed(2)}% of the longest link (the return loop)`);
+    const Q = L.pose(1.234).J; ok(Math.abs(dist(Q.A, Q.B) - u.b) < 1e-9 && Math.abs(dist(Q.B, Q.P) - u.b) < 1e-9 && Math.abs(dist(Q.B, Q.O4) - u.c) < 1e-9 && Math.abs(dist(Q.A, Q.B) + dist(Q.B, Q.P) - dist(Q.A, Q.P)) < 1e-9, 'hoeckens: B is the midpoint of A-P, AB = BP = 100 mm, rocker 100 mm');
+  }
+  {
+    const u = U('slidercrank'), L = makeLinkage(u); let x0 = Infinity, x1 = -Infinity, off = 0;
+    for (let i = 0; i <= N; i++) { const Q = L.pose(TAU * i / N), S = Q.J.S; x0 = Math.min(x0, S[0]); x1 = Math.max(x1, S[0]); off = Math.max(off, Math.abs(S[1])); }
+    ok(Math.abs((x1 - x0) - 2 * u.r) < 1e-9, `slidercrank: stroke ${(x1 - x0).toFixed(9)} mm = 2r = ${2 * u.r} mm within 1e-9`);
+    ok(off === 0 && u.l / u.r === 3.5, `slidercrank: slider on y = 0 (${off}), l/r = ${u.l / u.r}`);
+    let dep = 0; for (let i = 0; i <= N; i++) { const th = TAU * i / N; dep = Math.max(dep, Math.abs(L.pose(th).J.S[0] - (u.l - u.r * u.r / (4 * u.l) + u.r * Math.cos(th)))); }
+    ok(dep > 0.07 * u.r && dep < 0.075 * u.r, `slidercrank: departure from a pure cosine ${dep.toFixed(2)} mm (r^2/4l = ${(u.r * u.r / (4 * u.l)).toFixed(2)} mm)`);
+  }
+  ok(UNITS.length === 7 && UNITS.map(v => v.id).join() === 'fourbar,peaucellier,jansen,watt,chebyshev,hoeckens,slidercrank', `picker holds ${UNITS.length} units`);
 }
 
 // ── framing: the full envelope must fit the camera of main.js VIEWS ───────
