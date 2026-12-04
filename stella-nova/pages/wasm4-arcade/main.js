@@ -102,7 +102,7 @@ function requestCart(cart, o = {}) {
 }
 
 function showInfo(c, crashed) {
-  $('mqTitle').textContent = c.title.toUpperCase();
+  $('mqTitle').textContent = c.title;
   $('ciTitle').textContent = c.title;
   if (c.own) {
     $('hudBy').textContent = 'your own cart · ' + c.bytes + ' bytes';

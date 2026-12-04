@@ -62,8 +62,7 @@
 </div>
 
 <button class="hud" id="hud" type="button" title="About this cart">
-  <span class="hud-k">In the console</span>
-  <span class="hud-t" id="mqTitle">WASM-4 ARCADE</span>
+  <span class="hud-t" id="mqTitle">WASM-4 Arcade</span>
   <span class="hud-b" id="hudBy"></span>
 </button>
 <button id="play" class="play" type="button">Play</button>
@@ -78,14 +77,14 @@
 </div>
 
 <nav class="dock" id="dock" aria-label="Controls">
-  <button id="power" type="button" aria-pressed="true" title="Power">⏻<span>Power</span></button>
-  <button id="crtBtn" type="button" aria-pressed="true" title="CRT effect on or off">CRT<span>Tube</span></button>
-  <button id="sound" type="button" aria-pressed="false" title="Sound">♪<span>Sound</span></button>
-  <button id="reset" type="button" title="Reset the cart (R)">↺<span>Reset</span></button>
-  <button id="viewBtn" type="button" title="Look at the TV or at the whole desk">◱<span>Desk</span></button>
-  <button id="cartsBtn" type="button" aria-controls="sheet" title="The cart list">▤<span>Carts</span></button>
-  <button id="infoBtn" type="button" aria-controls="sheet" title="Cart info, keys and credits">ⓘ<span>Info</span></button>
-  <button id="fs" type="button" title="Full screen">⛶<span>Full</span></button>
+  <button id="power" type="button" aria-pressed="true" title="Power"><span>Power</span></button>
+  <button id="crtBtn" type="button" aria-pressed="true" title="CRT effect on or off"><span>CRT</span></button>
+  <button id="sound" type="button" aria-pressed="false" title="Sound"><span>Sound</span></button>
+  <button id="reset" type="button" title="Reset the cart (R)"><span>Reset</span></button>
+  <button id="viewBtn" type="button" title="Look at the TV or at the whole desk"><span>Desk</span></button>
+  <button id="cartsBtn" type="button" aria-controls="sheet" title="The cart list"><span>Carts</span></button>
+  <button id="infoBtn" type="button" aria-controls="sheet" title="Cart info, keys and credits"><span>Info</span></button>
+  <button id="fs" type="button" title="Full screen"><span>Full screen</span></button>
 </nav>
 
 <aside class="sheet" id="sheet" hidden aria-label="Arcade panel">
@@ -96,11 +95,10 @@
       <button type="button" role="tab" data-tab="about" aria-selected="false">About</button>
       <button type="button" role="tab" data-tab="credits" aria-selected="false">Credits</button>
     </div>
-    <button type="button" class="close" id="sheetClose" aria-label="Close the panel">✕</button>
+    <button type="button" class="close" id="sheetClose" aria-label="Close the panel">Close</button>
   </div>
   <div class="sheet-body">
     <section class="panel" data-tab="info" id="info" aria-live="polite">
-      <p class="kicker">In the console</p>
       <h1 id="ciTitle">WASM-4 Arcade</h1>
       <p class="by" id="ciBy"></p>
       <p class="blurb" id="ciBlurb"></p>
