@@ -63,6 +63,7 @@ const EXCLUDED = new Set([
 // common name, the science term).
 const SEARCH_WORDS = {
   'free-energy-diagrams': 'free energy diagram reaction coordinate gibbs energy delta g equilibrium constant k eyring equation activation barrier transition state catalyst hammond postulate kinetic thermodynamic control energetic span atp coupled reactions enthalpy entropy boltzmann',
+  'icon-forge': 'icons svg icon set icon style sprite design tokens generate-icons claude skill react css sergio banhos',
   particles4all: 'particles4all webgpu fluid sandbox position based fluids pbf rigid body rigid bodies particles water sph mls-mpm matsuoka solver gpu compute two way coupling',
   'particles4all-maths': 'particles4all maths solver mathematics position based dynamics constraint density lambda pbf kernel poly6 spiky xpbd shape matching rigid body walk-through derivation',
   'basel-problem': 'basel problem pi squared over 6 pi^2/6 zeta 2 euler sine product fourier parseval cauchy wastlund lighthouse coprime probability 6/pi^2 sum of reciprocal squares',
@@ -148,7 +149,7 @@ const SECTOR_TEXT = {
     blurb: 'Stella Nova is a space-colony sim. Mine ore, smelt alloys, grow a grid station and govern a crew across a solar system that runs on real n-body physics.' },
   wiki: { at: [140, 300], tilt: -45, lead: 'wiki',
     blurb: 'The player handbook, live. Look up every item, module and tech, plan a station on the real grid, trace every crafting chain, design ships and flags, and meet your crew.' },
-  community: { at: [110, 490], tilt: 95, lead: 'starward-belt',
+  community: { at: [90, 470], tilt: 95, lead: 'starward-belt',
     blurb: 'Pages made with and for the people around the game: a tribute, a player-made map of the belt, the translation tool and the live flight board.' },
   space: { at: [317, 167], tilt: -15, lead: 'hohmann',
     blurb: 'Orbits you can plan and planets you can fling: transfer burns, real satellites, an n-body sandbox, a galaxy, a black hole and a wormhole.' },
@@ -180,7 +181,7 @@ const SECTOR_TEXT = {
     blurb: 'The physics of motion: a pool table where the computer plays itself; cannonballs, pinball, pendulums, beads on wires and rigid bodies from Ten Minute Physics by Matthias Müller.' },
   robotics: { at: [800, 560], tilt: -40, lead: 'articraft',
     blurb: 'Robots and the parts that move them: 66 AI-made articulated objects to drive and drag, the MuJoCo engine live, joint simulation, walking robot policies, and harmonic drives and ball screws.' },
-  softbody: { at: [611, 489], tilt: 15, lead: 'cloth',
+  softbody: { at: [591, 469], tilt: -15, lead: 'cloth',
     blurb: 'Things that bend, from Ten Minute Physics by Matthias Müller: soft bodies you can grab and skin, and cloth that drapes and collides with itself.' },
   papers: { at: [597, 229], tilt: 0, lead: 'gravitational-imaging',
     blurb: 'Recent papers, explained with live figures: a million-solar-mass clump found by gravitational lensing, how AlphaFold predicts a protein structure, and a benchmark of coding agents that rebuild moving scenes.' },
@@ -338,6 +339,7 @@ const BLURBS = {
   reactions: 'Watch molecules change in 3D through famous syntheses.',
   'free-energy-diagrams': 'How to read a free energy reaction diagram: the barrier, K, catalysts and the Hammond postulate, in live figures.',
   'octane-number': 'Why some fuels knock: the octane scale, a live cylinder, and fuels in 3D.',
+  'icon-forge': 'Pick one of 8 icon styles and make a set of 153 icons. Export SVG, sprite, CSS, icon-style.json or React.',
   'periodic-table': 'Eleven shapes of the table, and the live atom of every element.',
   'alto-sax': 'Every key, rod, spring and pad of an alto sax in 3D: press a key or pick a note and watch the linkages move.',
   'wfc-city': 'Walk an endless city that wave function collapse builds round you, block by block, in Rust and WebGPU.',
