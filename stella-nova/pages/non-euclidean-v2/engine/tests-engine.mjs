@@ -8,6 +8,7 @@
 //  3 v1 parity: every v1 space, a fan of rays from spawn: the v2 tracer gives
 //    the same kind, prim and t as the v1 tracer
 //  4 packing: float counts match the WGSL structs   5 WGSL: naga validates
+//  6 collide: push-out leaves the sphere clear, reach holds the prim, topAlong
 //  Prints "N passed, M failed".
 // ============================================================================
 import fs from 'node:fs';
@@ -21,6 +22,7 @@ import { KIND, hitPrim, inside, primBounds } from './prims.js';
 import { buildBVH, nearestBVH, anyBVH, MAX_DEPTH, FLOATS_NODE } from './bvh.js';
 import { makeScene, trace } from './trace.js';
 import { FLOATS_MAT2, FLOATS_LIGHT2, FLOATS_PRIM, FLOATS_PORTAL } from './pack.js';
+import { pushOut2, topAlong2, reach2 } from './collide.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 let pass = 0, fail = 0;
@@ -158,6 +160,36 @@ function randPrim(kind, at = [0, 0, 0], s = 1) {
     const lines = fs.readFileSync(path.join(DIR, f), 'utf8').split('\n');
     const bad = lines.filter(l => !l.trim().startsWith('//') && /&&/.test(l) && /\|\|/.test(l) && !/\(.*&&.*\)\s*\|\||\|\|\s*\(.*&&.*\)/.test(l));
     ok(bad.length === 0, `${f}: no unbracketed && with || (${bad.length})`);
+  }
+}
+// ---------------------------------------------------------------- 6 collide
+{
+  const names = Object.keys(KIND);
+  for (const kind of Object.values(KIND)) {
+    let tests = 0, bad = 0, reachBad = 0, topBad = 0;
+    for (let k = 0; k < 300; k++) {
+      const p = randPrim(kind), rr = 0.1 + R() * 0.3, q = add(p.c, rv(1.6));
+      // sample the surface region: points of the prim must stay within reach and under topAlong
+      for (let j = 0; j < 20; j++) {
+        const s = add(p.c, rv(2));
+        if (!inside(p, s)) continue;
+        if (Math.hypot(...sub(s, p.c)) > reach2(p) + 1e-9) reachBad++;
+        if (s[1] > topAlong2(p, [0, 1, 0]) + 1e-9) topBad++;
+      }
+      const h = pushOut2(p, q, rr);
+      if (!h) continue;
+      tests++;
+      const q2 = add(q, mulv(h.n, h.depth + 1e-6));
+      // after the push no point of the sphere is inside (probe 26 points on it)
+      let hit = false;
+      for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) for (const dz of [-1, 0, 1]) {
+        if (!dx && !dy && !dz) continue;
+        if (inside(p, add(q2, mulv(norm([dx, dy, dz]), rr * 0.999)))) hit = true;
+      }
+      if (inside(p, q2) || hit) bad++;
+    }
+    ok(tests > 50 && bad === 0, `${names[kind]}: push-out clears the sphere (${bad} of ${tests} still touch)`);
+    ok(reachBad === 0 && topBad === 0, `${names[kind]}: reach and topAlong hold every sampled point (${reachBad}, ${topBad})`);
   }
 }
 console.log(`${pass} passed, ${fail} failed`);
