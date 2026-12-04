@@ -25,9 +25,9 @@
 //    control ...... the old stack (a layer per link, full-depth pins and
 //                   bosses) fails the same clash check
 // ============================================================================
-import { UNITS, makeLinkage, TAU } from './mech.js';
+import { UNITS, makeLinkage, traceCurve, TAU } from './mech.js';
 import fs from 'node:fs';
-import { makeStack, clashes, pinReach, CLR, WIDTH, BEVEL, HUB, camBox, envelope, fitDist, viewZoom, FOV, RAIL_END } from './layers.js';
+import { makeStack, clashes, pinReach, CAP, CLR, WIDTH, BEVEL, HUB, camBox, envelope, fitDist, viewZoom, FOV, RAIL_END } from './layers.js';
 
 let fail = 0, n = 0;
 const ok = (c, msg) => { n++; if (!c) { fail++; console.log('FAIL', msg); } };
@@ -62,6 +62,51 @@ for (const u of UNITS) {
     ok(flat >= 120, `jansen: flat stance over ${flat.toFixed(0)} deg of crank, stride ${stride.toFixed(0)} mm`);
     ok(stride > 3 * u.J.m * u.k, `jansen: stride ${stride.toFixed(0)} mm > 3 crank radii`);
   }
+}
+// ── jansen walker: three legs on one crank ──────────────────────────────────
+// Each leg is the same solve (mech.js circle2) with the crank turned ahead by
+// its phase. Over a full cycle of 721 steps (0.5 deg) every link keeps its
+// length, no joint jumps (a branch flip would move a joint by tens of mm), and
+// leg n at input angle th is leg 0 at th + phase, joint for joint.
+{
+  const u = UNITS.find(v => v.id === 'jansen'), L = makeLinkage(u), N = 720, JUMP = 6;   // 6 mm per 0.5 deg step
+  const base = { a: 38, b: 41.5, c: 39.3, d: 40.1, e: 55.8, f: 39.4, g: 36.7, h: 65.7, i: 49, j: 50, k: 61.9, l: 7.8, m: 15 };
+  ok(Object.keys(base).length === 13 && Object.entries(base).every(([k, v]) => u.J[k] === v), "jansen: Jansen's 13 numbers a..m match");
+  ok(u.legs.length === 3 && u.legs.join() === '0,120,240', `jansen: legs at phases ${u.legs.join(', ')} deg`);
+  ok(L.links.length === 11 * u.legs.length, `jansen: ${L.links.length} links (11 per leg)`);
+  ok(new Set(L.links.map(l => l.id)).size === L.links.length, 'jansen: every link id is unique');
+  const P = []; for (let i = 0; i <= N; i++) P.push(L.pose(TAU * i / N).J);
+  u.legs.forEach((deg, n) => {
+    const sfx = n ? String(n + 1) : '', mine = L.links.filter(l => (n ? l.id.endsWith(sfx) : !/[0-9]$/.test(l.id))), keys = ['C', 'B', 'D', 'E', 'F', 'G'].map(k => k + sfx);
+    let gap = 0, jump = 0, miss = 0;
+    for (let i = 0; i <= N; i++) {
+      for (const l of mine) { const a = P[i][l.from], b = P[i][l.to]; if (!a || !b) { miss++; continue; } gap = Math.max(gap, Math.abs(dist(a, b) - l.len)); }
+      if (i) for (const k of keys) jump = Math.max(jump, dist(P[i][k], P[i - 1][k]));
+    }
+    ok(mine.length === 11 && miss === 0, `jansen leg ${n + 1}: 11 links, every joint solved (${miss} missing)`);
+    ok(gap < 1e-9, `jansen leg ${n + 1}: link-length gap over 721 steps ${gap.toExponential(2)} mm < 1e-9`);
+    ok(jump < JUMP, `jansen leg ${n + 1}: no branch flip, largest joint step ${jump.toFixed(2)} mm < ${JUMP} mm per 0.5 deg`);
+    // the phase: leg n at th is leg 0 at th + phase (360 steps = 180 deg, so 120 deg = 240 steps)
+    const sh = Math.round(deg / 0.5); let off = 0;
+    for (let i = 0; i < N; i++) for (const k of ['C', 'B', 'D', 'E', 'F', 'G']) off = Math.max(off, dist(P[i][k + sfx], P[(i + sh) % N][k]));
+    ok(off < 1e-9, `jansen leg ${n + 1}: phase ${deg} deg ahead of leg 0, worst joint difference ${off.toExponential(2)} mm`);
+  });
+  // a big jump of the input (the page's tour, a slider drag) keeps the branch
+  { const M = makeLinkage(u); let w = 0;
+    for (const th of [0, 1.1, 2.7, 4.4, 0.3, 5.9, 3.1]) { const a = M.pose(th).J; L.reset(); for (let i = 0; i <= Math.round(th / TAU * N * 2); i++) L.pose(i * TAU / (N * 2) % TAU); const b = L.pose(th).J; for (const k in a) w = Math.max(w, dist(a[k], b[k])); }
+    ok(w < 1e-6, `jansen: jumps of the input angle keep the branch (worst joint difference ${w.toExponential(2)} mm)`); }
+  // the three feet are on the same path, so the traces agree as sets
+  const cv = traceCurve(u, 360); L.reset();
+  const g1 = P.slice(0, N).map(J => J.G2), nearest = q => Math.min(...cv.map(c => dist(c, q)));
+  ok(g1.every(q => nearest(q) < 3), 'jansen: leg 2 foot runs on the leg 1 foot path (within 3 mm of the 360-point curve)');
+  // the feet land one after the other: on every step at least one foot is on the ground
+  const gy = Math.min(...cv.map(c => c[1])), st = gy + 0.03 * (Math.max(...cv.map(c => c[0])) - Math.min(...cv.map(c => c[0])));
+  const down = P.slice(0, N).map(J => ['G', 'G2', 'G3'].filter(k => J[k][1] < st).length);
+  ok(Math.min(...down) >= 1, `jansen: at every step 1 to ${Math.max(...down)} feet are on the ground (fewest ${Math.min(...down)})`);
+  // the stack gives each leg its own layers
+  const stk = makeStack('jansen', L), lay = n => stk.links.filter(l => (n ? l.id.endsWith(String(n + 1)) : !/[0-9]$/.test(l.id)));
+  const zr = n => [Math.min(...lay(n).map(l => l.z0)), Math.max(...lay(n).map(l => l.z1))];
+  ok([0, 1, 2].every(n => n === 0 || zr(n)[0] - zr(n - 1)[1] >= 2 * CAP + CLR), `jansen: legs in separate z ranges ${[0, 1, 2].map(n => zr(n).join('..')).join(' | ')}`);
 }
 // The stack before the layer table (commit 024ff66): link i in layer
 // 4 + 8 i, every pin r 3.5 from the backboard to the front with a cap,
@@ -121,6 +166,10 @@ for (const u of UNITS) {
   const L = makeLinkage(u), st = makeStack(u.id, L), e = envelope(u.id, L), box = camBox(u.id, L, st.depth);
   const pad = e.g + 8;                       // link half-width, bevel, pen radius 5 + margin
   const lo = [e.x0 - pad, e.y0 - pad, -12], hi = [e.x1 + pad, e.y1 + pad, st.depth + 12];
+  if (u.id === 'jansen') {   // the ground strip: foot path x +-20, down to 12.6 mm under the lowest foot point
+    const cv = traceCurve(u, 360), xs = cv.map(c => c[0]), gy = Math.min(...cv.map(c => c[1]));
+    lo[0] = Math.min(lo[0], Math.min(...xs) - 20); hi[0] = Math.max(hi[0], Math.max(...xs) + 20); lo[1] = Math.min(lo[1], gy - 12.6);
+  }
   const corners = []; for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]]) corners.push([x, y, z]);
   for (const [aspect, nm] of [[16 / 9, '16:9'], [9 / 16, '9:16']]) {
     const zoom = viewZoom(aspect);

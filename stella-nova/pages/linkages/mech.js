@@ -39,7 +39,7 @@ const D = Math.PI / 180;
 export const UNITS = [
   { id: 'fourbar', name: 'Four-bar', kind: 'Crank-rocker · coupler curve', a: 40, b: 120, c: 80, d: 100, u: 70, v: 45 },
   { id: 'peaucellier', name: 'Peaucellier', kind: 'Exact straight line · 1864', r: 50, L: 140, s: 80, SWING: 75 * D },
-  { id: 'jansen', name: 'Jansen leg', kind: 'Strandbeest walking leg', k: 2.6,
+  { id: 'jansen', name: 'Jansen walker', kind: 'Strandbeest · three legs on one crank', k: 2.6, legs: [0, 120, 240],
     J: { a: 38, b: 41.5, c: 39.3, d: 40.1, e: 55.8, f: 39.4, g: 36.7, h: 65.7, i: 49, j: 50, k: 61.9, l: 7.8, m: 15 } },
 ];
 export const unit = id => UNITS.find(u => u.id === id);
@@ -108,21 +108,53 @@ export function makeLinkage(u) {
       reset() {},
     };
   }
-  // Jansen
-  const k = u.k, J = Object.fromEntries(Object.entries(u.J).map(([n, v]) => [n, v * k]));
-  const Z = [-J.a, -J.l], O = [0, 0];
-  const sB = solve(hi), sD = solve(lo), sE = solve(left), sF = solve(left), sG = solve(lo);
+  // Jansen: one leg per phase on ONE crank (the same O and Z). Leg 0 keeps the
+  // plain names; the other legs add their number to every moving joint and
+  // link (C2, G2, j2 ...).
+  const legs = (u.legs || [0]).map((deg, n) => jansenLeg(u, deg * D, n ? String(n + 1) : ''));
+  const first = legs[0];
   return {
-    links: [{ id: 'crank', from: 'O', to: 'C', len: J.m }, { id: 'j', from: 'C', to: 'B', len: J.j }, { id: 'kk', from: 'C', to: 'D', len: J.k },
-      { id: 'b', from: 'Z', to: 'B', len: J.b }, { id: 'c', from: 'Z', to: 'D', len: J.c }, { id: 'd', from: 'Z', to: 'E', len: J.d }, { id: 'e', from: 'B', to: 'E', len: J.e },
-      { id: 'f', from: 'E', to: 'F', len: J.f }, { id: 'g', from: 'D', to: 'F', len: J.g }, { id: 'h', from: 'F', to: 'G', len: J.h }, { id: 'i', from: 'D', to: 'G', len: J.i }],
-    ground: ['O', 'Z'], trace: 'G', J,
+    links: legs.flatMap(g => g.links), ground: first.ground, trace: 'G', traces: legs.map(g => 'G' + g.sfx), phases: legs.map(g => g.phase), J: first.J,
     pose(th) {
-      const C = [J.m * Math.cos(th), J.m * Math.sin(th)];
-      const B = sB(C, J.j, Z, J.b), Dp = sD(C, J.k, Z, J.c), E = sE(B, J.e, Z, J.d), F = sF(E, J.f, Dp, J.g), G = sG(F, J.h, Dp, J.i);
-      return { J: { O, Z, C, B, D: Dp, E, F, G }, input: th, out: G[1] };
+      const Q = first.pose(th), J = { ...Q.J };
+      for (const g of legs.slice(1)) Object.assign(J, g.pose(th).J);
+      return { J, input: th, out: Q.out };
     },
-    reset() { [sB, sD, sE, sF, sG].forEach(f => f.reset()); },
+    reset() { legs.forEach(g => g.reset()); },
+  };
+}
+
+// One Jansen leg, its crank turned `phase` ahead of the input angle. Phase 0
+// is the single leg. sfx is added to the names of the moving joints and links.
+function jansenLeg(u, phase, sfx) {
+  const k = u.k, J = Object.fromEntries(Object.entries(u.J).map(([n, v]) => [n, v * k]));
+  const Z = [-J.a, -J.l], O = [0, 0], s = n => n + sfx;
+  const sB = solve(hi), sD = solve(lo), sE = solve(left), sF = solve(left), sG = solve(lo);
+  let last = sfx ? 0 : null;   // the crank angle of the last solve; a shifted leg starts from angle 0
+  const solveAt = a => {
+    const C = [J.m * Math.cos(a), J.m * Math.sin(a)];
+    const B = sB(C, J.j, Z, J.b), Dp = sD(C, J.k, Z, J.c), E = sE(B, J.e, Z, J.d), F = sF(E, J.f, Dp, J.g), G = sG(F, J.h, Dp, J.i);
+    return { C, B, D: Dp, E, F, G };
+  };
+  return {
+    sfx, phase,
+    links: [{ id: s('crank'), from: s('O'), to: s('C'), len: J.m }, { id: s('j'), from: s('C'), to: s('B'), len: J.j }, { id: s('kk'), from: s('C'), to: s('D'), len: J.k },
+      { id: s('b'), from: 'Z', to: s('B'), len: J.b }, { id: s('c'), from: 'Z', to: s('D'), len: J.c }, { id: s('d'), from: 'Z', to: s('E'), len: J.d }, { id: s('e'), from: s('B'), to: s('E'), len: J.e },
+      { id: s('f'), from: s('E'), to: s('F'), len: J.f }, { id: s('g'), from: s('D'), to: s('F'), len: J.g }, { id: s('h'), from: s('F'), to: s('G'), len: J.h }, { id: s('i'), from: s('D'), to: s('G'), len: J.i }],
+    ground: ['O', 'Z'], J,
+    pose(th) {
+      // A big jump of the input (more than 2 deg) is walked in 1 deg steps, so
+      // the branch memory of solve() cannot flip. A shifted leg starts from 0.
+      const a1 = th + phase;
+      if (last !== null) {
+        let d = a1 - last; d -= TAU * Math.round(d / TAU);
+        if (Math.abs(d) > 2 * D) { const n = Math.ceil(Math.abs(d) / D); for (let k = 1; k < n; k++) solveAt(last + d * k / n); }
+      }
+      last = a1;
+      const q = solveAt(th + phase);
+      return { J: { O, Z, ...(sfx ? { [s('O')]: O } : {}), [s('C')]: q.C, [s('B')]: q.B, [s('D')]: q.D, [s('E')]: q.E, [s('F')]: q.F, [s('G')]: q.G }, input: th, out: q.G[1] };
+    },
+    reset() { [sB, sD, sE, sF, sG].forEach(f => f.reset()); last = sfx ? 0 : null; },
   };
 }
 

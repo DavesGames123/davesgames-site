@@ -11,7 +11,7 @@
 // ============================================================================
 import { unit } from './mech.js';
 
-export const GROUP_COLOR = { 'Input': '#f08a1e', 'Links': '#9a64e8', 'Output': '#14b8cc', 'Frame': '#42b35c', 'Joints': '#e6e9ef' };
+export const GROUP_COLOR = { 'Input': '#f08a1e', 'Links': '#9a64e8', 'Output': '#14b8cc', 'Frame': '#42b35c', 'Knee': '#e6c93a', 'Joints': '#e6e9ef' };
 
 export function partsFor(id) {
   const u = unit(id), mm = v => `${v.toFixed(1)} mm`;
@@ -33,12 +33,11 @@ export function partsFor(id) {
     rail: { name: 'Straight line', group: 'Output', role: `A reference line at x = (L² − s²)/(2r) = ${((u.L * u.L - u.s * u.s) / (2 * u.r)).toFixed(0)} mm. It is drawn as the one red line, ending 10 mm past the travel of P at each end. The pen P rides on it.`, specs: [] },
   };
   return { ...common,
-    frame: { name: 'Frame', group: 'Frame', role: 'The fixed link from the crank centre to the pivot Z. In a Strandbeest it is the spine that many legs share.', specs: [['a, l', `${u.J.a}, ${u.J.l} (×${u.k})`]] },
-    crank: { name: 'Crank', group: 'Input', role: 'The wind (or a motor) turns this short crank. One turn makes one step.', specs: [['m', `${u.J.m} (×${u.k})`]], live: ['input'] },
-    crankLink: { name: 'Crank link', group: 'Links', role: 'Two links from the crank pin push the upper and lower rockers.', specs: [['j, k', `${u.J.j}, ${u.J.k}`]] },
-    rocker: { name: 'Rocker', group: 'Links', role: 'Two links on the fixed pivot Z. Their ends swing on arcs about Z.', specs: [['b, c', `${u.J.b}, ${u.J.c}`]] },
-    frameLink: { name: 'Upper triangle', group: 'Links', role: 'With the top rocker it makes a rigid-looking triangle that pivots on Z and moves the knee.', specs: [['d, e', `${u.J.d}, ${u.J.e}`]] },
-    knee: { name: 'Knee link', group: 'Links', role: 'Joins the upper triangle to the lower rocker at the knee.', specs: [['f, g', `${u.J.f}, ${u.J.g}`]] },
-    foot: { name: 'Foot triangle', group: 'Output', role: 'The shin and foot link meet at the foot. Jansen found the link numbers by an evolutionary search for a flat, long stance.', specs: [['h, i', `${u.J.h}, ${u.J.i}`]], live: ['trace'] },
+    frame: { name: 'Frame', group: 'Frame', role: 'The fixed link from the crank centre to the pivot Z. In a Strandbeest it is the spine that every leg shares.', specs: [['a, l', `${u.J.a}, ${u.J.l} (×${u.k})`]] },
+    ground: { name: 'Ground', group: 'Frame', role: 'A flat strip along the bottom of the foot path. The three red feet touch it in turn while they are in the stance, and the walker would roll along it.', specs: [] },
+    crank: { name: 'Crank', group: 'Input', role: 'The wind (or a motor) turns the crank. Each of the three legs has its own crank on the same shaft, set 120° ahead of the last. One turn makes one step of every leg.', specs: [['m', `${u.J.m} (×${u.k})`], ['Legs', u.legs.map(d => d + '°').join(', ')]], live: ['input'] },
+    upper: { name: 'Upper triangle (violet)', group: 'Links', role: 'The links j, b, d and e. Bars b, d and e make a triangle that turns on the pivot Z. Link j pushes its top corner from the crank.', specs: [['j, b', `${u.J.j}, ${u.J.b}`], ['d, e', `${u.J.d}, ${u.J.e}`]] },
+    knee: { name: 'Knee (yellow)', group: 'Knee', role: 'The links k, c, f and g. The lower rocker c swings on Z and the crank link k drives it. The knee links f and g join it to the upper triangle.', specs: [['k, c', `${u.J.k}, ${u.J.c}`], ['f, g', `${u.J.f}, ${u.J.g}`]] },
+    foot: { name: 'Foot (teal)', group: 'Output', role: 'The foot link h and the shin i meet at the foot. The foot tip is the red pen. Jansen found the link numbers by an evolutionary search for a flat, long stance.', specs: [['h, i', `${u.J.h}, ${u.J.i}`]], live: ['trace'] },
   };
 }
