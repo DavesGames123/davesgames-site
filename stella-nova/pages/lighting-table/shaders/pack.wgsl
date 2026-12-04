@@ -417,3 +417,53 @@ fn holo_at(fp: vec2f, t: f32) -> vec3f {
     let col = bg + vec3f(r, g, b) * flick * u.exposure;
     return vec4f(clamp(linear_to_srgb(col), vec3f(0.0), vec3f(1.0)), 1.0);
 }
+
+// ═══ SHADER-SKILLS CELLS ═════════════════════════════════════════════════════
+// source: skills/shader-art-coding/glsl/shading.glsl translucency (shader-skills 2e3d0b30, MIT gokayfem; after Barre-Brisebois and Bouchard 2011)
+fn translucency(n: vec3f, v: vec3f, l: vec3f, distortion: f32, power: f32, thickness: f32) -> f32 {
+    let h = normalize(l + n * distortion);
+    return pow(clamp(dot(v, -h), 0.0, 1.0), power) * (1.0 - thickness);
+}
+// source: skills/shader-art-coding/glsl/shading.glsl envBRDFApprox (shader-skills 2e3d0b30, MIT gokayfem; Karis 2014 after Lazarov 2013)
+fn envBRDFApprox(f0: vec3f, NoV: f32, roughness: f32) -> vec3f {
+    let r = roughness * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04);
+    let a = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
+    let ab = vec2f(-1.04, 1.04) * a + r.zw;
+    return f0 * ab.x + ab.y;
+}
+// source: skills/shader-art-coding/glsl/atmosphere.glsl simpleSky (shader-skills 2e3d0b30, MIT gokayfem)
+fn simpleSky(rd: vec3f, sunDir: vec3f) -> vec3f {
+    let y = max(rd.y, 0.0);
+    let zenith = vec3f(0.12, 0.28, 0.62);
+    let horizon = vec3f(0.62, 0.74, 0.88);
+    var col = mix(horizon, zenith, pow(y, 0.5));
+    col = mix(col, vec3f(0.28, 0.26, 0.24), 1.0 - smoothstep(-0.08, 0.0, rd.y));
+    let mu = max(dot(rd, sunDir), 0.0);
+    col += vec3f(1.0, 0.75, 0.45) * (0.25 * pow(mu, 8.0) + 0.6 * pow(mu, 64.0) + 2.0 * pow(mu, 512.0));
+    return col;
+}
+
+// translucency: the key light sits BEHIND the sphere; light bends through the thin limb toward the eye.
+// The local thickness grows toward the sphere's middle, so the rim glows and the core stays dark.
+@fragment fn fs_translucency(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+    let s = setup(fp.xy);
+    let lb = normalize(vec3f(u.lx, u.ly, -(sqrt(max(1.0 - (u.lx * u.lx + u.ly * u.ly), 0.0)) + 0.35)));
+    let dist = mix(0.0, 0.8, u.k.x); let pw = mix(1.0, 12.0, u.k.y);
+    let thick = clamp(u.k.z * (0.25 + 0.75 * s.ndv), 0.0, 1.0);
+    let tr = translucency(s.n, s.v, lb, dist, pw, thick);
+    let back = max(dot(s.n, lb), 0.0);
+    let glow = albedo() * light() * tr * 2.0;
+    return out(s, albedo() / PI * light() * back * 0.4 + glow + albedo() * ambient(s.n) * 0.5);
+}
+// env_brdf: split-sum environment reflection. The environment is simpleSky; the sun follows the orbiting light in
+// azimuth and the third knob sets its height. Roughness blurs the lookup by leaning the reflection vector to the normal.
+@fragment fn fs_env_brdf(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+    let s = setup(fp.xy); let rg = mix(0.06, 1.0, u.k.x);
+    let f0 = mix(vec3f(0.04), albedo(), u.k.y);
+    let sun = normalize(vec3f(u.lx * 0.8, mix(-0.05, 0.95, u.k.z), 0.4));
+    let rv = normalize(mix(reflect(-s.v, s.n), s.n, rg * rg));
+    let ab = envBRDFApprox(f0, s.ndv, rg);
+    let spec = ab * simpleSky(rv, sun);
+    let dif = albedo() * (1.0 - u.k.y) * simpleSky(s.n, sun) * 0.18;
+    return out(s, dif + spec);
+}
