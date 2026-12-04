@@ -39,6 +39,152 @@ export const STYLES = {
 };
 const ease = p => (p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p));   // Manim "smooth"
 
+// ── the label layout (pure: numbers in, numbers out; tests/labels.test.mjs) ──
+// Which quantity is in focus: a key "m1:v cos θ" (colour key and full label).
+// The legend in view/maths.js sets it (tap or hover); the diagram reads it.
+// Only the quantity in focus gets its full text; the others keep a short symbol.
+export const FOCUS = { key: null, hover: null };
+export const focusKey = () => FOCUS.hover || FOCUS.key;
+export const labelKey = it => (it && it.label ? `${it.m}:${it.label}` : null);
+// the short symbol at a vector tip; the long form shows only in focus
+const SHORT = { 'v cos θ': 'vₙ', 'v sin θ': 'vₜ', bank: 'b', kick: 'k', rolls: '•', throw: 'δ' };
+export const shortLabel = s => (SHORT[s] || s);
+const marks = s => String(s).replace(/[̀-ͯ]/g, '');
+// the text width of a label in px (an estimate: no canvas needed, so node can test it)
+export function textWidth(s, px) {
+  let w = 0;
+  for (const ch of marks(s)) w += /[il.,′·|t' ]/.test(ch) ? 0.3 : /[mwMW]/.test(ch) ? 0.82 : /[A-Z0-9%=×]/.test(ch) ? 0.64 : /[ₙₜ₂₁]/.test(ch) ? 0.45 : 0.54;
+  return w * px + 4;
+}
+const hexMC = m => MC[m] || null;
+// The two colours of an angle: the colour of the vector that lies along each
+// of its two rays (a line or an arrow of the same step, through the angle's
+// vertex, parallel to the ray). One colour on both rays: that colour. Two
+// colours: the arc is drawn in two halves, each in the colour of its own ray,
+// and the angle symbol takes the colour of the true vector (an arrow before a
+// reference line; the second ray when both alike). A ray with no vector
+// takes the colour of the other ray. Returns { ca, cb, color }.
+export function pairColours(it, sibs = []) {
+  const find = ang => {
+    let best = null, bs = Infinity;
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    for (const s of sibs) {
+      if (!s || s === it || (s.kind !== 'line' && s.kind !== 'arrow') || !s.m || !s.from) continue;
+      const to = s.vec ? [s.from[0] + s.vec[0], s.from[1] + s.vec[1]] : s.to;
+      if (!to) continue;
+      const dx = to[0] - s.from[0], dy = to[1] - s.from[1], L = Math.hypot(dx, dy);
+      if (L < 1e-9) continue;
+      const ux = dx / L, uy = dy / L;
+      if (Math.abs(ux * ca + uy * sa) < 0.9998) continue;
+      const dist = Math.abs((it.at[0] - s.from[0]) * uy - (it.at[1] - s.from[1]) * ux);
+      if (dist > 0.01) continue;
+      const sc = (s.kind === 'arrow' ? 0 : 1) + dist * 10;
+      if (sc < bs) { bs = sc; best = s; }
+    }
+    return best;
+  };
+  if (it.ca || it.cb) { const ca = it.ca || it.cb, cb = it.cb || it.ca; return { ca, cb, color: cb, ra: null, rb: null }; }
+  const ra = find(it.a), rb = find(it.b);
+  const own = hexMC(it.m) || '#fff';
+  let ca = ra ? hexMC(ra.m) : null, cb = rb ? hexMC(rb.m) : null;
+  if (!ca && !cb) { ca = cb = own; } else if (!ca) ca = cb; else if (!cb) cb = ca;
+  let color = cb;
+  if (ra && ra.kind === 'arrow' && !(rb && rb.kind === 'arrow')) color = ca;
+  return { ca, cb, color, ra, rb };
+}
+
+const boxHit = (a, b, pad) => a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
+function segHitsBox(s, b, pad) {
+  // the segment against the box grown by pad (slab test)
+  const x0 = b.x - pad, y0 = b.y - pad, x1 = b.x + b.w + pad, y1 = b.y + b.h + pad;
+  let t0 = 0, t1 = 1;
+  const dx = s.x1 - s.x0, dy = s.y1 - s.y0;
+  for (const [p, q] of [[-dx, s.x0 - x0], [dx, x1 - s.x0], [-dy, s.y0 - y0], [dy, y1 - s.y0]]) {
+    if (Math.abs(p) < 1e-12) { if (q < 0) return false; continue; }
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return t0 <= t1;
+}
+const circleHitsBox = (c, b, pad) => {
+  const nx = Math.max(b.x, Math.min(c.x, b.x + b.w)), ny = Math.max(b.y, Math.min(c.y, b.y + b.h));
+  return Math.hypot(c.x - nx, c.y - ny) < c.r + pad;
+};
+
+// layoutLabels(labels, obs, bounds, opt) -> [{ id, placed, x, y, w, h, leader }]
+//   labels: [{ id, w, h, ax, ay, dx, dy, prio }] the anchor (ax, ay) is where
+//     the label belongs (a vector tip, an arc); (dx, dy) the side it prefers.
+//   obs: { segs: [{x0,y0,x1,y1}], circles: [{x,y,r}], rects: [{x,y,w,h}] }
+//   bounds: { x, y, w, h } the labels stay inside.
+// Each label (in prio order, lowest first) takes the free spot nearest to its
+// anchor: rings of growing radius, angles fanning out from the preferred
+// side. A spot is free when its box touches no earlier label, no segment
+// (vector, line, arc, leader), no ball and no rect. A label with no free spot
+// within opt.maxR is not placed (placed false); the legend still lists it.
+// A label that had to move far from its anchor gets a leader line.
+export function layoutLabels(labels, obs = {}, bounds = { x: 0, y: 0, w: 1e9, h: 1e9 }, opt = {}) {
+  const pad = opt.pad ?? 2, gap = opt.gap ?? 4, maxR = opt.maxR ?? 220;
+  const segs = (obs.segs || []).slice(), circles = (obs.circles || []).slice(), rects = obs.rects || [];
+  const order = labels.map((l, i) => i).sort((i, j) => (labels[i].prio ?? 0) - (labels[j].prio ?? 0) || i - j);
+  const out = new Array(labels.length), placed = [];
+  const free = bx => {
+    if (bx.x < bounds.x || bx.y < bounds.y || bx.x + bx.w > bounds.x + bounds.w || bx.y + bx.h > bounds.y + bounds.h) return false;
+    for (const p of placed) if (boxHit(bx, p, pad)) return false;
+    for (const r of rects) if (boxHit(bx, r, 0)) return false;
+    for (const s of segs) if (segHitsBox(s, bx, pad)) return false;
+    for (const c of circles) if (circleHitsBox(c, bx, pad)) return false;
+    return true;
+  };
+  for (const i of order) {
+    const L = labels[i];
+    // an anchor outside the view (a line cut off by the zoom box): nothing to label
+    if (L.ax < bounds.x || L.ax > bounds.x + bounds.w || L.ay < bounds.y || L.ay > bounds.y + bounds.h) { out[i] = { id: L.id, placed: false, off: true, x: L.ax, y: L.ay, w: L.w, h: L.h, leader: null }; continue; }
+    const dl = Math.hypot(L.dx || 0, L.dy || 0), a0 = dl > 1e-9 ? Math.atan2(L.dy, L.dx) : -Math.PI / 2;
+    let hit = null, used = null;
+    // the full text first; the short form (L.alt) when the full one fits nowhere
+    for (const V of L.alt ? [L, L.alt] : [L]) {
+      const step = Math.max(3, V.h * 0.5);
+      for (let r = gap; r <= maxR && !hit; r += step) {
+        for (let k = 0; k < 24 && !hit; k++) {
+          const dev = Math.ceil(k / 2) * (Math.PI / 12) * (k % 2 ? 1 : -1);
+          const a = a0 + dev, ux = Math.cos(a), uy = Math.sin(a);
+          const sup = Math.abs(ux) * V.w / 2 + Math.abs(uy) * V.h / 2;
+          const cx = L.ax + ux * (r + sup), cy = L.ay + uy * (r + sup);
+          const bx = { x: cx - V.w / 2, y: cy - V.h / 2, w: V.w, h: V.h };
+          if (free(bx)) { hit = { bx, r }; used = V; }
+        }
+      }
+      if (hit) break;
+    }
+    // the rays found nothing: scan the view on a grid for the free box nearest the anchor
+    if (!hit) {
+      const gs = Math.max(2, gap * 0.6);
+      for (const V of L.alt ? [L, L.alt] : [L]) {
+        let bestD = Infinity;
+        for (let y = bounds.y; y + V.h <= bounds.y + bounds.h; y += gs) for (let x = bounds.x; x + V.w <= bounds.x + bounds.w; x += gs) {
+          const dd = Math.hypot(x + V.w / 2 - L.ax, y + V.h / 2 - L.ay);
+          if (dd >= bestD) continue;
+          const bx = { x, y, w: V.w, h: V.h };
+          if (free(bx)) { bestD = dd; hit = { bx, r: dd }; used = V; }
+        }
+        if (hit) break;
+      }
+    }
+    if (!hit) { out[i] = { id: L.id, placed: false, x: L.ax, y: L.ay, w: L.w, h: L.h, leader: null }; continue; }
+    const { bx, r } = hit;
+    let leader = null;
+    if (r > gap + used.h * 0.9) {
+      const nx = Math.max(bx.x, Math.min(L.ax, bx.x + bx.w)), ny = Math.max(bx.y, Math.min(L.ay, bx.y + bx.h));
+      leader = { x0: L.ax, y0: L.ay, x1: nx, y1: ny };
+      segs.push(leader);
+    }
+    placed.push(bx);
+    circles.push({ x: L.ax, y: L.ay, r: 2.5 });
+    out[i] = { id: L.id, placed: true, x: bx.x, y: bx.y, w: bx.w, h: bx.h, leader, text: used === L ? undefined : used.text };
+  }
+  return out;
+}
+
 export function createDiagram(T) {
   const D = { T, s: 1, cx: 0, cy: 0, rot: false, w: 1, h: 1 };
   const outerX = T.hx + T.spec.cushionW + T.spec.railW, outerY = T.hy + T.spec.cushionW + T.spec.railW;
@@ -260,6 +406,7 @@ export function createDiagram(T) {
     const L = Math.hypot(X1 - X0, Y1 - Y0);
     if (L < 0.5 || p <= 0) return;
     const Xe = X0 + (X1 - X0) * p, Ye = Y0 + (Y1 - Y0) * p, ux = (X1 - X0) / L, uy = (Y1 - Y0) / L;
+    if (col && color !== '#000') col.segs.push({ x0: X0, y0: Y0, x1: Xe, y1: Ye, w: width * d });
     ctx.save();
     ctx.globalAlpha *= alpha;
     ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = width * d; ctx.lineCap = 'round';
@@ -273,55 +420,117 @@ export function createDiagram(T) {
   }
   D.seg = seg;
 
-  // the label of an item, near its end, shifted off the line (Manim FadeIn shift)
-  let fontK = 1;
-  function label(ctx, s, X, Y, ux, uy, color, p, d) {
-    if (!s || p < 0.55) return;
-    const a = ease((p - 0.55) / 0.45), off = 13 * d * fontK;
-    text(ctx, s, X - uy * off + ux * 6 * d, Y + ux * off + uy * 6 * d - (1 - a) * 6 * d, 15 * d * fontK, color, { alpha: a });
+  // The labels of the frame are collected while the items draw, then laid out
+  // together (layoutLabels) and drawn last, so none lies on another label, a
+  // vector or a ball. `col` is that collection; null draws a label at once.
+  let fontK = 1, col = null;
+  const begin = () => { col = { labels: [], segs: [], circles: [], rects: [], angles: [] }; };
+  // one label request: the text at an anchor, preferring the side (dx, dy)
+  function want(ctx, o, d) {
+    const px = (o.px || 15) * d * fontK, w = textWidth(o.text, px), h = px * 1.15;
+    const L = Object.assign({ w, h, alpha: ctx.globalAlpha, prio: 1, italic: true, px, ax: 0, ay: 0, dx: 0, dy: -1 }, o, { w, h, px });
+    L.alpha = (o.alpha ?? 1) * ctx.globalAlpha;
+    if (o.alt) L.alt = { text: o.alt, w: textWidth(o.alt, px), h };
+    if (col) { L.id = col.labels.length; col.labels.push(L); return; }
+    const n = Math.hypot(L.dx, L.dy) || 1;
+    text(ctx, L.text, L.ax + L.dx / n * (6 * d + w / 2), L.ay + L.dy / n * (6 * d + h / 2), px, L.color, { alpha: o.alpha ?? 1, italic: L.italic });
   }
+  // the text of a vector label: the short symbol, the full text in focus
+  const vecText = it => (focusKey() === labelKey(it) ? it.label : shortLabel(it.label));
+  const vecAlt = it => (focusKey() === labelKey(it) && shortLabel(it.label) !== it.label ? shortLabel(it.label) : null);
+  function flush(ctx, bounds, d) {
+    if (!col) return;
+    const c = col; col = null;
+    const res = layoutLabels(c.labels, { segs: c.segs, circles: c.circles, rects: c.rects }, bounds, { pad: 2 * d, gap: 4 * d, maxR: 240 * d });
+    c.result = res;
+    D.last = c;
+    ctx.save(); ctx.globalAlpha = 1;
+    res.forEach((r, i) => {
+      const L = c.labels[i];
+      if (!r.placed) return;
+      if (r.leader) {
+        ctx.save(); ctx.globalAlpha = 0.7 * L.alpha; ctx.strokeStyle = L.color; ctx.lineWidth = 1 * d;
+        ctx.beginPath(); ctx.moveTo(r.leader.x0, r.leader.y0); ctx.lineTo(r.leader.x1, r.leader.y1); ctx.stroke(); ctx.restore();
+      }
+      text(ctx, r.text || L.text, r.x + r.w / 2, r.y + r.h / 2, L.px, L.color, { alpha: L.alpha, italic: L.italic });
+    });
+    ctx.restore();
+    return c;
+  }
+  D.collect = { begin: () => begin(), flush };
 
   function arcBetween(a, b) { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }
 
+  // an arc of sweep s from angle a, the first half in colour ca, the second in cb
+  function arc2(ctx, X, Y, r, a, s, ca, cb) {
+    const neg = s < 0;
+    if (ca === cb) { ctx.strokeStyle = ca; ctx.beginPath(); ctx.arc(X, Y, r, a, a + s, neg); ctx.stroke(); return; }
+    ctx.strokeStyle = ca; ctx.beginPath(); ctx.arc(X, Y, r, a, a + s / 2, neg); ctx.stroke();
+    ctx.strokeStyle = cb; ctx.beginPath(); ctx.arc(X, Y, r, a + s / 2, a + s, neg); ctx.stroke();
+  }
+  // the arc as short chords (for the label layout: a label stays off the arc)
+  function arcSegs(X, Y, r, a, s) {
+    const n = Math.max(2, Math.ceil(Math.abs(s) / 0.3)), out = [];
+    for (let k = 0; k < n; k++) { const t0 = a + s * k / n, t1 = a + s * (k + 1) / n; out.push({ x0: X + Math.cos(t0) * r, y0: Y + Math.sin(t0) * r, x1: X + Math.cos(t1) * r, y1: Y + Math.sin(t1) * r }); }
+    return out;
+  }
+
   function item(ctx, it, p, alpha, F) {
-    const d = F.dpr || 1, col = MC[it.m] || '#fff';
+    const d = F.dpr || 1, color = MC[it.m] || '#fff';
+    const fk = focusKey(), me = labelKey(it), foc = !!fk && me === fk;
     ctx.save();
     ctx.globalAlpha *= alpha;
+    if (fk && me && !foc) ctx.globalAlpha *= 0.4;   // the quantity in focus stands out, the rest steps back
     switch (it.kind) {
       case 'line': case 'arrow': {
         const k = F._k || F.kv || 0.11;
         const to = it.vec ? [it.from[0] + it.vec[0] * k, it.from[1] + it.vec[1] * k] : it.to;
-        const e = seg(ctx, it.from, to, ease(p), col, { width: it.thin ? 1.5 : 2.2, dash: it.dash, head: it.kind === 'arrow', d });
-        if (e && it.mid) label(ctx, it.label, (D.X(it.from[0], it.from[1]) + e.X) / 2, (D.Y(it.from[0], it.from[1]) + e.Y) / 2, e.ux, e.uy, col, p, d);
-        else if (e) label(ctx, it.label, e.X, e.Y, e.ux, e.uy, col, p, d);
+        const e = seg(ctx, it.from, to, ease(p), color, { width: (it.thin ? 1.5 : 2.2) * (foc ? 1.5 : 1), dash: it.dash, head: it.kind === 'arrow', d });
+        if (e && it.label && p >= 0.55) {
+          // the short symbol at the tip (at the middle of a "mid" line, beside it), in the vector's colour
+          const a = ease((p - 0.55) / 0.45), mx = (D.X(it.from[0], it.from[1]) + e.X) / 2, my = (D.Y(it.from[0], it.from[1]) + e.Y) / 2;
+          if (it.mid) { if (foc) want(ctx, { text: it.label, color, ax: mx, ay: my, dx: -e.uy, dy: e.ux, alpha: a, prio: 2 }, d); }   // a length: its label shows in focus
+          else want(ctx, { vec: true, text: vecText(it), alt: vecAlt(it), color, ax: e.X, ay: e.Y, dx: e.ux, dy: e.uy, alpha: a, prio: foc ? 0 : 1 }, d);
+        }
         break;
       }
       case 'circle': {
         const X = D.X(it.at[0], it.at[1]), Y = D.Y(it.at[0], it.at[1]), r = it.r * D.s;
-        ctx.strokeStyle = col; ctx.lineWidth = 1.8 * d; if (it.dash) ctx.setLineDash([5 * d, 4 * d]);
+        ctx.strokeStyle = color; ctx.lineWidth = 1.8 * d; if (it.dash) ctx.setLineDash([5 * d, 4 * d]);
         ctx.beginPath(); ctx.arc(X, Y, r, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * ease(p)); ctx.stroke(); ctx.setLineDash([]);
-        if (it.label) text(ctx, it.label, X + r * 0.95, Y - r * 1.2, 15 * d, col, { alpha: ease((p - 0.5) * 2) });
+        if (it.label && p > 0.5) want(ctx, { text: it.label, color, ax: X + r * 0.71, ay: Y - r * 0.71, dx: 0.71, dy: -0.71, alpha: ease((p - 0.5) * 2), prio: 3 }, d);
+        if (col) col.circles.push({ x: X, y: Y, r: 0 });
         break;
       }
       case 'ring': {
         const X = D.X(it.at[0], it.at[1]), Y = D.Y(it.at[0], it.at[1]), r = it.r * D.s * (1 + 0.25 * (1 - ease(p)));
-        ctx.strokeStyle = col; ctx.lineWidth = 2 * d; ctx.globalAlpha *= ease(p);
+        ctx.strokeStyle = color; ctx.lineWidth = 2 * d; ctx.globalAlpha *= ease(p);
         ctx.beginPath(); ctx.arc(X, Y, r, 0, 2 * Math.PI); ctx.stroke();
         break;
       }
       case 'angle': {
+        // The arc takes the colours of the two vectors that bound it (pairColours),
+        // the symbol sits outside the arc in the colour of the main vector,
+        // with a thin leader line when it had to move away.
         const X = D.X(it.at[0], it.at[1]), Y = D.Y(it.at[0], it.at[1]), r = (F._lens && it.rl ? it.rl : it.r) * D.s;
         const a = D.ang(it.a), sweep = arcBetween(a, D.ang(it.b));
-        ctx.strokeStyle = col; ctx.lineWidth = 2 * d;
-        ctx.beginPath(); ctx.arc(X, Y, r, a, a + sweep * ease(p), sweep < 0); ctx.stroke();
+        const pc = pairColours(it, (F.items || []).map(x => x.it));
+        ctx.lineWidth = (foc ? 3 : 2) * d;
+        arc2(ctx, X, Y, r, a, sweep * ease(p), pc.ca, pc.cb);
+        if (col) col.segs.push(...arcSegs(X, Y, r, a, sweep));
         const m = a + sweep / 2;
-        if (it.label) text(ctx, it.label, X + Math.cos(m) * (r + 13 * d), Y + Math.sin(m) * (r + 13 * d), 15 * d, col, { alpha: ease((p - 0.4) / 0.6) });
+        if (it.label && p > 0.4) {
+          const deg = Math.abs(sweep) * 180 / Math.PI;
+          const txt = foc ? `${it.label} = ${deg.toFixed(deg < 10 ? 2 : 1)}°` : shortLabel(it.label);
+          want(ctx, { text: txt, color: pc.color, ax: X + Math.cos(m) * r, ay: Y + Math.sin(m) * r, dx: Math.cos(m), dy: Math.sin(m), alpha: ease((p - 0.4) / 0.6), prio: foc ? 0 : 1 }, d);
+          if (col) col.angles.push({ id: col.labels.length - 1, label: it.label, ca: pc.ca, cb: pc.cb, color: pc.color, item: it });
+        }
         break;
       }
       case 'right': {
         const X = D.X(it.at[0], it.at[1]), Y = D.Y(it.at[0], it.at[1]), k = 9 * d * ease(p);
         const a = D.ang(it.a), b = D.ang(it.b);
-        ctx.strokeStyle = col; ctx.lineWidth = 1.3 * d;
+        ctx.strokeStyle = color; ctx.lineWidth = 1.3 * d;
         ctx.beginPath(); ctx.moveTo(X + Math.cos(a) * k, Y + Math.sin(a) * k);
         ctx.lineTo(X + Math.cos(a) * k + Math.cos(b) * k, Y + Math.sin(a) * k + Math.sin(b) * k);
         ctx.lineTo(X + Math.cos(b) * k, Y + Math.sin(b) * k); ctx.stroke();
@@ -334,14 +543,14 @@ export function createDiagram(T) {
         const q = [[cx + nx * R - dx * 2 * R, cy + ny * R - dy * 2 * R], [cx + nx * R + dx * L, cy + ny * R + dy * L], [cx - nx * R + dx * L, cy - ny * R + dy * L], [cx - nx * R - dx * 2 * R, cy - ny * R - dy * 2 * R]];
         ctx.save();
         poly(ctx, q); ctx.clip();
-        ctx.fillStyle = col; ctx.globalAlpha *= 0.42 * ease(p);
+        ctx.fillStyle = color; ctx.globalAlpha *= 0.42 * ease(p);
         ctx.beginPath(); ctx.arc(D.X(ox, oy), D.Y(ox, oy), R * D.s, 0, 2 * Math.PI); ctx.fill();
         ctx.restore();
-        ctx.strokeStyle = col; ctx.lineWidth = 1.1 * d; ctx.setLineDash([3 * d, 4 * d]); ctx.globalAlpha *= 0.7 * ease(p);
+        ctx.strokeStyle = color; ctx.lineWidth = 1.1 * d; ctx.setLineDash([3 * d, 4 * d]); ctx.globalAlpha *= 0.7 * ease(p);
         ctx.beginPath(); ctx.moveTo(D.X(q[0][0], q[0][1]), D.Y(q[0][0], q[0][1])); ctx.lineTo(D.X(q[1][0], q[1][1]), D.Y(q[1][0], q[1][1]));
         ctx.moveTo(D.X(q[3][0], q[3][1]), D.Y(q[3][0], q[3][1])); ctx.lineTo(D.X(q[2][0], q[2][1]), D.Y(q[2][0], q[2][1])); ctx.stroke();
         ctx.setLineDash([]);
-        if (it.label) text(ctx, it.label, D.X(ox, oy) + 1.9 * R * D.s, D.Y(ox, oy) + 1.9 * R * D.s, 13 * d, col, { alpha: ease(p), italic: false });
+        if (it.label && foc) want(ctx, { text: it.label, color, ax: D.X(ox, oy) + R * D.s * 0.71, ay: D.Y(ox, oy) + R * D.s * 0.71, dx: 0.71, dy: 0.71, alpha: ease(p), italic: false, px: 13, prio: 2 }, d);
         break;
       }
       case 'tip': {
@@ -353,7 +562,8 @@ export function createDiagram(T) {
         ctx.beginPath(); ctx.arc(X, Y, r * 0.5, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
         ctx.beginPath(); ctx.moveTo(X - r, Y); ctx.lineTo(X + r, Y); ctx.moveTo(X, Y - r); ctx.lineTo(X, Y + r); ctx.stroke();
         ctx.fillStyle = MC.m1; ctx.beginPath(); ctx.arc(X + it.a * r, Y - it.b * r, 3.2 * d, 0, 2 * Math.PI); ctx.fill();
-        text(ctx, 'tip', X, Y + r + 10 * d, 12 * d, MC.m1, { italic: false });
+        if (col) col.circles.push({ x: X, y: Y, r });
+        want(ctx, { text: 'tip', color: MC.m1, ax: X, ay: Y + r, dx: 0, dy: 1, italic: false, px: 12, prio: 3 }, d);
         break;
       }
       case 'stroke': {
@@ -361,26 +571,29 @@ export function createDiagram(T) {
         // angle delta phi between them drawn wide (x k) so it can be seen
         const [cx, cy] = it.at, X = D.X(cx, cy), Y = D.Y(cx, cy);
         seg(ctx, it.at, it.aimEnd, ease(p), MC.m1, { width: 1.6, dash: true, d, alpha: 0.9 });
-        const e = seg(ctx, it.at, it.obsEnd, ease(p), col, { width: 1.8, d });
-        if (e && p > 0.6) { text(ctx, 'aimed', D.X(it.aimEnd[0], it.aimEnd[1]) + 10 * d, D.Y(it.aimEnd[0], it.aimEnd[1]) - 14 * d, 12 * d, MC.m1, { italic: false, alpha: ease((p - 0.6) / 0.4) }); }
+        const e = seg(ctx, it.at, it.obsEnd, ease(p), color, { width: 1.8, d });
+        if (e && p > 0.6) want(ctx, { text: 'aimed', color: MC.m1, ax: D.X(it.aimEnd[0], it.aimEnd[1]), ay: D.Y(it.aimEnd[0], it.aimEnd[1]), dx: 0.7, dy: -0.7, italic: false, px: 12, alpha: ease((p - 0.6) / 0.4), prio: 1 }, d);
         const dp = it.obs - it.aim, k = Math.max(1, Math.min(400, Math.round(0.14 / Math.max(1e-6, Math.abs(dp)))));
         const r = 0.15 * D.s, a0 = D.ang(it.aim), a1 = D.ang(it.aim + dp * k);
-        ctx.strokeStyle = col; ctx.lineWidth = 2 * d; ctx.globalAlpha *= ease(p);
-        ctx.beginPath(); ctx.arc(X, Y, r, a0, a1, a1 < a0); ctx.stroke();
+        ctx.lineWidth = 2 * d; ctx.globalAlpha *= ease(p);
+        arc2(ctx, X, Y, r, a0, a1 - a0, MC.m1, color);
+        if (col) col.segs.push(...arcSegs(X, Y, r, a0, a1 - a0));
+        ctx.strokeStyle = color;
         ctx.setLineDash([2 * d, 3 * d]); ctx.lineWidth = 1 * d;
         ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(X + Math.cos(a1) * r * 1.15, Y + Math.sin(a1) * r * 1.15); ctx.stroke(); ctx.setLineDash([]);
         const m = (a0 + a1) / 2;
-        text(ctx, `${it.label}${k > 1 ? ` (arc ×${k})` : ''}`, X + Math.cos(m) * (r + 34 * d), Y + Math.sin(m) * (r + 14 * d), 13 * d, col, { italic: false });
+        want(ctx, { text: `${it.label}${k > 1 ? ` (arc ×${k})` : ''}`, color, ax: X + Math.cos(m) * r, ay: Y + Math.sin(m) * r, dx: Math.cos(m), dy: Math.sin(m), italic: false, px: 13, prio: 1 }, d);
+        if (col) col.angles.push({ id: col.labels.length - 1, label: it.label, ca: MC.m1, cb: color, color, item: it });
         break;
       }
       case 'mark': {
         const X = D.X(it.at[0], it.at[1]), Y = D.Y(it.at[0], it.at[1]), k = 5 * d * ease(p);
-        ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(X, Y - k); ctx.lineTo(X + k, Y); ctx.lineTo(X, Y + k); ctx.lineTo(X - k, Y); ctx.closePath(); ctx.fill();
-        if (it.label) text(ctx, it.label, X + 10 * d, Y - 10 * d, 12 * d, col, { alpha: ease(p), italic: false, align: 'left' });
+        ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(X, Y - k); ctx.lineTo(X + k, Y); ctx.lineTo(X, Y + k); ctx.lineTo(X - k, Y); ctx.closePath(); ctx.fill();
+        if (it.label && foc) want(ctx, { text: it.label, color, ax: X, ay: Y, dx: 0.7, dy: -0.7, alpha: ease(p), italic: false, px: 12, prio: 2 }, d);
         break;
       }
       case 'dot': {
-        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(D.X(it.at[0], it.at[1]), D.Y(it.at[0], it.at[1]), 3.2 * d * ease(p), 0, 2 * Math.PI); ctx.fill();
+        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(D.X(it.at[0], it.at[1]), D.Y(it.at[0], it.at[1]), 3.2 * d * ease(p), 0, 2 * Math.PI); ctx.fill();
         break;
       }
     }
@@ -396,11 +609,14 @@ export function createDiagram(T) {
     if (v > 0.02) {
       const tip = [L.x + L.vx * kv, L.y + L.vy * kv];
       const e = seg(ctx, [L.x, L.y], tip, 1, c, { width: 2.4, head: true, d });
-      if (F.labels !== false && e) text(ctx, 'v', e.X + e.ux * 10 * d, e.Y + e.uy * 10 * d, 14 * d, c);
+      if (F.labels !== false && e) want(ctx, { vec: true, text: 'v', color: c, ax: e.X, ay: e.Y, dx: e.ux, dy: e.uy, px: 14, prio: 1 }, d);
       if (L.frame && F.components !== false) {
         const { nx, ny, tx, ty } = L.frame, vn = L.vx * nx + L.vy * ny, vt = L.vx * tx + L.vy * ty;
-        seg(ctx, [L.x, L.y], [L.x + nx * vn * kv, L.y + ny * vn * kv], 1, MC.m3, { width: 1.4, dash: true, head: true, d, alpha: 0.9 });
-        seg(ctx, [L.x, L.y], [L.x + tx * vt * kv, L.y + ty * vt * kv], 1, MC.m4, { width: 1.4, dash: true, head: true, d, alpha: 0.9 });
+        const en = seg(ctx, [L.x, L.y], [L.x + nx * vn * kv, L.y + ny * vn * kv], 1, MC.m3, { width: 1.4, dash: true, head: true, d, alpha: 0.9 });
+        const et = seg(ctx, [L.x, L.y], [L.x + tx * vt * kv, L.y + ty * vt * kv], 1, MC.m4, { width: 1.4, dash: true, head: true, d, alpha: 0.9 });
+        // each component gets its short symbol at its tip, when it is long enough to read
+        if (F.labels !== false && en && Math.abs(vn) * kv * D.s > 22 * d) want(ctx, { vec: true, text: 'vₙ', color: MC.m3, ax: en.X, ay: en.Y, dx: en.ux, dy: en.uy, px: 13, prio: 2 }, d);
+        if (F.labels !== false && et && Math.abs(vt) * kv * D.s > 22 * d) want(ctx, { vec: true, text: 'vₜ', color: MC.m4, ax: et.X, ay: et.Y, dx: et.ux, dy: et.uy, px: 13, prio: 2 }, d);
         // the projections, thin
         ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1 * d; ctx.setLineDash([2 * d, 3 * d]); ctx.beginPath();
         ctx.moveTo(D.X(tip[0], tip[1]), D.Y(tip[0], tip[1])); ctx.lineTo(D.X(L.x + nx * vn * kv, L.y + ny * vn * kv), D.Y(L.x + nx * vn * kv, L.y + ny * vn * kv));
@@ -408,14 +624,14 @@ export function createDiagram(T) {
         ctx.stroke(); ctx.restore();
         if (F.labels !== false && v * kv * D.s > 30 * d) {
           const r = Math.min(0.6, v * kv) * 0.45;
-          item(ctx, { kind: 'angle', at: [L.x, L.y], a: Math.atan2(ny * Math.sign(vn || 1), nx * Math.sign(vn || 1)), b: Math.atan2(L.vy, L.vx), r, m: 'm5', label: 'θ' }, 1, 0.9, F);
+          item(ctx, { kind: 'angle', at: [L.x, L.y], a: Math.atan2(ny * Math.sign(vn || 1), nx * Math.sign(vn || 1)), b: Math.atan2(L.vy, L.vx), r, m: 'm5', label: 'θ', ca: MC.m3, cb: c }, 1, 0.9, F);
         }
       }
     }
     const a = Math.hypot(L.ax, L.ay);
     if (a > 0.02 && F.accel !== false) {
       const e = seg(ctx, [L.x, L.y], [L.x + L.ax * ka, L.y + L.ay * ka], 1, MC.m6, { width: 2, head: true, d });
-      if (F.labels !== false && e && a * ka * D.s > 14 * d) text(ctx, 'a', e.X + e.ux * 9 * d, e.Y + e.uy * 9 * d, 13 * d, MC.m6);
+      if (F.labels !== false && e && a * ka * D.s > 14 * d) want(ctx, { vec: true, text: 'a', color: MC.m6, ax: e.X, ay: e.Y, dx: e.ux, dy: e.uy, px: 13, prio: 1 }, d);
     }
   }
 
@@ -426,6 +642,9 @@ export function createDiagram(T) {
     const st = STYLES[F.style] || STYLES.felt, d = F.dpr || 1;
     if (F.clear !== false) { ctx.fillStyle = st.bg; ctx.fillRect(F.x0 || 0, F.y0 || 0, D.w, D.h); }
     table(ctx, F, st);
+    begin();
+    for (const b of F.balls || []) col.circles.push({ x: D.X(b.x, b.y), y: D.Y(b.x, b.y), r: T.R * D.s });
+    if (D.inset && F.inset !== false) col.rects.push({ x: D.inset.x, y: D.inset.y, w: D.inset.size, h: D.inset.size });
     // trails of this shot
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const tr of F.trails || []) {
@@ -504,6 +723,8 @@ export function createDiagram(T) {
     for (const x of F.items || []) if (x.it.lens !== 'only') item(ctx, x.it, x.p, x.alpha, F);
     for (const L of F.live || []) live(ctx, L, F);
     ctx.globalAlpha = 1;
+    flush(ctx, { x: (F.x0 || D.x0 || 0) + 2 * d, y: (F.y0 || D.y0 || 0) + 2 * d, w: D.w - 4 * d, h: D.h - 4 * d }, d);
+    D.lastMain = D.last;
     if (F.inset !== false) lens(ctx, F, st);
   }
   D.draw = draw;
@@ -557,8 +778,12 @@ export function createDiagram(T) {
     let vmax = 0;
     for (const x of F.items || []) if (x.it.vec) vmax = Math.max(vmax, Math.hypot(x.it.vec[0], x.it.vec[1]));
     const F2 = Object.assign({}, F, { _lens: true, _k: vmax > 0 ? 2.4 * T.R / vmax : 0.05 });
-    fontK = 1.2;
+    fontK = 1.05;
+    begin();
+    for (const b of L.balls || []) col.circles.push({ x: D.X(b.x, b.y), y: D.Y(b.x, b.y), r: T.R * D.s });
     for (const x of F.items || []) if (x.it.lens === 'only' || ['circle', 'angle', 'dot'].includes(x.it.kind) || (x.it.kind === 'line' && x.it.dash)) item(ctx, x.it, x.p, x.alpha, F2);
+    flush(ctx, { x: bx + 2 * d, y: by + 14 * d, w: size - 4 * d, h: size - 28 * d }, d);
+    D.lastLens = D.last;
     fontK = 1;
     // the tags of the aimed and the observed cue ball
     const aimB = (L.balls || []).find(b => b.aimed), obsB = (L.balls || []).find(b => b.tag === 'observed');

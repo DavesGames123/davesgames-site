@@ -13,7 +13,15 @@
 //  scaled into that box. The list scrolls inside itself (never the page).
 //  M.svg(k) gives the typeset SVG of step k (the saver draws it).
 //
-//  createMaths({ steps, read, typeset }) -> M
+//  The legend: the 2D diagram labels only the short symbol of each vector
+//  and angle. A strip of chips (one per labelled quantity of the shot, in the
+//  colour of its vectors) sits on the 2D pane; a tap on a chip, or a tap on a
+//  card (hover on a mouse), puts that quantity in focus: the diagram then
+//  writes its full text and the others step back (view/diagram.js FOCUS).
+//  A tap on the same chip again, or a new shot, clears it. Chips are buttons
+//  (44 px targets on a touch screen, see style.css .mlegend).
+//
+//  createMaths({ steps, read, typeset, legend }) -> M
 //    M.load(list, { tex })  a new shot: cards for every step, all hidden
 //    M.reveal(k)         show step k (write animation), make it current
 //    M.showAll()         the planner: every step at once
@@ -23,14 +31,56 @@
 //  grep -n targets: "function card", "M.reveal", "M.readouts"
 // ============================================================================
 
+import { FOCUS, labelKey, shortLabel, pairColours, MC } from './diagram.js';
+
 const STATE = { slide: 'sliding', roll: 'rolling', rest: 'at rest', spin: 'spinning', off: 'potted' };
 
-export function createMaths({ steps, read, typeset = null, doc = steps.ownerDocument }) {
+export function createMaths({ steps, read, typeset = null, doc = steps.ownerDocument, legend }) {
   let list = [], cards = [], gen = 0;
+  const host = legend === undefined ? (doc.getElementById && doc.getElementById('pane2d')) : legend;
+  const strip = host ? Object.assign(doc.createElement('div'), { className: 'mlegend', hidden: true }) : null;
+  if (strip) { strip.setAttribute('role', 'group'); strip.setAttribute('aria-label', 'Quantities on the diagram: tap one to show its full label'); host.appendChild(strip); }
+  const setFocus = k => { FOCUS.key = FOCUS.key === k ? null : k; sync(); };
+  const sync = () => {
+    if (strip) for (const b of strip.children) b.setAttribute('aria-pressed', String(b.dataset.key === FOCUS.key));
+    for (const c of cards) c.classList.toggle('picked', !!c.dataset.key && c.dataset.key === FOCUS.key);
+  };
+  // the chips of a shot: one per labelled drawing item (same colour and text = one chip)
+  function legendOf(steps) {
+    if (!strip) return;
+    strip.replaceChildren();
+    const seen = new Set(), all = steps.flatMap(s => s.draw || []);
+    for (const it of all) {
+      const key = labelKey(it);
+      if (!key || seen.has(key) || it.kind === 'stroke') continue;
+      seen.add(key);
+      const color = it.kind === 'angle' ? pairColours(it, all).color : (MC[it.m] || '#fff');
+      const b = el('button', 'mchip', '');
+      b.type = 'button'; b.dataset.key = key; b.setAttribute('aria-pressed', 'false');
+      b.style.setProperty('--c', color);
+      const long = shortLabel(it.label) !== it.label;
+      b.append(el('i', 'mdot'), el('span', 'msym', shortLabel(it.label)));
+      if (long) b.append(el('span', 'mlong', it.label));
+      b.setAttribute('aria-label', long ? `${shortLabel(it.label)} is ${it.label}` : it.label);
+      b.addEventListener('click', () => setFocus(key));
+      b.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { FOCUS.hover = key; } });
+      b.addEventListener('pointerleave', () => { FOCUS.hover = null; });
+      strip.appendChild(b);
+    }
+    strip.hidden = !strip.children.length;
+  }
   const el = (t, cls, txt) => { const e = doc.createElement(t); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   function card(s, k, g, tex) {
     const a = el('article', 'mstep');
     a.dataset.id = s.id; a.dataset.k = String(k);
+    // a tap on a card focuses the first labelled quantity of its step
+    const first = (s.draw || []).find(it => labelKey(it) && it.kind !== 'stroke');
+    if (first) {
+      a.dataset.key = labelKey(first);
+      a.addEventListener('click', () => setFocus(a.dataset.key));
+      a.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') FOCUS.hover = a.dataset.key; });
+      a.addEventListener('pointerleave', () => { FOCUS.hover = null; });
+    }
     const h = el('header', 'mhead');
     h.append(el('span', 'mnum', String(k + 1)), el('span', 'mttl', s.title));
     const eq = el('div', 'meq sci-eq');
@@ -64,6 +114,8 @@ export function createMaths({ steps, read, typeset = null, doc = steps.ownerDocu
       cards = list.map((s, k) => card(s, k, gen, tex));
       for (const c of cards) steps.appendChild(c);
       steps.classList.toggle('empty', !cards.length);
+      FOCUS.key = null; FOCUS.hover = null;
+      legendOf(list);
     },
     reveal(k) {
       const c = cards[k];
