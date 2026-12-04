@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Free energy diagrams — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   FREE ENERGY DIAGRAMS  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   A scrolling explainer on reading and drawing reaction free energy diagrams,
+   from the axes to coupled reactions. Each of the eleven sections has one live
+   figure; the idea is shown first and named in symbols after. Every number is
+   computed in physics.js (no DOM) and checked in tests.mjs.
+
+   FILES
+     physics.js  K, dG, Q, Eyring, Arrhenius, Boltzmann, Hammond, two-product
+                 kinetics, energetic span, number formats
+     quiz.js     the five diagrams of section 11 and their computed answers
+     draw.js     canvas helpers (frame, axes, curve, arrows)
+     main.js     binds the figures and the TeX readouts, the saver hook
+     saver.js    screensaver director (window.snSaver), loaded by the shell
+     style.css   the article, the figures, the phone layout
+     tests.mjs   node tests: numbers, page checks, jsdom boot, MathJax pass
+
+   FIGURES  #c1 .. #c10 and #quiz
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<meta name="description" content="How to read a free energy reaction diagram, from zero: the axes, ΔG° and equilibrium, the barrier and the Eyring rate, thermodynamics against kinetics, temperature, intermediates and the energetic span, catalysts, the Hammond postulate, kinetic and thermodynamic control, ATP coupling, and a quiz. Eleven live figures.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+
+<div class="topbar">
+  <div class="brand">Stella Nova</div>
+  <div class="pagetitle">Free energy diagrams</div>
+</div>
+
+<article id="doc">
+<header class="hero">
+  <h1>Free energy diagrams</h1>
+  <div class="sci-eq big" data-tex="\class{m5}{\Delta G^{\circ}}=-RT\ln \class{m3}{K}\qquad\qquad k=\frac{k_B T}{h}\,e^{-\class{m2}{\Delta G^{\ddagger}}/RT}"></div>
+  <p class="lede">A reaction diagram is a map with two questions on it. How far down is the finish, compared with the start? That tells you where the reaction ends up. How high is the hill in between? That tells you how fast it gets there. This page builds the diagram from nothing. Every idea first appears as something you can drag, and gets its symbol after.</p>
+  <nav class="toc" aria-label="Sections">
+    <a href="#s-axes"><b>1</b> The axes</a>
+    <a href="#s-eq"><b>2</b> Where it ends up</a>
+    <a href="#s-rate"><b>3</b> How fast</a>
+    <a href="#s-vs"><b>4</b> Down is not fast</a>
+    <a href="#s-temp"><b>5</b> Temperature</a>
+    <a href="#s-multi"><b>6</b> Many steps</a>
+    <a href="#s-cat"><b>7</b> Catalysts</a>
+    <a href="#s-ham"><b>8</b> Hammond</a>
+    <a href="#s-ctl"><b>9</b> Two products</a>
+    <a href="#s-atp"><b>10</b> Coupling</a>
+    <a href="#s-quiz"><b>11</b> Read real ones</a>
+  </nav>
+  <p class="lede small">Colour means the same thing everywhere: <span class="m5">gold</span> for the reaction free energy ΔG°, <span class="m2">orange</span> for the barrier ΔG‡, <span class="m1">blue</span> for reactants and starting levels, <span class="m3">green</span> for products and K, <span class="m6">violet</span> for enthalpy, <span class="m4">pink</span> for entropy and temperature. Energies are in kJ/mol. R = 8.314 J/(mol K), and k<sub>B</sub> and h have their exact SI values. Energies in the figures are illustrative unless the text says it is a textbook value.</p>
+</header>
+
+<section id="s-axes">
+  <h2>1 · The axes: where the ball sits, not when</h2>
+  <p>Start with a ball on a hilly track. The ball is the molecule or the set of molecules. Where it is along the track says how far the reaction has gone. The height of the track says how much free energy the system has there. A ball rolls downhill, and a little jiggling can carry it over a small hill. Drag the ball, then let go.</p>
+  <div class="demo">
+    <div class="boards"><div class="board wide"><canvas id="c1" class="drag" aria-label="A ball on a free energy landscape between a reactant well and a product well"></canvas></div></div>
+    <div class="side">
+      <label class="ctl"><span class="lab m4">jiggle</span><input type="range" id="s1J" min="0" max="100" value="35" aria-label="Jiggle strength, a visual stand-in for temperature"><output id="s1Jv">35</output></label>
+      <div class="btns"><button id="b1Kick" class="acc" type="button">Kick the ball</button><button id="b1Reset" type="button">Put it back</button></div>
+      <div class="seg" id="s1H" role="group" aria-label="Curve to show"><button type="button" data-v="g" class="on">G only</button><button type="button" data-v="h">G and H</button></div>
+      <div class="sci-eq small" id="tex1"></div>
+      <p class="hint">The jiggle is a picture of heat, not a calibrated temperature. Drag the ball to a hilltop and see which way it goes.</p>
+    </div>
+  </div>
+  <p>The horizontal axis is the <b>reaction coordinate</b>. It is not time. It is one number that tracks progress: 0 at the reactants, 1 at the products. For a simple reaction it might be a bond length. For a bigger one it is a blend of bond lengths and angles. The ball may sit at the bottom for a year and then cross in a second, and the diagram has no way to show that, because it plots <em>where</em>, never <em>when</em>.</p>
+  <p>The vertical axis is energy. A free energy diagram uses the Gibbs free energy <i>G</i>. An enthalpy diagram uses the heat content <i>H</i>. They differ by the entropy term:</p>
+  <div class="sci-eq" data-tex="\class{m5}{G}=\class{m6}{H}-\class{m4}{T}\,\class{m4}{S}"></div>
+  <p>Switch on <em>G and H</em> above. The dashed violet curve is <i>H</i> for a reaction in which the product has more entropy than the reactant (the figure uses ΔS = +120 J/(mol K) at 298.15 K, so −<i>T</i>ΔS = −35.8 kJ/mol). The product well is lower on <i>G</i> than on <i>H</i> by exactly that amount. Free energy is the quantity that decides which way a mixture runs at fixed temperature and pressure, so it is the one a diagram of what will happen should use.</p>
+</section>
+
+<section id="s-eq">
+  <h2>2 · The finish line decides the mixture</h2>
+  <p>Drag the product level up and down. The reaction runs both ways, and after enough time the mixture stops changing. The bar at the bottom of the figure shows what is left. Under it, a gauge shows log₁₀ <i>K</i>, where every notch is a factor of ten, so a few kJ/mol shifts the mix a lot.</p>
+  <div class="demo">
+    <div class="boards"><div class="board flat"><canvas id="c2a" aria-label="Reactant and product levels with the equilibrium mixture bar"></canvas></div></div>
+    <div class="side">
+      <label class="ctl"><span class="lab m5">ΔG°</span><input type="range" id="s2G" min="-40" max="40" step="0.5" value="-5.7" aria-label="Standard reaction free energy in kJ per mole"><output id="s2Gv">-5.7</output></label>
+      <label class="ctl"><span class="lab m4">T</span><input type="range" id="s2T" min="200" max="450" step="1" value="298" aria-label="Temperature in kelvin"><output id="s2Tv">298</output></label>
+      <div class="sci-eq small" id="tex2a"></div>
+      <p class="hint">Gold arrow: the difference in level between the reactant and the product. The mix at the bottom is the equilibrium mixture.</p>
+    </div>
+  </div>
+  <p>The size of the drop is <span class="m5">ΔG°</span>, the standard reaction free energy: product level minus reactant level, with every species at its standard concentration. The mixture is set by the equilibrium constant <span class="m3">K</span> = [P]/[R] once the system stops changing. The two are tied together by one equation:</p>
+  <div class="sci-eq" data-tex="\class{m5}{\Delta G^{\circ}}=-RT\ln \class{m3}{K}\quad\Longleftrightarrow\quad \class{m3}{K}=e^{-\class{m5}{\Delta G^{\circ}}/RT}"></div>
+  <p>At 298.15 K, <i>RT</i> = 2.479 kJ/mol. A drop of 5.708 kJ/mol gives <i>K</i> = 10, which is 91 % product. A drop of 11.42 kJ/mol gives <i>K</i> = 100. Every extra 5.7 kJ/mol multiplies <i>K</i> by about ten. A level difference of zero gives <i>K</i> = 1, an even split.</p>
+  <h3>The mixture is not always at equilibrium: Q</h3>
+  <p>ΔG° describes the standard state. A real mixture has its own composition. Plotted against composition, the free energy of the mixture is a bowl, and the reaction rolls to the bottom of it. The slope of the bowl at your current mix is the actual free energy change ΔG. Drag the composition and watch the slope of the gold tangent.</p>
+  <div class="demo">
+    <div class="boards"><div class="board flat"><canvas id="c2b" aria-label="Free energy of the mixture against its composition, with the tangent at the current mix"></canvas></div></div>
+    <div class="side">
+      <label class="ctl wide"><span class="lab m6">log Q</span><input type="range" id="s2Q" min="-4" max="4" step="0.05" value="-1.5" aria-label="Base ten logarithm of the reaction quotient"><output id="s2Qv">-1.5</output></label>
+      <div class="sci-eq small" id="tex2b"></div>
+      <p class="read" id="r2b"></p>
+      <p class="hint">This figure uses the ΔG° and T of the figure above. The reaction quotient Q is the mix right now, [P]/[R]. The bowl bottoms out where Q = K.</p>
+    </div>
+  </div>
+  <div class="sci-eq" data-tex="\Delta G=\class{m5}{\Delta G^{\circ}}+RT\ln \class{m6}{Q}\qquad\Longrightarrow\qquad \Delta G=RT\ln\frac{\class{m6}{Q}}{\class{m3}{K}}"></div>
+  <p>If <i>Q</i> is below <i>K</i>, ΔG is negative and the reaction runs forward. If <i>Q</i> is above <i>K</i>, ΔG is positive and the reaction runs backward. At <i>Q</i> = <i>K</i>, ΔG = 0, which is the bottom of the bowl. A reaction with a positive ΔG° still runs forward while <i>Q</i> is small enough.</p>
+</section>
+
+<section id="s-rate">
+  <h2>3 · The hill sets the speed</h2>
+  <p>A hill sits between reactant and product. Only molecules that have borrowed enough energy from their surroundings reach the top. Heat shares energy out at random, and the share a molecule holds follows a fixed pattern: a lot of small amounts, and a thin tail of large ones. The fraction in the tail above a given height falls by a factor of <i>e</i> every <i>RT</i> of height. Raise the hill and the tail thins out.</p>
+  <div class="demo">
+    <div class="boards">
+      <div class="board flat"><canvas id="c3a" aria-label="Free energy profile with the Boltzmann energy tail beyond the barrier"></canvas></div>
+      <div class="board short"><canvas id="c3b" aria-label="Particles in the reactant box crossing into the product box"></canvas></div>
+    </div>
+    <div class="side">
+      <label class="ctl"><span class="lab m2">ΔG‡</span><input type="range" id="s3B" min="10" max="150" step="1" value="70" aria-label="Free energy barrier in kJ per mole"><output id="s3Bv">70</output></label>
+      <label class="ctl"><span class="lab m4">T</span><input type="range" id="s3T" min="200" max="450" step="1" value="298" aria-label="Temperature in kelvin"><output id="s3Tv">298</output></label>
+      <div class="btns"><button id="b3Reset" class="acc" type="button">Restart the particles</button></div>
+      <div class="sci-eq small" id="tex3a"></div>
+      <div class="sci-eq small" id="tex3b"></div>
+      <p class="read" id="r3"></p>
+      <p class="hint">The particle box runs as a time-lapse that adapts to the half-life, so the clock under it tells the real time. The back reaction is left out: the product well is deep.</p>
+    </div>
+  </div>
+  <p>The barrier <span class="m2">ΔG‡</span> is the height from the reactant level up to the transition state. The transition state is the top of the hill, the arrangement of atoms from which the molecule is equally likely to fall either way. Eyring (1935) turned the tail picture into a rate constant. Each molecule at the top crosses at a rate of <i>k</i><sub>B</sub><i>T</i>/<i>h</i>, about 6.2 × 10<sup>12</sup> per second at 298 K, and the fraction at the top is the Boltzmann factor:</p>
+  <div class="sci-eq" data-tex="k=\frac{k_B T}{h}\,e^{-\class{m2}{\Delta G^{\ddagger}}/RT}\qquad\qquad t_{1/2}=\frac{\ln 2}{k}"></div>
+  <p>The half-life <i>t</i><sub>1/2</sub> holds for a first-order reaction: the time for half of the reactant to go. Raising the barrier by 5.7 kJ/mol at 298 K slows the reaction by a factor of ten. Notice how steeply this runs: at 298 K a barrier of 70 kJ/mol gives a half-life of about 0.2 s, 100 kJ/mol gives about 10 hours, and 150 kJ/mol gives about 7 × 10<sup>5</sup> years.</p>
+  <h3>Link to Arrhenius</h3>
+  <p>Chemists measured rates for decades before the theory. The measured rule is <i>k</i> = <i>A</i> e<sup>−<i>E</i><sub>a</sub>/<i>RT</i></sup>. The Eyring form contains it. Split the barrier into its enthalpy and entropy parts, ΔG‡ = ΔH‡ − <i>T</i>ΔS‡, and for a first-order reaction the two match when:</p>
+  <div class="sci-eq" data-tex="E_a=\class{m6}{\Delta H^{\ddagger}}+RT\qquad\qquad A=e\,\frac{k_B T}{h}\,e^{\class{m4}{\Delta S^{\ddagger}}/R}"></div>
+  <p>The third figure of this section plots ln <i>k</i> against 1/<i>T</i>. The slope is −<i>E</i><sub>a</sub>/<i>R</i>. Here the plot takes ΔH‡ equal to the barrier slider and ΔS‡ = 0, so ΔG‡ does not change with <i>T</i>. The curve is nearly straight. It bends slightly because the prefactor <i>k</i><sub>B</sub><i>T</i>/<i>h</i> also depends on <i>T</i>.</p>
+  <div class="demo">
+    <div class="boards"><div class="board flat"><canvas id="c3c" aria-label="Arrhenius plot of ln k against 1 over T"></canvas></div></div>
+    <div class="side">
+      <div class="sci-eq small" id="tex3c"></div>
+      <p class="hint">The marked point follows the temperature slider above. The straight dashed line is the Arrhenius line through that point, with the slope of that temperature.</p>
+    </div>
+  </div>
+</section>
+
+<section id="s-vs">
+  <h2>4 · Downhill can be slow. Uphill can be fast.</h2>
+  <p>The finish level and the hill height are two separate dials. Turn them separately. The map on the right has the finish level across and the half-life up. A reaction can sit anywhere on it. The preset buttons put a point on four famous corners.</p>
+  <div class="demo">
+    <div class="boards">
+      <div class="board flat"><canvas id="c4a" aria-label="Profile of the chosen reaction"></canvas></div>
+      <div class="board flat"><canvas id="c4b" aria-label="Map of reaction free energy against half-life"></canvas></div>
+    </div>
+    <div class="side">
+      <div class="seg" id="s4P" role="group" aria-label="Presets"><button type="button" data-p="diamond" class="on">Diamond to graphite</button><button type="button" data-p="fastup">Uphill, fast</button><button type="button" data-p="fastdown">Downhill, fast</button><button type="button" data-p="slowdown">Downhill, slow</button></div>
+      <label class="ctl"><span class="lab m5">ΔG°</span><input type="range" id="s4G" min="-60" max="40" step="0.1" value="-2.9" aria-label="Standard reaction free energy"><output id="s4Gv">-2.9</output></label>
+      <label class="ctl"><span class="lab m2">ΔG‡</span><input type="range" id="s4B" min="5" max="520" step="1" value="500" aria-label="Forward barrier"><output id="s4Bv">500</output></label>
+      <div class="sci-eq small" id="tex4"></div>
+      <p class="read" id="r4"></p>
+      <p class="hint">At 298.15 K. For diamond to graphite, ΔG° = −2.9 kJ/mol is the textbook value. The barrier of 500 kJ/mol is illustrative: it only has to be very large.</p>
+    </div>
+  </div>
+  <p>Diamond turns into graphite with a ΔG° of about −2.9 kJ/mol at 298 K. That is downhill, so graphite is the stable form of carbon, and <i>K</i> is about 3. Diamond lasts anyway because carbon atoms must be pulled apart on the way to graphite, and that hill is huge. Thermodynamics says <em>whether</em> a reaction can go. Kinetics says <em>whether you will wait to see it</em>. The word “spontaneous” in chemistry only answers the first question.</p>
+  <p>The other corner is as common: an uphill reaction with a small barrier, such as a reaction with ΔG° = +8 kJ/mol and ΔG‡ = 30 kJ/mol. It reaches equilibrium within about a nanosecond (1.1 ns at 298.15 K). At that point it is mostly reactant (<i>K</i> = 0.040, 3.8 % product), but it is not stuck.</p>
+</section>
+
+<section id="s-temp">
+  <h2>5 · Temperature and the two halves of ΔG</h2>
+  <p>Heat changes the diagram, not just the jiggle. The ball picture and the numbers both show it. In the upper figure, the thickness and brightness of the track at each place is how likely the system is to be found there, and the bars show the two populations. In the lower figure, the free energy is split in two: the energy part ΔH and the disorder part −<i>T</i>ΔS, drawn on their own and added.</p>
+  <div class="demo">
+    <div class="boards">
+      <div class="board flat"><canvas id="c5a" aria-label="Landscape with Boltzmann populations of reactant and product"></canvas></div>
+      <div class="board flat"><canvas id="c5b" aria-label="Enthalpy term, entropy term and their sum against temperature"></canvas></div>
+    </div>
+    <div class="side">
+      <label class="ctl"><span class="lab m4">T</span><input type="range" id="s5T" min="100" max="700" step="1" value="298" aria-label="Temperature in kelvin"><output id="s5Tv">298</output></label>
+      <label class="ctl wide"><span class="lab m6">ΔH</span><input type="range" id="s5H" min="-80" max="80" step="1" value="20" aria-label="Reaction enthalpy in kJ per mole"><output id="s5Hv">20</output></label>
+      <label class="ctl wide"><span class="lab m4">ΔS</span><input type="range" id="s5S" min="-200" max="200" step="1" value="100" aria-label="Reaction entropy in joules per mole per kelvin"><output id="s5Sv">100</output></label>
+      <div class="sci-eq small" id="tex5"></div>
+      <p class="read" id="r5"></p>
+      <p class="hint">ΔS is in J/(mol K). The barrier in the upper figure is fixed at 40 kJ/mol for the picture. Its product level is the ΔG at the chosen T.</p>
+    </div>
+  </div>
+  <div class="sci-eq" data-tex="\class{m5}{\Delta G}=\class{m6}{\Delta H}-\class{m4}{T}\,\class{m4}{\Delta S}"></div>
+  <p>ΔH is the heat the reaction gives out or takes in. ΔS is the change in disorder: how many ways the system has to be arranged. At low <i>T</i> the ΔH term wins. At high <i>T</i>, the −<i>T</i>ΔS term grows and wins. When ΔH and ΔS have the same sign, the two terms cancel at the temperature <i>T</i> = ΔH/ΔS, and the sign of ΔG flips there. With the defaults, ΔH = +20 kJ/mol and ΔS = +100 J/(mol K), so the reaction is uphill below 200 K and downhill above it. Entropy-driven reactions like this run further forward when it is hot. Make ΔH negative and ΔS positive and ΔG is negative at every temperature.</p>
+  <p>The populations in the upper figure are the Boltzmann weights: a state at free energy <i>G</i> has weight e<sup>−<i>G</i>/<i>RT</i></sup>, so the product to reactant ratio is <i>K</i> = e<sup>−ΔG/<i>RT</i></sup> again, now with ΔG taken at the chosen <i>T</i>. Treating ΔH and ΔS as constant over the range is an approximation.</p>
+</section>
+
+<section id="s-multi">
+  <h2>6 · Many steps: wells, peaks, and who is slowest</h2>
+  <p>Real reactions rarely cross one hill. A <b>well</b> between two peaks is an <b>intermediate</b>: a real species that lives for a while and could, in principle, be caught. A <b>peak</b> is a <b>transition state</b>: a moment, not a species. The figure shows a catalytic cycle with three steps that starts and ends on the catalyst. The three sliders set the height of each transition state.</p>
+  <div class="demo">
+    <div class="boards"><div class="board wide"><canvas id="c6" aria-label="Three-step free energy profile with the rate-determining states marked"></canvas></div></div>
+    <div class="side">
+      <label class="ctl"><span class="lab m2">TS 1</span><input type="range" id="s6a" min="0" max="120" step="1" value="45" aria-label="Height of transition state 1"><output id="s6av">45</output></label>
+      <label class="ctl"><span class="lab m2">TS 2</span><input type="range" id="s6b" min="-20" max="120" step="1" value="30" aria-label="Height of transition state 2"><output id="s6bv">30</output></label>
+      <label class="ctl"><span class="lab m2">TS 3</span><input type="range" id="s6c" min="-50" max="120" step="1" value="-10" aria-label="Height of transition state 3"><output id="s6cv">-10</output></label>
+      <div class="btns"><button id="b6Reset" type="button">Reset</button></div>
+      <div class="sci-eq small" id="tex6"></div>
+      <p class="read" id="r6"></p>
+      <p class="hint">Intermediates I1, I2, I3 are at 0, −25 and −50 kJ/mol. The product-bearing catalyst returns at −80 kJ/mol. A slider cannot go below the wells beside its peak.</p>
+    </div>
+  </div>
+  <p>Which step is slowest? The tempting answer is the highest peak. That is often wrong. What matters is how far a molecule must climb in one go: from the deepest well it has fallen into, up to the highest peak it must cross afterwards. Kozuch and Shaik (2011) call this the <b>energetic span</b>, δ<i>E</i>. For a cycle with intermediates <i>I</i><sub><i>j</i></sub> and transition states <i>T</i><sub><i>i</i></sub> (where <i>T</i><sub><i>i</i></sub> follows <i>I</i><sub><i>i</i></sub>), and a reaction free energy ΔG<sub>r</sub> for the whole cycle:</p>
+  <div class="sci-eq" data-tex="\delta E_{ij}=T_i-I_j+\begin{cases}0 & i\ge j\\ \Delta G_r & i<j\end{cases}\qquad \delta E=\max_{i,j}\,\delta E_{ij}"></div>
+  <div class="sci-eq" data-tex="\mathrm{TOF}=\frac{k_B T}{h}\;\frac{1-e^{\Delta G_r/RT}}{\sum_{i,j}e^{\,\delta E_{ij}/RT}}\;\approx\;\frac{k_B T}{h}\,e^{-\delta E/RT}"></div>
+  <p>The pair that gives the largest δ<i>E</i><sub><i>ij</i></sub> is the <b>turnover-determining transition state</b> (TDTS) and the <b>turnover-determining intermediate</b> (TDI). The sum form is exact for a cycle of Eyring steps at steady state; the tests of this page check it against a direct solution of the rate equations. The simple e<sup>−δ<i>E</i>/<i>RT</i></sup> form holds when one pair dominates the sum. The readout also shows the degree of control of each transition state, which is its share of that sum.</p>
+</section>
+
+<section id="s-cat">
+  <h2>7 · Catalysts lower the hill and leave the finish alone</h2>
+  <p>A catalyst gives the reaction another road. The new road has a lower top. The start and the finish are the same, because the catalyst is not used up. Slide the barrier down and compare the dashed and solid curves.</p>
+  <div class="demo">
+    <div class="boards"><div class="board wide"><canvas id="c7" aria-label="Uncatalysed and catalysed free energy profiles with the same reactant and product levels"></canvas></div></div>
+    <div class="side">
+      <div class="seg" id="s7M" role="group" aria-label="Kind of catalyst"><button type="button" data-v="gen" class="on">Generic catalyst</button><button type="button" data-v="enz">Enzyme</button></div>
+      <label class="ctl wide"><span class="lab m2">lowered by</span><input type="range" id="s7L" min="0" max="60" step="1" value="40" aria-label="How much the barrier is lowered"><output id="s7Lv">40</output></label>
+      <div class="sci-eq small" id="tex7"></div>
+      <p class="read" id="r7"></p>
+      <p class="hint">Generic: one barrier of 100 kJ/mol, lowered by the slider. Enzyme: a binding well, one chemical step and a release step, with illustrative levels; the enzyme figure ignores the slider.</p>
+    </div>
+  </div>
+  <p>Because the reactant and product levels did not move, ΔG° and <i>K</i> are unchanged. A catalyst cannot push a reaction past equilibrium. It only gets there sooner. Both directions climb to the same lowered peak, so the forward and backward rate constants rise by the same factor:</p>
+  <div class="sci-eq" data-tex="\frac{k_{\mathrm{cat}}}{k_{\mathrm{plain}}}=e^{\class{m2}{\Delta\Delta G^{\ddagger}}/RT}\qquad\qquad \class{m3}{K}=\frac{k_f}{k_r}\ \text{is unchanged}"></div>
+  <p>Lowering the barrier by 40 kJ/mol at 298 K multiplies the rate by about 10<sup>7</sup>. An enzyme does this by binding the transition state more tightly than it binds the reactant. In the enzyme mode, the substrate falls into a binding well (the enzyme–substrate complex), then climbs to a lower peak. The well is not free: it makes the climb from the bottom taller. The energetic span from section 6 is the right measure, and the readout uses it. The levels in the enzyme mode are illustrative.</p>
+</section>
+
+<section id="s-ham">
+  <h2>8 · The Hammond postulate: the hilltop leans</h2>
+  <p>Where along the road is the top of the hill? Not always in the middle. Make the reaction more downhill with the slider, and the top slides toward the start. Make it more uphill and the top slides toward the finish. Hammond (1955) stated it in words: the transition state resembles the species nearest to it in energy.</p>
+  <div class="demo">
+    <div class="boards"><div class="board wide"><canvas id="c8" aria-label="Two crossing parabolas and the transition state, which moves with the reaction free energy"></canvas></div></div>
+    <div class="side">
+      <label class="ctl"><span class="lab m5">ΔG</span><input type="range" id="s8G" min="-80" max="80" step="1" value="0" aria-label="Reaction free energy in kJ per mole"><output id="s8Gv">0</output></label>
+      <div class="sci-eq small" id="tex8"></div>
+      <p class="read" id="r8"></p>
+      <p class="hint">A model: two parabolas, one for the reactant and one for the product, crossing at the transition state. The barrier at ΔG = 0 is fixed at 40 kJ/mol, an illustrative value. The model only holds while the two parabolas still cross between 0 and 1.</p>
+    </div>
+  </div>
+  <div class="sci-eq" data-tex="x^{\ddagger}=\frac12+\frac{\class{m5}{\Delta G}}{8\,\Delta G^{\ddagger}_{0}}\qquad\qquad \class{m2}{\Delta G^{\ddagger}}=\frac{\bigl(4\Delta G^{\ddagger}_{0}+\class{m5}{\Delta G}\bigr)^{2}}{16\,\Delta G^{\ddagger}_{0}}"></div>
+  <p>Here <i>x</i><sup>‡</sup> is the position of the top (0 is the reactant, 1 the product) and ΔG<sup>‡</sup><sub>0</sub> is the barrier of the same reaction with ΔG = 0. For a strongly downhill reaction, <i>x</i><sup>‡</sup> is below one half: an <em>early</em> transition state that looks like the reactant. For a strongly uphill one it is above one half: a <em>late</em> state that looks like the product. In this model the barrier also shrinks as the reaction gets more downhill, until ΔG reaches −4ΔG<sup>‡</sup><sub>0</sub>, where the barrier is gone.</p>
+</section>
+
+<section id="s-ctl">
+  <h2>9 · Kinetic or thermodynamic control: two products, one start</h2>
+  <p>Sometimes one start has two exits. One exit has a lower hill. The other exit leads to a lower valley. Which product do you collect? It depends on how hot it is and how long you wait. Set the temperature, then scrub the time.</p>
+  <div class="demo">
+    <div class="boards">
+      <div class="board flat"><canvas id="c9a" aria-label="Free energy profile with two products from one intermediate"></canvas></div>
+      <div class="board flat"><canvas id="c9b" aria-label="Product fractions against logarithm of time"></canvas></div>
+    </div>
+    <div class="side">
+      <label class="ctl"><span class="lab m4">T</span><input type="range" id="s9T" min="150" max="450" step="1" value="195" aria-label="Temperature in kelvin"><output id="s9Tv">195</output></label>
+      <label class="ctl wide"><span class="lab m1">log t</span><input type="range" id="s9t" min="-12" max="10" step="0.1" value="-3" aria-label="Base ten logarithm of time in seconds"><output id="s9tv">-3</output></label>
+      <div class="sci-eq small" id="tex9"></div>
+      <p class="read" id="r9"></p>
+      <p class="hint">Illustrative energies in kJ/mol, measured from the intermediate: P1 barrier 15, P2 barrier 19, P1 at −45, P2 at −50. Time is in seconds.</p>
+    </div>
+  </div>
+  <p>The classic case is hydrogen bromide adding to 1,3-butadiene. The first step puts H on a terminal carbon and leaves a positively charged allylic intermediate, spread over two carbons. The bromide can then bond at either carbon. Bonding at the nearer carbon gives the <b>1,2-adduct</b> (3-bromobut-1-ene). Bonding at the far carbon gives the <b>1,4-adduct</b> (1-bromobut-2-ene). The 1,2-adduct forms faster: it is the <b>kinetic product</b>. The 1,4-adduct has the more substituted double bond and is more stable: it is the <b>thermodynamic product</b>. The textbook result at 0 °C is mostly 1,2 (about 70 %); warmed to about 40 °C and left to equilibrate it is mostly 1,4 (about 85 %). In the figure P1 stands for the 1,2-adduct and P2 for the 1,4-adduct. The figure's energies are illustrative, chosen so the equilibrium mix at 313 K is mostly 1,4, with about 13 % 1,2.</p>
+  <div class="sci-eq" data-tex="\frac{[\mathrm{P_1}]}{[\mathrm{P_2}]}\bigg|_{\text{early}}=\frac{k_1}{k_2}=e^{-(\class{m2}{\Delta G^{\ddagger}_1}-\class{m2}{\Delta G^{\ddagger}_2})/RT}\qquad\qquad \frac{[\mathrm{P_1}]}{[\mathrm{P_2}]}\bigg|_{\text{eq}}=e^{-(G_1-G_2)/RT}"></div>
+  <p>Cold and early, only the heights of the two hills matter, because nothing comes back. Hot and late, the products pass back over their hills many times and settle by their levels. In between, the mix drifts from the first ratio to the second. The curve in the lower figure shows this drift. Scrub the time at 195 K: the first ratio holds for about the first 100 s, and by about 10<sup>5</sup> s the second has taken over.</p>
+</section>
+
+<section id="s-atp">
+  <h2>10 · Coupling: paying for an uphill step with a downhill one</h2>
+  <p>A cell has to run many uphill reactions. It does so by attaching them to one that is far downhill. The figure adds three diagrams: the uphill step, the downhill step, and the sum. Free energies of reactions that are added together simply add.</p>
+  <div class="demo">
+    <div class="boards"><div class="board wide"><canvas id="c10" aria-label="Uphill reaction plus ATP hydrolysis equals a net downhill coupled reaction"></canvas></div></div>
+    <div class="side">
+      <div class="seg" id="s10C" role="group" aria-label="Coupling"><button type="button" data-v="on" class="on">Coupled to ATP</button><button type="button" data-v="off">Alone</button></div>
+      <label class="ctl wide"><span class="lab m5">uphill ΔG°′</span><input type="range" id="s10G" min="0" max="40" step="0.1" value="13.8" aria-label="Standard free energy of the uphill step in kJ per mole"><output id="s10Gv">13.8</output></label>
+      <label class="ctl wide"><span class="lab m6">log Q</span><input type="range" id="s10Q" min="-6" max="0" step="0.1" value="-3.8" aria-label="Base ten logarithm of the ATP hydrolysis reaction quotient"><output id="s10Qv">-3.8</output></label>
+      <div class="sci-eq small" id="tex10"></div>
+      <p class="read" id="r10"></p>
+      <p class="hint">Default: glucose + P<sub>i</sub> to glucose 6-phosphate, ΔG°′ = +13.8 kJ/mol. ATP + H<sub>2</sub>O to ADP + P<sub>i</sub>, ΔG°′ = −30.5 kJ/mol. At 298.15 K.</p>
+    </div>
+  </div>
+  <p>The hydrolysis of ATP to ADP and phosphate has ΔG°′ of about −30.5 kJ/mol at pH 7 (the prime means biochemical standard conditions). Glucose plus phosphate going to glucose 6-phosphate is uphill by +13.8 kJ/mol. Done through ATP, the sum is −16.7 kJ/mol, so the equilibrium constant is multiplied by e<sup>30.5/<i>RT</i></sup>, about 2 × 10<sup>5</sup>, compared with the step alone. The cell does not do the two as separate events. An enzyme moves the phosphate from ATP to glucose, so the two diagrams really are summed along one path.</p>
+  <div class="sci-eq" data-tex="\class{m5}{\Delta G^{\circ\prime}_{\mathrm{net}}}=\Delta G^{\circ\prime}_{1}+\Delta G^{\circ\prime}_{\mathrm{ATP}}\qquad\qquad K_{\mathrm{net}}=K_1K_{\mathrm{ATP}}\qquad\qquad \Delta G_{\mathrm{ATP}}=\Delta G^{\circ\prime}_{\mathrm{ATP}}+RT\ln\class{m6}{Q}"></div>
+  <p>The second slider ties back to section 2. Inside a cell, ATP is kept far from equilibrium with ADP and phosphate: <i>Q</i> = [ADP][P<sub>i</sub>]/[ATP] is tiny, so <i>RT</i> ln <i>Q</i> is large and negative, and the real ΔG for ATP hydrolysis is much more negative than −30.5 kJ/mol (the figure's default of about 10<sup>−3.8</sup> M gives about −52 kJ/mol). The cell does not spend the standard value. It spends the actual ΔG.</p>
+</section>
+
+<section id="s-quiz">
+  <h2>11 · Reading real diagrams</h2>
+  <p>Five sketched diagrams. Read each one, choose an answer, and the explanation follows with the numbers. The rules are the ones above: the <em>heights from the reactant</em> set the speeds, the <em>levels</em> set where it ends up, and in a cycle the energetic span sets the pace.</p>
+  <p class="score" id="qScore" aria-live="polite">Score: 0 of 0</p>
+  <div class="quiz" id="quiz"></div>
+</section>
+
+<section id="s-refs">
+  <h2>Sources and checks</h2>
+  <ul class="refs">
+    <li>H. Eyring, “The activated complex in chemical reactions”, <i>The Journal of Chemical Physics</i> 3 (1935) 107–115: the rate constant <i>k</i> = (<i>k</i><sub>B</sub><i>T</i>/<i>h</i>) e<sup>−ΔG‡/<i>RT</i></sup>.</li>
+    <li>G. S. Hammond, “A correlation of reaction rates”, <i>Journal of the American Chemical Society</i> 77 (1955) 334–338: the postulate of section 8.</li>
+    <li>S. Kozuch and S. Shaik, “How to conceptualize catalytic cycles? The energetic span model”, <i>Accounts of Chemical Research</i> 44 (2011) 101–110: the energetic span of section 6.</li>
+    <li>Textbook values, not cited to one source: ΔG° of diamond to graphite (−2.9 kJ/mol at 298 K), ATP hydrolysis (ΔG°′ ≈ −30.5 kJ/mol), the phosphorylation of glucose (+13.8 kJ/mol) and the product mix of HBr and 1,3-butadiene. All other energies in the figures are illustrative and said so.</li>
+    <li>Every number and formula on this page is computed in physics.js and checked again by tests.mjs, including the energetic-span formula against a direct steady-state solution of the cycle.</li>
+  </ul>
+</section>
+</article>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
