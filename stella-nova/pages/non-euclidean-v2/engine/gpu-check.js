@@ -80,7 +80,7 @@ for (const [key] of SPACES) {
   if (ONLY && key !== ONLY) continue;
   const Wd = buildSpace(key, 7);
   R1.setWorld(Wd); R2.setWorld(Wd);
-  const o = { scale: 1, maxHops: Math.max(16, Wd.maxHops || 0), ao: true, time: 1, animate: true };
+  const o = { scale: 1, maxHops: Math.max(16, Wd.maxHops || 0), ao: true, time: 1, animate: true, motion: false };
   const cams = [0, 1, 2, 3].map(k => camAt(Wd.spawn.p, Wd.spawn.yaw + k * Math.PI / 2));
   R1.frame(cams[0], [], o); await sync(R1); const a = await readback(c1);
   R2.frame(cams[0], [], o); await sync(R2); const b = await readback(c2);

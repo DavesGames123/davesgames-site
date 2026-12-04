@@ -59,7 +59,7 @@ for (const theme of THEME_KEYS) {
   const gen = performance.now() - t0;
   R.setWorld(Wd);
   const cam = yaw => camAt([Wd.spawn.p[0], Wd.spawn.p[1] + 1.6, Wd.spawn.p[2]], yaw, -0.05);
-  const o = { scale: 1, maxHops: 16, ao: true, time: 1, animate: true };
+  const o = { scale: 1, maxHops: 16, ao: true, time: 1, animate: true, motion: false };
   const views = [[Wd.spawn.yaw, ''], [Wd.spawn.yaw + 2.0, '-b']];
   const ms = [];
   for (const [yaw, suf] of views) {
