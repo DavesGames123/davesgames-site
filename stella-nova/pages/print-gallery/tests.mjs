@@ -237,9 +237,10 @@ async function bootChild(mode) {
   const gl = new Proxy({}, { get(t, k) {
     if (k === 'drawArrays') return () => { calls.draw++; };
     if (k === 'getExtension') return () => null;
+    if (k === 'shaderSource') return (s, src) => { (calls.srcs = calls.srcs || []).push(src); };
     if (k === 'getProgramParameter') return () => !calls.failLink;
     if (k === 'getUniformLocation') return (p, n) => ({ n });
-    if (k === 'uniform1i') return (l, v) => { if (l && l.n === 'uMode') calls.modes.add(v); if (l && l.n === 'uPhoto' && v) calls.photo++; };
+    if (k === 'uniform1i') return (l, v) => { if (l && l.n === 'uSS') (calls.ssSeen = calls.ssSeen || []).push(v); if (l && l.n === 'uMode') calls.modes.add(v); if (l && l.n === 'uPhoto' && v) calls.photo++; };
     if (k === 'uniform1f') return (l, v) => { if (l && l.n === 'uT') calls.ts.add(Math.round(v * 1000)); if (l && l.n === 'uGrid') calls.lastU.grid = v; if (l) calls.lastU[l.n] = v; };
     if (k === 'generateMipmap') return () => { calls.mip = (calls.mip || 0) + 1; };
     if (typeof k === 'string' && k.startsWith('create')) return () => ({});
@@ -250,8 +251,10 @@ async function bootChild(mode) {
   w.HTMLCanvasElement.prototype.getContext = function (kind) { if (kind === 'webgl2') return mode === 'gl' ? gl : null; return ctx2; };
   w.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, width: 640, height: 400, right: 640, bottom: 400 });
   w.ResizeObserver = class { constructor(f) { this.f = f; } observe() { Promise.resolve().then(() => this.f([])); } disconnect() {} };
-  w.IntersectionObserver = class { constructor(f) { this.f = f; } observe(el) { Promise.resolve().then(() => this.f([{ target: el, isIntersecting: true }])); } disconnect() {} };
-  w.MathJax = { tex2svgPromise: async t => { tex.add(t); const c = doc.createElement('mjx-container'); c.innerHTML = '<svg></svg>'; return c; } };
+  // canvases report on screen; TeX boxes report off screen (the page must load them by section, not all at load)
+  const ios = [];
+  w.IntersectionObserver = class { constructor(f, o) { this.f = f; this.o = o; ios.push(this); } observe(el) { this.el = (this.el || []).concat(el); if (el.tagName === 'CANVAS') Promise.resolve().then(() => this.f([{ target: el, isIntersecting: true }])); } unobserve() {} disconnect() {} };
+  w.MathJax = { tex2svgPromise: async t => { tex.add(t); calls.texN = (calls.texN || 0) + 1; if (!calls.draw && !calls.put) calls.texEarly = (calls.texEarly || 0) + 1; const c = doc.createElement('mjx-container'); c.innerHTML = '<svg></svg>'; return c; } };
   const raf = [];
   w.requestAnimationFrame = f => { raf.push(f); return raf.length; };
   w.cancelAnimationFrame = () => {};
@@ -265,8 +268,24 @@ async function bootChild(mode) {
   const tick = ms => new Promise(res => setTimeout(res, ms));
   await tick(60);
   ck(!errors.length, 'main.js boots' + (errors.length ? ': ' + errors.join('; ') : ''));
+  const texAtBoot = calls.texN || 0;
   frames(30);
+  await tick(60);
+  // load budget: no TeX before the first picture; only the stage boxes right after; the rest by section
+  const stageTex = doc.querySelectorAll('#stage [data-tex]').length;
+  ck(!calls.texEarly, `no TeX block typeset before the first frame (${calls.texEarly || 0}; ${texAtBoot} at boot)`);
+  ck((calls.texN || 0) <= stageTex + 4 && doc.querySelectorAll('[data-tex]').length > 50, `after the first frames only the stage boxes are typeset: ${calls.texN || 0} of ${doc.querySelectorAll('[data-tex]').length} (stage has ${stageTex})`);
+  { // a TeX box that scrolls near the screen gets typeset
+    const n0 = calls.texN || 0, far = [...doc.querySelectorAll('#doc [data-tex]')].find(e => !e.closest('#stage'));
+    for (const io of ios) if (io.o && io.o.rootMargin && (io.el || []).includes(far)) io.f([{ target: far, isIntersecting: true }]);
+    await tick(80);
+    ck((calls.texN || 0) === n0 + 1, 'a TeX box that nears the screen is typeset on its own');
+  }
+  ck(ios.some(io => io.o && /800px/.test(io.o.rootMargin || '')), 'TeX boxes are observed with an 800 px look-ahead');
   if (mode === 'gl') {
+    const fr = (calls.srcs || []).filter(s => /precision/.test(s));
+    ck(fr.length === 2 && /#define STAGE_ONLY/.test(fr[0]) && !/#define STAGE_ONLY/.test(fr[1]) && fr[0].length === fr[1].length + 19, `the stage compiles its own stage-only program; the side view compiles the full one (${fr.length} fragment shaders)`);
+    ck(calls.ssSeen && calls.ssSeen[0] === 1, `the first frame uses 1 sub-sample per pixel (uSS ${[...(calls.ssSeen || [])].slice(0, 4)})`);
     ck(calls.draw >= 2 && calls.modes.has(0) && calls.modes.has(1), `the stage and the side view draw (${calls.draw} draw calls, modes ${[...calls.modes]})`);
     ck(doc.getElementById('fallback').hidden === true, 'no fallback notice when WebGL2 is there');
   } else {
@@ -301,6 +320,18 @@ async function bootChild(mode) {
     if (mode === 'gl') ck(calls.mip >= 1 && calls.lastU.uPhoto === 1 && !$('photoReset').hidden, 'a chosen photo is uploaded as a mipmapped texture and drawn, with a way back');
     else ck(/WebGL2/.test($('photoNote').textContent), 'with no WebGL2 the photo input says so');
     $('photoReset').click();
+    // figures off screen do not ask for frames
+    {
+      const cvIo = ios.find(io => !(io.o && io.o.rootMargin)), cvs = [$('mainCv'), $('sideCv')];
+      frames(5, 30000);
+      cvIo.f(cvs.map(target => ({ target, isIntersecting: false })));
+      frames(raf.length + 2, 31000); const d0 = calls.draw;
+      frames(50, 32000); const r0 = raf.length;
+      ck(calls.draw === d0 && r0 === 0, `both canvases off screen: no draws, no frame requested (${calls.draw - d0} draws, ${r0} frames queued)`);
+      cvIo.f(cvs.map(target => ({ target, isIntersecting: true })));
+      ck(raf.length >= 1, 'a canvas that scrolls back asks for a frame');
+      frames(6, 40000);
+    }
     // saver
     const labels = [];
     const res = w.snSaver.enter({ seed: 7, calm: 0.5, label: l => labels.push(l) });
@@ -326,6 +357,8 @@ async function bootChild(mode) {
   } catch (e) { ck(false, 'controls or saver: ' + (e && e.stack || e)); }
   // generated TeX of the readouts
   const m = await import('./main.js');
+  ck(m.DPR_CAP === 1.5 && m.bufferSize(800, 500, 3, 1, 2e6)[0] === 1200 && m.bufferSize(800, 500, 1, 1, 2e6)[0] === 800, `DPR is capped at 1.5 (800 px wide at DPR 3 gives ${m.bufferSize(800, 500, 3, 1, 2e6)[0]} px)`);
+  { const [bw, bh] = m.bufferSize(1800, 1100, 2, 1, m.MAX_PX); ck(bw * bh <= m.MAX_PX * 1.01 && bw / bh > 1.6 && bw / bh < 1.65, `a large retina stage is capped at about 2 M px (${bw} x ${bh} = ${(bw * bh / 1e6).toFixed(2)} M, aspect kept)`); }
   for (const [t, l] of [[0, Math.log(256)], [1, Math.log(256)], [0.5, Math.log(256)], [1, Math.log(64)], [0.3, Math.log(4096)]]) { tex.add(m.alphaTexOf(t, l)); tex.add(m.symTexOf(t, l)); }
   console.log('RESULT ' + JSON.stringify({ checks, tex: [...tex] }));
 }

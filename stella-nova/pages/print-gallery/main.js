@@ -27,7 +27,7 @@
 // ============================================================================
 import * as E from './engine.js';
 import { Gl } from './shader.js';
-import { typeset, typesetAll } from '../../lib/sci-math.js';
+import { typeset } from '../../lib/sci-math.js';
 import { installSaver } from './saver.js';
 
 const $ = id => document.getElementById(id);
@@ -37,27 +37,50 @@ const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: redu
 const st = {
   t: 0, lnr: Math.log(E.R_ESCHER), s: 0, zoom: !reduce, secs: 16, grid: 0, gridTo: 0,
   photo: false, view: 'plane', lat: 1, spin: !reduce, rot: [0.6, 0.95], morph: null,
-  saver: false, q: 1, ss: 2, ema: 16,
+  saver: false, q: 1, ss: 1, ema: 16, frames: 0, input: 0,
 };
+// Load budget. The first frames use 1 sample per pixel; 2x2 starts after
+// WARM_FRAMES and drops back to 1 for 300 ms after a slider move. The buffer
+// is capped at DPR 1.5 and at MAX_PX pixels (stage) or SIDE_PX (side view).
+export const DPR_CAP = 1.5, MAX_PX = 2e6, SIDE_PX = 1.2e6, WARM_FRAMES = 40;
+export function bufferSize(w, h, dpr, q, maxPx) {
+  let k = Math.min(dpr, DPR_CAP) * q;
+  if (w * h * k * k > maxPx) k = Math.sqrt(maxPx / (w * h));
+  return [Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k))];
+}
 
 // ---- the views ------------------------------------------------------------------
-function makeView(cv) {
-  const v = { cv, gl: null, dirty: true, visible: true, still: 0 };
-  try {
-    v.gl = new Gl(cv);
-    cv.addEventListener('webglcontextlost', e => { e.preventDefault(); v.gl = null; v.lost = true; setFallback(); });
-  } catch (e) { v.gl = null; }
+// The stage compiles a program with the stage view only. The side view gets
+// its own context later (see ensureSide), after the stage is on screen.
+function makeView(cv, opts, lazy) {
+  const v = { cv, gl: null, dirty: true, visible: true, still: 0, opts, tried: false };
+  if (!lazy) openGl(v);
   return v;
 }
-const main = makeView($('mainCv'));
-const side = makeView($('sideCv'));
+function openGl(v) {
+  v.tried = true;
+  try {
+    v.gl = new Gl(v.cv, v.opts);
+    if (v.opts.stage) v.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); v.gl = null; v.lost = true; setFallback(); });
+  } catch (e) { v.gl = null; }
+}
+const main = makeView($('mainCv'), { stage: true }, false);
+const side = makeView($('sideCv'), {}, true);
+let frameDone = false, onFrame = null;       // first picture on screen
+const firstFrame = new Promise(res => { onFrame = res; });
+function shown() { if (!frameDone) { frameDone = true; onFrame(); } }
+function ensureSide() {
+  if (side.tried || cpuMode || !side.visible) return;
+  if (main.gl && !main.gl.ready) return;
+  openGl(side);
+}
 let cpuMode = !main.gl;
 function setFallback() { cpuMode = true; $('fallback').hidden = false; cpuPaint(); kick(); }
 if (cpuMode) $('fallback').hidden = false;
 
 function fit(v) {
-  const r = v.cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2) * st.q;
-  const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
+  const r = v.cv.getBoundingClientRect();
+  const [w, h] = bufferSize(r.width, r.height, window.devicePixelRatio || 1, st.q, v === main ? MAX_PX : SIDE_PX);
   if (v.cv.width !== w || v.cv.height !== h) { v.cv.width = w; v.cv.height = h; v.dirty = true; }
 }
 
@@ -73,7 +96,7 @@ function sideParams(ss) {
 }
 
 // ---- frame loop -------------------------------------------------------------------
-let raf = 0, last = 0;
+let raf = 0, last = 0, sharpTimer = 0;
 const animating = () => !!st.morph || (st.zoom && !st.saver) || (st.view === 'donut' && st.spin && side.visible);
 function kick() { if (!raf && !st.saver) raf = requestAnimationFrame(tick); }
 function markDirty() { main.dirty = side.dirty = true; kick(); }
@@ -81,6 +104,9 @@ function markDirty() { main.dirty = side.dirty = true; kick(); }
 function tick(now) {
   raf = 0;
   if (st.saver || document.hidden) return;
+  if (!main.visible && !side.visible) { last = 0; return; }     // nothing on screen: no frames until it scrolls back
+  st.frames++;
+  if (st.ss < 2 && st.frames > WARM_FRAMES && !st.lowered) st.ss = 2;
   const dt = clamp((now - (last || now)) / 1000, 0, 0.1); last = now;
   if (st.morph) {
     st.morph.u = Math.min(1, st.morph.u + dt / st.morph.dur);
@@ -93,20 +119,24 @@ function tick(now) {
   if (st.view === 'donut' && st.spin && side.visible) { st.rot[0] += dt * 0.35; side.dirty = true; }
   if (Math.abs(st.grid - st.gridTo) > 1e-3) { st.grid += (st.gridTo - st.grid) * Math.min(1, dt * 9); main.dirty = true; } else st.grid = st.gridTo;
   const moving = animating() || st.grid !== st.gridTo;
+  const busy = now - st.input < 300;                 // a slider is moving: keep the frames cheap
+  const ssNow = busy ? 1 : st.ss;
+  ensureSide();
   if (!cpuMode && main.gl && main.visible && main.dirty) {
     fit(main);
     if (main.gl.poll() || main.gl.failed) {
       if (main.gl.failed) { main.gl = null; setFallback(); }
-      else { main.gl.draw(mainParams(moving ? st.ss : 3)); main.dirty = false; }
+      else { main.gl.draw(mainParams(moving || busy ? ssNow : 3)); main.dirty = false; shown(); }
     }
     else main.dirty = true;
     adapt(now, moving);
-  } else if (cpuMode && main.dirty) { cpuPaint(); main.dirty = false; }
+  } else if (cpuMode && main.dirty) { cpuPaint(); main.dirty = false; shown(); }
   if (side.gl && side.visible && side.dirty) {
     fit(side);
-    if (side.gl.poll()) { side.gl.draw(sideParams(moving ? Math.min(st.ss, 2) : 3)); side.dirty = false; }
+    if (side.gl.poll()) { side.gl.draw(sideParams(moving || busy ? Math.min(ssNow, 2) : 3)); side.dirty = false; }
     else if (side.gl.failed) side.gl = null; else side.dirty = true;
   }
+  if (busy) { clearTimeout(sharpTimer); sharpTimer = setTimeout(markDirty, 320); }   // the sharp frame after the slider rests
   if (moving || main.dirty || side.dirty) kick();
 }
 // A frame time above about 24 ms lowers the sub-samples, then the buffer.
@@ -116,14 +146,14 @@ function adapt(now, moving) {
   if (lastNow) {
     const d = now - lastNow; st.ema += (Math.min(d, 120) - st.ema) * 0.08;
     if (st.ema > 26) { slow++; fast = 0; } else if (st.ema < 18) { fast++; slow = 0; } else slow = fast = 0;
-    if (slow > 40) { slow = 0; if (st.ss > 1) st.ss--; else st.q = Math.max(0.55, st.q - 0.1); main.dirty = side.dirty = true; }
-    if (fast > 400 && (st.q < 1 || st.ss < 2)) { fast = 0; if (st.q < 1) st.q = Math.min(1, st.q + 0.1); else st.ss = 2; main.dirty = true; }
+    if (slow > 40) { slow = 0; st.lowered = true; if (st.ss > 1) st.ss--; else st.q = Math.max(0.55, st.q - 0.1); main.dirty = side.dirty = true; }
+    if (fast > 400 && (st.q < 1 || st.ss < 2)) { fast = 0; if (st.q < 1) st.q = Math.min(1, st.q + 0.1); else { st.ss = 2; st.lowered = false; } main.dirty = true; }
   }
   lastNow = now;
 }
 
 if (window.IntersectionObserver) {
-  const io = new IntersectionObserver(es => { for (const e of es) { const v = e.target === main.cv ? main : side; v.visible = e.isIntersecting; if (v.visible) { v.dirty = true; kick(); } } });
+  const io = new IntersectionObserver(es => { for (const e of es) { const v = e.target === main.cv ? main : side; v.visible = e.isIntersecting; if (v.visible) { v.dirty = true; last = 0; kick(); } } });
   io.observe(main.cv); io.observe(side.cv);
 }
 if (window.ResizeObserver) {
@@ -154,9 +184,9 @@ function syncTw() { $('tw').value = String(st.t); $('twVal').textContent = st.t.
 function syncRr() { $('rr').value = String(st.lnr); $('rrVal').textContent = String(Math.round(Math.exp(st.lnr))); }
 function syncZoom() { $('zoomBtn').textContent = st.zoom ? 'Pause zoom' : 'Play zoom'; $('zoomPos').value = String(Math.round(st.s * 1000)); }
 
-$('tw').addEventListener('input', e => { st.morph = null; st.t = +e.target.value; $('twVal').textContent = st.t.toFixed(3); readoutsSoon(); markDirty(); });
-$('rr').addEventListener('input', e => { st.lnr = +e.target.value; $('rrVal').textContent = String(Math.round(Math.exp(st.lnr))); readoutsSoon(); markDirty(); });
-$('zoomPos').addEventListener('input', e => { st.zoom = false; st.s = +e.target.value / 1000; syncZoom(); markDirty(); });
+$('tw').addEventListener('input', e => { st.input = performance.now(); st.morph = null; st.t = +e.target.value; $('twVal').textContent = st.t.toFixed(3); readoutsSoon(); markDirty(); });
+$('rr').addEventListener('input', e => { st.input = performance.now(); st.lnr = +e.target.value; $('rrVal').textContent = String(Math.round(Math.exp(st.lnr))); readoutsSoon(); markDirty(); });
+$('zoomPos').addEventListener('input', e => { st.input = performance.now(); st.zoom = false; st.s = +e.target.value / 1000; syncZoom(); markDirty(); });
 $('zoomBtn').addEventListener('click', () => { st.zoom = !st.zoom; last = 0; syncZoom(); markDirty(); });
 $('spd').addEventListener('input', e => { st.secs = +e.target.value; $('spdVal').textContent = st.secs + ' s'; });
 $('presetStraight').addEventListener('click', () => { st.morph = null; st.t = 0; syncTw(); readoutsSoon(); markDirty(); });
@@ -230,6 +260,44 @@ let rdTimer = 0;
 function readouts() { typeset($('alphaTex'), alphaTexOf(st.t, st.lnr), { display: false }); typeset($('symTex'), symTexOf(st.t, st.lnr), { display: false }); }
 function readoutsSoon() { clearTimeout(rdTimer); rdTimer = setTimeout(readouts, 110); }
 
+// ---- TeX load: none before the first picture, then by section ---------------------------
+// MathJax (2 MB) loads and typesets only after the first frame is drawn. The
+// stage boxes come first, then each box as it nears the screen (800 px early),
+// at most TEX_SLICE_MS of work per slice. After TEX_IDLE_MS the rest drain one
+// box per idle slice, so a reader who only scrolls still gets every formula.
+export const TEX_SLICE_MS = 8, TEX_IDLE_MS = 2500;
+const texWait = new Set(), texWork = [];
+let texBusy = false;
+const yieldIdle = () => new Promise(res => (window.requestIdleCallback ? window.requestIdleCallback(() => res(), { timeout: 200 }) : setTimeout(res, 16)));
+function texPush(el) { if (texWait.delete(el)) { texWork.push(el); texPump(); } }
+async function texPump() {
+  if (texBusy) return;
+  texBusy = true;
+  await firstFrame;
+  while (texWork.length) {
+    const t0 = performance.now();
+    while (texWork.length && performance.now() - t0 < TEX_SLICE_MS) {
+      const el = texWork.shift();
+      await typeset(el, el.dataset.tex, { display: !('inline' in el.dataset) });
+    }
+    if (texWork.length) await yieldIdle();
+  }
+  texBusy = false;
+}
+function scheduleTex() {
+  const els = [...$('doc').querySelectorAll('[data-tex]')];
+  for (const el of els) texWait.add(el);
+  for (const el of els) if (el.closest('#stage')) texPush(el);          // the controls and readouts, first
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); texPush(e.target); } }, { rootMargin: '800px 0px' });
+    for (const el of els) if (texWait.has(el)) io.observe(el);
+  }
+  setTimeout(async function drain() {
+    await firstFrame;
+    for (const el of [...texWait]) { texPush(el); await yieldIdle(); }
+  }, TEX_IDLE_MS);
+}
+
 // ---- numeric curvature check -------------------------------------------------------------------
 $('curvBtn').addEventListener('click', () => {
   const pts = [[0.8, 0.3], [1.7, -0.9], [-2.2, 1.4], [0.35, 2.6], [-1.1, -1.9]];
@@ -244,7 +312,8 @@ $('curvBtn').addEventListener('click', () => {
 
 // ---- boot ---------------------------------------------------------------------------------------
 syncTw(); syncRr(); syncZoom(); $('spdVal').textContent = st.secs + ' s';
-typesetAll($('doc')).then(readouts);
+scheduleTex();
+firstFrame.then(readouts);
 if (cpuMode) cpuPaint();
 markDirty();
 if (!reduce) setTimeout(() => { if (st.t === 0 && !st.morph && !st.saver) { st.morph = { a: 0, b: 1, u: 0, dur: 6 }; last = 0; kick(); } }, 900);
