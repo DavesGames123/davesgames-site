@@ -763,7 +763,7 @@ requestAnimationFrame(frame);
 const ready = boot3d();
 // the felt scan on the 2D cloth too (no image: the plain colour)
 try { const img = new Image(); img.onload = () => D.setFelt(img); img.src = new URL('./artwork/felt-color.jpg', import.meta.url).href; } catch (e) { /* none */ }
-addEventListener('pagehide', () => { APP.paused = true; });
+addEventListener('pagehide', (e) => { APP.paused = true; if (!e.persisted && V && V.dispose) { try { V.dispose(); } catch (err) { /* gone */ } } });
 
 window.__pool = {
   APP, T, D, maths, get V() { return V; }, ready,

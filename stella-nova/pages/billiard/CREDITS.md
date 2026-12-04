@@ -13,3 +13,9 @@ tex/ (tex/CREDITS.md, also CC0).
 
 Fetched on 2026-10-18 from the ambientCG API (1K JPG sets), with a site
 User-Agent.
+
+## Reflections (procedural, no image)
+
+The room that the balls and rails reflect is built in code (view/scene3d.js,
+function buildEnvironment): a ceiling, walls, three lamp shades and a dim
+window, turned into a PMREM cube. No photo or HDR is used, so no licence applies.
