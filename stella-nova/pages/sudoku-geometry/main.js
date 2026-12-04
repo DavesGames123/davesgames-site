@@ -10,6 +10,9 @@
 //    gurthWidget   a half-turn symmetric puzzle, sigma, the centre cell
 //    peerWidget    the 20 neighbours of a tapped cell
 //  The TeX readouts go through lib/sci-math.js (MathJax SVG).
+//  Section groups (sections/*.js, HTML is static in index.html) load lazily:
+//  see LAZY at the end of the boot. Each module typesets its own
+//  [data-mathjax-lazy] sections, so the boot skips them.
 //
 //  GREP MAP
 //    grep -n 'function lambdaTex'    a weighting as TeX
@@ -17,11 +20,12 @@
 //    grep -n 'function setWidget'    widget 2
 //    grep -n 'function gurthWidget'  widget 3
 //    grep -n 'function peerWidget'   widget 4
+//    grep -n 'LAZY'                  lazy section modules
 //    grep -n 'window.snSaver'        the screensaver hook
 // ============================================================================
 import * as E from './engine.js';
 import { GridView, drawGrid, COL } from './grid.js';
-import { typeset, typesetAll } from '../../lib/sci-math.js';
+import { typeset } from '../../lib/sci-math.js';
 
 const $ = id => document.getElementById(id);
 const seed = (Date.now() & 0xffffff) + 1;
@@ -222,11 +226,34 @@ function peerWidget() {
 }
 
 // ---- boot ---------------------------------------------------------------------------
-typesetAll(document.getElementById('doc'));
+// TeX in [data-mathjax-lazy] sections is typeset by the section module.
+for (const el of $('doc').querySelectorAll('[data-tex]'))
+  if (!el.closest('[data-mathjax-lazy]')) typeset(el, el.dataset.tex, { display: !('inline' in el.dataset) });
 ringWidget();
 setWidget();
 gurthWidget();
 peerWidget();
+
+// ---- lazy section modules ---------------------------------------------------------
+// LAZY: [root selector, module]. When a root nears the screen (600 px), import
+// the module once and call mount(root). Without IntersectionObserver, mount
+// after the first paint.
+const LAZY = [
+  ['.sid-root', './sections/set-identities.js'],
+];
+function lazyMount(sel, mod) {
+  const root = document.querySelector(sel);
+  if (!root) return;
+  let done = false;
+  const go = async () => {
+    if (done) return; done = true;
+    try { (await import(mod)).mount(root); } catch (e) { console.warn('sudoku-geometry: section ' + mod + ' failed', e); }
+  };
+  if (typeof IntersectionObserver !== 'function') { setTimeout(go, 0); return; }
+  const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); go(); } }, { rootMargin: '600px 0px' });
+  io.observe(root);
+}
+for (const [sel, mod] of LAZY) lazyMount(sel, mod);
 
 // ---- screensaver ------------------------------------------------------------------
 // Shots: each preset of the builder, the houses added one at a time, and a
