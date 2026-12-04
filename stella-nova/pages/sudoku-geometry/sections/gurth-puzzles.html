@@ -1,0 +1,156 @@
+<!-- Sudoku geometry: worked puzzles. Inject into index.html, then call mount(rootEl) from sections/gurth-puzzles.js. Every class is gp- prefixed (sections/gurth-puzzles.css). -->
+<div class="gp-root">
+<section class="gp-sec" id="gp-a1" data-puzzle="A1" data-mathjax-lazy>
+  <h2 class="gp-h2">Gurth’s symmetry theorem: puzzles</h2>
+  <h3 class="gp-h3">Gurth example 1: σ fixes 5</h3>
+  <p class="gp-p">A puzzle with 26 clues and one solution. The clues are symmetric under a half turn and the digit involution σ below: a clue <i>d</i> at a cell has the clue σ(<i>d</i>) at the opposite cell. The centre is blank.</p>
+  <div class="gp-tex" data-tex="\textbf{Gurth.}\quad P(\rho c)=\sigma(P(c))\ \text{for all clues, one solution }x\ \Longrightarrow\ x(\rho c)=\sigma(x(c))\ \text{for every cell },\qquad \rho(r,c)=(10-r,10-c)"></div>
+  <div class="gp-tex" data-tex="\text{Here }\sigma=\class{m1}{(1\,9)}\class{m2}{(2\,8)}\class{m4}{(3\,7)}\class{m6}{(4\,6)}\,\class{m5}{(5)},\qquad \sigma^{2}=\mathrm{id},\qquad \text{so}\quad x(5,5)=5"></div>
+  
+  <figure class="gp-fig">
+    <div class="gp-board"><canvas class="gp-cv" aria-label="Half-turn symmetric sudoku puzzle A1"></canvas></div>
+    <div class="gp-side">
+      <ul class="gp-legend gp-pairs" aria-label="Digit pairs of sigma, same colours as the digits in the grid"></ul>
+      <div class="gp-ctrl" role="group" aria-label="Steps">
+        <button type="button" class="gp-btn gp-prev">Previous</button>
+        <span class="gp-count"></span>
+        <button type="button" class="gp-btn gp-next">Next</button>
+      </div>
+      <p class="gp-text" aria-live="polite"></p>
+      <div class="gp-tex gp-steptex"></div>
+      <ul class="gp-legend gp-sets" aria-label="Highlighted cells in this step"></ul>
+    </div>
+  </figure>
+  <ul class="gp-deduce" aria-label="Deductions">
+    <li class="gp-d-clues"></li>
+    <li class="gp-d-centre"></li>
+    <li class="gp-d-mirror"></li>
+  </ul>
+  <div class="gp-proof">
+    <p><i>Proof.</i> Put <i>y</i>(<i>c</i>) = σ<sup>−1</sup>(<i>x</i>(ρ(<i>c</i>))). The half turn ρ maps houses to houses and σ<sup>−1</sup> is a bijection of the digits, so <i>y</i> is a solved grid.</p>
+    <div class="gp-tex" data-tex="y(c)=\sigma^{-1}\bigl(x(\rho(c))\bigr)=\sigma^{-1}\bigl(P(\rho(c))\bigr)=\sigma^{-1}\bigl(\sigma(P(c))\bigr)=P(c)\quad\text{on every clue }c"></div>
+    <p>So <i>y</i> solves the puzzle, and uniqueness gives <i>y</i> = <i>x</i>, that is <i>x</i>(ρ(<i>c</i>)) = σ(<i>x</i>(<i>c</i>)). Now let σ(<i>f</i>) = <i>f</i> and let <i>c</i> be the cell of box 5 that holds <i>f</i>. Then ρ(<i>c</i>) is in box 5 and holds σ(<i>f</i>) = <i>f</i>, so it is the same cell:</p>
+    <div class="gp-tex" data-tex="x(c)=5,\quad c\in B_5\ \Longrightarrow\ x(\rho(c))=\sigma(5)=5,\ \rho(c)\in B_5\ \Longrightarrow\ \rho(c)=c=(5,5)\qquad\blacksquare"></div>
+    <p>A half turn fixes only the centre, so σ can fix only one digit; an involution of nine digits fixes an odd number of them. Hence σ fixes exactly one digit, and the centre holds it.</p>
+  </div>
+</section>
+
+<section class="gp-sec" id="gp-a2" data-puzzle="A2" data-mathjax-lazy>
+  <h3 class="gp-h3">Gurth example 2: σ fixes 2</h3>
+  <p class="gp-p">A puzzle with 24 clues and one solution. The clues are symmetric under a half turn and the digit involution σ below: a clue <i>d</i> at a cell has the clue σ(<i>d</i>) at the opposite cell. The centre is blank.</p>
+  <div class="gp-tex" data-tex="\textbf{Gurth.}\quad P(\rho c)=\sigma(P(c))\ \text{for all clues, one solution }x\ \Longrightarrow\ x(\rho c)=\sigma(x(c))\ \text{for every cell },\qquad \rho(r,c)=(10-r,10-c)"></div>
+  <div class="gp-tex" data-tex="\text{Here }\sigma=\class{m1}{(1\,8)}\class{m2}{(3\,6)}\class{m4}{(4\,9)}\class{m6}{(5\,7)}\,\class{m5}{(2)},\qquad \sigma^{2}=\mathrm{id},\qquad \text{so}\quad x(5,5)=2"></div>
+  
+  <figure class="gp-fig">
+    <div class="gp-board"><canvas class="gp-cv" aria-label="Half-turn symmetric sudoku puzzle A2"></canvas></div>
+    <div class="gp-side">
+      <ul class="gp-legend gp-pairs" aria-label="Digit pairs of sigma, same colours as the digits in the grid"></ul>
+      <div class="gp-ctrl" role="group" aria-label="Steps">
+        <button type="button" class="gp-btn gp-prev">Previous</button>
+        <span class="gp-count"></span>
+        <button type="button" class="gp-btn gp-next">Next</button>
+      </div>
+      <p class="gp-text" aria-live="polite"></p>
+      <div class="gp-tex gp-steptex"></div>
+      <ul class="gp-legend gp-sets" aria-label="Highlighted cells in this step"></ul>
+    </div>
+  </figure>
+  <ul class="gp-deduce" aria-label="Deductions">
+    <li class="gp-d-clues"></li>
+    <li class="gp-d-centre"></li>
+    <li class="gp-d-mirror"></li>
+  </ul>
+  <div class="gp-proof">
+    <p><i>Proof.</i> Put <i>y</i>(<i>c</i>) = σ<sup>−1</sup>(<i>x</i>(ρ(<i>c</i>))). The half turn ρ maps houses to houses and σ<sup>−1</sup> is a bijection of the digits, so <i>y</i> is a solved grid.</p>
+    <div class="gp-tex" data-tex="y(c)=\sigma^{-1}\bigl(x(\rho(c))\bigr)=\sigma^{-1}\bigl(P(\rho(c))\bigr)=\sigma^{-1}\bigl(\sigma(P(c))\bigr)=P(c)\quad\text{on every clue }c"></div>
+    <p>So <i>y</i> solves the puzzle, and uniqueness gives <i>y</i> = <i>x</i>, that is <i>x</i>(ρ(<i>c</i>)) = σ(<i>x</i>(<i>c</i>)). Now let σ(<i>f</i>) = <i>f</i> and let <i>c</i> be the cell of box 5 that holds <i>f</i>. Then ρ(<i>c</i>) is in box 5 and holds σ(<i>f</i>) = <i>f</i>, so it is the same cell:</p>
+    <div class="gp-tex" data-tex="x(c)=2,\quad c\in B_5\ \Longrightarrow\ x(\rho(c))=\sigma(2)=2,\ \rho(c)\in B_5\ \Longrightarrow\ \rho(c)=c=(5,5)\qquad\blacksquare"></div>
+    <p>A half turn fixes only the centre, so σ can fix only one digit; an involution of nine digits fixes an odd number of them. Hence σ fixes exactly one digit, and the centre holds it.</p>
+  </div>
+</section>
+
+<section class="gp-sec" id="gp-b1" data-puzzle="B1" data-mathjax-lazy>
+  <h2 class="gp-h2">Geometry as the key step: puzzles</h2>
+  <h3 class="gp-h3">Geometry puzzle 1: the Phistomefel ring</h3>
+  <p class="gp-p">37 clues, one solution. All 16 corner cells and 15 of the 16 ring cells are clues. A singles-only solver gets stuck; the ring identity gives the last ring cell.</p>
+  <div class="gp-tex" data-tex="\textbf{Phistomefel.}\quad \class{m3}{\mathcal{R}}=[3,7]^{2}\setminus[4,6]^{2}\ \equiv\ \class{m2}{\mathcal{K}}=\{1,2,8,9\}^{2}\quad\text{in every solved grid}"></div>
+  
+  <figure class="gp-fig">
+    <div class="gp-board"><canvas class="gp-cv" aria-label="Sudoku puzzle B1 with the ring and the corners"></canvas></div>
+    <div class="gp-side">
+      <div class="gp-ctrl" role="group" aria-label="Steps">
+        <button type="button" class="gp-btn gp-prev">Previous</button>
+        <span class="gp-count"></span>
+        <button type="button" class="gp-btn gp-next">Next</button>
+      </div>
+      <p class="gp-text" aria-live="polite"></p>
+      <div class="gp-tex gp-steptex"></div>
+      <ul class="gp-legend gp-sets" aria-label="Highlighted cells in this step"></ul>
+    </div>
+  </figure>
+  <p class="gp-p gp-d-after"></p>
+  <div class="gp-proof">
+    <p><i>Proof.</i> Let <span class="gp-m6">𝓣</span> = {1, 2, 8, 9} × [3, 7] be where the four outer rows cross the five middle columns.</p>
+    <div class="gp-tex" data-tex="\biguplus_{j=3}^{7}C_j=\class{m3}{\mathcal{R}}\sqcup B_5\sqcup\class{m6}{\mathcal{T}},\qquad \biguplus_{i\in\{1,2,8,9\}}R_i=\class{m6}{\mathcal{T}}\sqcup\class{m2}{\mathcal{K}}"></div>
+    <p>Each house holds every digit once, so for every digit <i>d</i>:</p>
+    <div class="gp-tex" data-tex="5=\mu_{\class{m3}{\mathcal{R}}}(d)+1+\mu_{\class{m6}{\mathcal{T}}}(d),\qquad 4=\mu_{\class{m6}{\mathcal{T}}}(d)+\mu_{\class{m2}{\mathcal{K}}}(d)\ \Longrightarrow\ \mu_{\class{m3}{\mathcal{R}}}(d)=\mu_{\class{m2}{\mathcal{K}}}(d)\qquad\blacksquare"></div>
+  </div>
+</section>
+
+<section class="gp-sec" id="gp-b2" data-puzzle="B2" data-mathjax-lazy>
+  <h3 class="gp-h3">Geometry puzzle 2: three rows against three columns</h3>
+  <p class="gp-p">37 clues, one solution. All 18 cells of <i>B</i> and 17 of the 18 cells of <i>A</i> are clues. A singles-only solver gets stuck; the set equivalence gives the last cell of <i>A</i>.</p>
+  <div class="gp-tex" data-tex="\textbf{Rows against columns.}\quad I=\{2,5,9\},\ J=\{1,4,6\}:\qquad \class{m3}{A}=I\times J^{c}\ \equiv\ \class{m2}{B}=I^{c}\times J,\qquad |I|=|J|"></div>
+  
+  <figure class="gp-fig">
+    <div class="gp-board"><canvas class="gp-cv" aria-label="Sudoku puzzle B2 with the sets A, B and T"></canvas></div>
+    <div class="gp-side">
+      <div class="gp-ctrl" role="group" aria-label="Steps">
+        <button type="button" class="gp-btn gp-prev">Previous</button>
+        <span class="gp-count"></span>
+        <button type="button" class="gp-btn gp-next">Next</button>
+      </div>
+      <p class="gp-text" aria-live="polite"></p>
+      <div class="gp-tex gp-steptex"></div>
+      <ul class="gp-legend gp-sets" aria-label="Highlighted cells in this step"></ul>
+    </div>
+  </figure>
+  <p class="gp-p gp-d-after"></p>
+  <div class="gp-proof">
+    <p><i>Proof.</i> Let <span class="gp-m6"><i>T</i></span> = <i>I</i> × <i>J</i>. The three rows are <i>A</i> and <i>T</i> side by side, and the three columns are <i>B</i> and <i>T</i>:</p>
+    <div class="gp-tex" data-tex="\biguplus_{i\in I}R_i=\class{m3}{A}\sqcup\class{m6}{T},\qquad \biguplus_{j\in J}C_j=\class{m2}{B}\sqcup\class{m6}{T}"></div>
+    <p>Each house holds every digit once, so for every digit <i>d</i>:</p>
+    <div class="gp-tex" data-tex="3=\mu_{\class{m3}{A}}(d)+\mu_{\class{m6}{T}}(d),\qquad 3=\mu_{\class{m2}{B}}(d)+\mu_{\class{m6}{T}}(d)\ \Longrightarrow\ \mu_{\class{m3}{A}}(d)=\mu_{\class{m2}{B}}(d)\qquad\blacksquare"></div>
+  </div>
+</section>
+
+<section class="gp-sec" id="gp-b3" data-puzzle="B3" data-mathjax-lazy>
+  <h3 class="gp-h3">Geometry puzzle 3: Gurth’s theorem as the key step</h3>
+  <p class="gp-p">26 clues, one solution, symmetric under the half turn and σ. A singles-only solver (naked and hidden singles) stalls at once. Step through the theorem, then watch singles finish the grid.</p>
+  <div class="gp-tex" data-tex="\textbf{Gurth.}\quad P(\rho c)=\sigma(P(c))\ \text{for all clues, one solution }x\ \Longrightarrow\ x(\rho c)=\sigma(x(c))\ \text{for every cell },\qquad \rho(r,c)=(10-r,10-c)"></div>
+  <div class="gp-tex" data-tex="\text{Here }\sigma=\class{m1}{(1\,4)}\class{m2}{(2\,9)}\class{m4}{(3\,5)}\class{m6}{(6\,8)}\,\class{m5}{(7)},\qquad \sigma^{2}=\mathrm{id},\qquad \text{so}\quad x(5,5)=7"></div>
+  
+  <figure class="gp-fig">
+    <div class="gp-board"><canvas class="gp-cv" aria-label="Half-turn symmetric sudoku puzzle B3"></canvas></div>
+    <div class="gp-side">
+      <ul class="gp-legend gp-pairs" aria-label="Digit pairs of sigma, same colours as the digits in the grid"></ul>
+      <div class="gp-ctrl" role="group" aria-label="Steps">
+        <button type="button" class="gp-btn gp-prev">Previous</button>
+        <span class="gp-count"></span>
+        <button type="button" class="gp-btn gp-next">Next</button>
+      </div>
+      <p class="gp-text" aria-live="polite"></p>
+      <div class="gp-tex gp-steptex"></div>
+      <ul class="gp-legend gp-sets" aria-label="Highlighted cells in this step"></ul>
+    </div>
+  </figure>
+  <p class="gp-p gp-after"><span class="gp-d-mirror"></span></p>
+  <div class="gp-proof">
+    <p><i>Proof.</i> Put <i>y</i>(<i>c</i>) = σ<sup>−1</sup>(<i>x</i>(ρ(<i>c</i>))). The half turn ρ maps houses to houses and σ<sup>−1</sup> is a bijection of the digits, so <i>y</i> is a solved grid.</p>
+    <div class="gp-tex" data-tex="y(c)=\sigma^{-1}\bigl(x(\rho(c))\bigr)=\sigma^{-1}\bigl(P(\rho(c))\bigr)=\sigma^{-1}\bigl(\sigma(P(c))\bigr)=P(c)\quad\text{on every clue }c"></div>
+    <p>So <i>y</i> solves the puzzle, and uniqueness gives <i>y</i> = <i>x</i>, that is <i>x</i>(ρ(<i>c</i>)) = σ(<i>x</i>(<i>c</i>)). Now let σ(<i>f</i>) = <i>f</i> and let <i>c</i> be the cell of box 5 that holds <i>f</i>. Then ρ(<i>c</i>) is in box 5 and holds σ(<i>f</i>) = <i>f</i>, so it is the same cell:</p>
+    <div class="gp-tex" data-tex="x(c)=7,\quad c\in B_5\ \Longrightarrow\ x(\rho(c))=\sigma(7)=7,\ \rho(c)\in B_5\ \Longrightarrow\ \rho(c)=c=(5,5)\qquad\blacksquare"></div>
+    <p>A half turn fixes only the centre, so σ can fix only one digit; an involution of nine digits fixes an odd number of them. Hence σ fixes exactly one digit, and the centre holds it.</p>
+  </div>
+</section>
+</div>
