@@ -28,7 +28,7 @@ import * as THREE from 'three';
 import { slab, rod, poly, lathe, circle } from './kit.js';
 import { unit, makeLinkage, traceCurve } from './mech.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeStack, THICK, FRAME, WIDTH, BOARD_M, MOUNT, RAIL_W, GUIDE, BEVEL, INPUT, envelope, camBox } from './layers.js';
+import { makeStack, THICK, FRAME, WIDTH, BOARD_M, GROUND_EXTRA, TOP_TRIM, SIDE_TRIM, MOUNT, RAIL_W, GUIDE, BEVEL, INPUT, envelope, camBox } from './layers.js';
 
 // One colour per role: input, output, coupler (the links between), ground.
 // The same four colours tint the group names in parts.js GROUP_COLOR.
@@ -117,9 +117,10 @@ export function build(B, id) {
 
   // backboard and ground bosses
   const board = B.part('base', { info: 'base', label: 'Backboard', labelAt: [x1 + m - 30, 0, -(y0 - m + 20)], explode: [0, -50, 0], st: 0, en: 0.5 });
-  const bs = new THREE.Shape([[x0 - m, y0 - m], [x1 + m, y0 - m], [x1 + m, y1 + m], [x0 - m, y1 + m]].map(p => new THREE.Vector2(...p)));
+  const J3 = id === 'jansen', yb = y0 - m - (J3 ? GROUND_EXTRA : 0), yt = y1 + m - (J3 ? TOP_TRIM : 0), xl = x0 - m + (J3 ? SIDE_TRIM : 0), xr = x1 + m - (J3 ? SIDE_TRIM : 0);   // the board edges
+  const bs = new THREE.Shape([[xl, yb], [xr, yb], [xr, yt], [xl, yt]].map(p => new THREE.Vector2(...p)));
   B.mesh(board, slab(bs, -12, 12, 1.2), 'board');
-  B.mesh(board, dotField(x0 - m + 5, x1 + m - 5, y0 - m + 5, y1 + m - 5), 'dot', { pick: false, shadow: false });
+  B.mesh(board, dotField(xl + 5, xr - 5, yb + 5, yt - 5), 'dot', { pick: false, shadow: false });
   const Q0 = L.pose(0);
   // a cast boss under each ground pin, from the board up to its lowest link
   for (const p of st.pins) for (const g of p.segs) if (g.part === 'boss') {

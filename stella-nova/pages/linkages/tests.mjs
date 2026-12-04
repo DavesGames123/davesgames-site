@@ -27,7 +27,7 @@
 // ============================================================================
 import { UNITS, makeLinkage, traceCurve, TAU } from './mech.js';
 import fs from 'node:fs';
-import { makeStack, clashes, pinReach, CAP, CLR, WIDTH, BEVEL, HUB, camBox, envelope, fitDist, viewZoom, FOV, RAIL_END, INPUT } from './layers.js';
+import { makeStack, clashes, pinReach, CAP, CLR, WIDTH, BEVEL, HUB, camBox, envelope, fitDist, viewZoom, FOV, RAIL_END, INPUT, BOARD_M, GROUND_EXTRA, TOP_TRIM, SIDE_TRIM } from './layers.js';
 
 let fail = 0, n = 0;
 const ok = (c, msg) => { n++; if (!c) { fail++; console.log('FAIL', msg); } };
@@ -236,7 +236,7 @@ for (const u of UNITS) {
   const lo = [e.x0 - pad, e.y0 - pad, -12], hi = [e.x1 + pad, e.y1 + pad, st.depth + 12];
   if (u.id === 'jansen') {   // the ground strip: foot path x +-20, down to 12.6 mm under the lowest foot point
     const cv = traceCurve(u, 360), xs = cv.map(c => c[0]), gy = Math.min(...cv.map(c => c[1]));
-    lo[0] = Math.min(lo[0], Math.min(...xs) - 20); hi[0] = Math.max(hi[0], Math.max(...xs) + 20); lo[1] = Math.min(lo[1], gy - 12.6);
+    lo[0] = Math.min(lo[0], Math.min(...xs) - 20); hi[0] = Math.max(hi[0], Math.max(...xs) + 20); lo[1] = Math.min(lo[1], gy - 12.6, e.y0 - BOARD_M - GROUND_EXTRA);   // and the lowered board edge
   }
   const corners = []; for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]]) corners.push([x, y, z]);
   for (const [aspect, nm] of [[16 / 9, '16:9'], [9 / 16, '9:16']]) {

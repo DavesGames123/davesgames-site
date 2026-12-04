@@ -75,7 +75,7 @@ function textures() {
 const grey = c => { const y = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; return c.lerp(new THREE.Color(y, y, y), 0.35); };
 const dimmed = name => {
   const d = MAT_DEF[name](), c = new THREE.Color(d.color), b = new THREE.Color(0x141820);
-  return { ...d, color: grey(c).lerp(b, 0.55).getHex(), clearcoat: d.clearcoat ? d.clearcoat * 0.4 : d.clearcoat };
+  return { ...d, color: grey(c).lerp(b, 0.55).getHex(), ...(d.clearcoat ? { clearcoat: d.clearcoat * 0.4 } : {}) };
 };
 const MAT_DEF = {
   gear: () => ({ color: 0xc3c7cf, metalness: 1, roughness: 0.24 }),
