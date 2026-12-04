@@ -50,6 +50,7 @@ export const INPUT = { fourbar: 'O2', peaucellier: 'O1', jansen: 'O', watt: 'O2'
 export const FRAME = { w: 18, z0: 0, z1: 3 };
 export const RAIL_END = 10, RAIL_W = 1.6;     // the straight-line rail of the Peaucellier linkage
 export const GUIDE = { y: 13, r: 2 };           // the guide rails of the slider-crank: centre lines at y = +-GUIDE.y
+export const GROUND_EXTRA = 40, TOP_TRIM = 18, SIDE_TRIM = 18;   // Jansen: the board edge goes GROUND_EXTRA lower (the ground strip is in front of the legs and shifts down in perspective); the top and sides are trimmed so the board is no bigger overall
 export const BOARD_M = 30;                     // backboard margin round the motion envelope
 export const FOV = 30;                         // vertical field of view of stage.js, deg
 export const MOUNT = { r: { fourbar: 22, peaucellier: 19, jansen: 30, watt: 22, chebyshev: 22, hoeckens: 22, slidercrank: 22 }, rIn: 30, z0: -3, z1: 1.5 };  // hatched mount under a ground pivot
@@ -244,7 +245,7 @@ export function envelope(id, L, n = 720) {
 }
 // The backboard rectangle and the numbers the camera needs.
 export function camBox(id, L, depth) {
-  const e = envelope(id, L), x0 = e.x0 - BOARD_M, x1 = e.x1 + BOARD_M, y0 = e.y0 - BOARD_M, y1 = e.y1 + BOARD_M;
+  const e = envelope(id, L), j = id === 'jansen', x0 = e.x0 - BOARD_M + (j ? SIDE_TRIM : 0), x1 = e.x1 + BOARD_M - (j ? SIDE_TRIM : 0), y0 = e.y0 - BOARD_M - (j ? GROUND_EXTRA + 10 : 0), y1 = e.y1 + BOARD_M - (j ? TOP_TRIM : 0);   // the board rectangle (scene.js)
   return { x0, x1, y0, y1, c: [(x0 + x1) / 2, (y0 + y1) / 2, depth / 2], hw: (x1 - x0) / 2, hh: (y1 - y0) / 2, R: 0.62 * Math.hypot(x1 - x0, y1 - y0) };
 }
 // stage.js resize(): the zoom with no panel in the way
