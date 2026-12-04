@@ -8,6 +8,10 @@
 //    makeCanvas(w, h)               a canvas of w x h px
 //    canvasTex(THREE, cv, o)        a CanvasTexture, sRGB, anisotropy 4;
 //                                   o.repeat = [u, v] sets RepeatWrapping
+//    dataTex(THREE, w, h, fn, o)    a tileable texture from a pixel function
+//                                   fn(x, y) -> [r, g, b] 0..255; o.repeat
+//                                   as above. It needs no canvas, so node
+//                                   can render it as well.
 //    noise2(seed)                   a smooth value noise f(x, y) -> 0..1
 //
 //  grep -n targets  "export function makeCanvas"  "export function canvasTex"
@@ -28,6 +32,22 @@ export function canvasTex(THREE, cv, o = {}) {
   t.colorSpace = o.linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   t.anisotropy = 4;
   if (o.repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(o.repeat[0], o.repeat[1]); }
+  return t;
+}
+
+export function dataTex(THREE, w, h, fn, o = {}) {
+  const d = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const c = fn(x, y), i = (y * w + x) * 4;
+    d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 4;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  if (o.repeat) t.repeat.set(o.repeat[0], o.repeat[1]);
+  t.needsUpdate = true;
   return t;
 }
 

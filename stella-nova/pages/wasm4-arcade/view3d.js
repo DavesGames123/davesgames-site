@@ -42,7 +42,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom, frameFor, DIM } from './room.js';
+import { buildRoom, frameFor, DIM, LOOK } from './room.js';
 import { createScreen } from './screen.js';
 import { makeCart } from './carts3d.js';
 import { planSwap, planReturn, planPush, sample } from './swap.js';
@@ -54,7 +54,7 @@ export async function createRoom3D(canvas, opts = {}) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, coarse ? 1.75 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMappingExposure = LOOK.exposure;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -84,7 +84,7 @@ export async function createRoom3D(canvas, opts = {}) {
     R.root.add(m.group);
     carts.set(c.id, m);
   });
-  R.scene.traverse(o => { for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial) m.envMapIntensity = 0.35; });
+  R.scene.traverse(o => { for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial) m.envMapIntensity = m.metalness > 0.3 ? LOOK.envMetal : LOOK.env; });
   let seated = null;
   let anim = null;          // { plan, t, onSeat, fired, resolve }
   let drag = null;          // { id, x0, y0, moved, pid }
@@ -330,9 +330,9 @@ export async function createRoom3D(canvas, opts = {}) {
     const gl = screen.glow, lum = 0.3 * gl[0] + 0.59 * gl[1] + 0.11 * gl[2];
     const st = o.stat || 0;
     R.lights.glow.color.setRGB(gl[0] * (1 - st) + 0.6 * st, gl[1] * (1 - st) + 0.6 * st, gl[2] * (1 - st) + 0.6 * st, THREE.SRGBColorSpace);
-    R.lights.glow.intensity = pw * (1.1 + 4.4 * Math.max(lum, 0.5 * st));
-    R.tv.led.material.emissiveIntensity = powerOn ? 1.6 : 0.05;
-    R.con.led.material.emissiveIntensity = powerOn && seated ? 2 : 0.05;
+    R.lights.glow.intensity = pw * (LOOK.glowBase + LOOK.glowGain * Math.max(lum, 0.5 * st));
+    R.tv.led.material.emissiveIntensity = powerOn ? 0.9 : 0.05;
+    R.con.led.material.emissiveIntensity = powerOn && seated ? 1.1 : 0.05;
     updateCamera(dt);
     renderer.render(R.scene, camera);
   }
