@@ -16,6 +16,9 @@ export const UNIFORM_BYTES = 96;
 export const Q_TILE = 0.4;
 export const Q_FULL = 1;
 export const INSPECT_DPR = 1.5;          // inspector pixel ratio cap
+export const RR_W = 20, RR_H = 4;       // room_radiosity patch texture (5 surfaces x 4 patches wide, 4 high)
+export const RR_ITERS = 12;              // gather iterations until the room has settled
+export const RR_PER_FRAME = 2;           // at most this many gather passes in one frame
 export const MAX_IN_FLIGHT = 2;          // submitted frames not yet finished on the GPU
 export const DRAW_BUDGET = 4;            // cost units of tile draws per frame (cost 1 = cheap cell)
 

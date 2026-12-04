@@ -8,7 +8,7 @@
 //
 //  CELL ROWS come from several files, so later builders add cells without
 //  touching this script. Each file does `export default [row, row, ...]`:
-//      cells-a.mjs (batch 1) · cells-b.mjs (batch 2) · cells-heavy.mjs (batch 3, 4) · cells-heavy2.mjs
+//      cells-a.mjs (batch 1) · cells-b.mjs (batch 2) · cells-heavy.mjs (batch 3, 4) · cells-heavy2.mjs · cells-progressive.mjs
 //  A missing file is skipped.
 //
 //  ROW FORMAT
@@ -50,7 +50,7 @@ const FAM = {
 
 // ── load the rows ───────────────────────────────────────────────────────────
 const ROWS = [];
-for (const f of ['cells-a.mjs', 'cells-b.mjs', 'cells-heavy.mjs', 'cells-heavy2.mjs']) {
+for (const f of ['cells-a.mjs', 'cells-b.mjs', 'cells-heavy.mjs', 'cells-heavy2.mjs', 'cells-progressive.mjs']) {
   if (!existsSync(join(DIR, f))) continue;
   const m = await import(pathToFileURL(join(DIR, f)).href);
   if (!Array.isArray(m.default)) throw new Error(f + ': default export must be an array of rows');
