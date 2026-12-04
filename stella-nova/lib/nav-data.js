@@ -160,7 +160,9 @@ w.SN_NAV = [
       ["fluidlab", "Stable Fluids", "GPU"],
       ["euler-fluid", "Euler Fluid", "SIM"],
       ["flip-fluid", "FLIP Water", "SIM"],
-      ["pbf-boundary", "PBF Boundaries", "SIM"]
+      ["pbf-boundary", "PBF Boundaries", "SIM"],
+      ["particles4all", "Particles4All", "GPU"],
+      ["particles4all-maths", "Particles4All Maths", "MATH"]
     ] },
     { h: "Air & Fire", p: [
       ["wind-tunnel", "Wind Tunnel", "CFD"],
