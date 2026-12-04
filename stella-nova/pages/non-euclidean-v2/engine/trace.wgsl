@@ -9,7 +9,8 @@
 //  Prim kinds: 0 box, 1 sphere, 2 cylinder, 3 capsule, 4 wedge (engine/prims.js).
 //  Materials with a texture layer use triplanar albedo, normal and ORM maps
 //  from texture arrays, in the prim's local frame (textures move with the
-//  prim). Other materials use the v1 patterns.
+//  prim). Other materials use the v1 patterns, plus pattern 5
+//  (book spines: one shaded stripe per cell, pcg hash; CPU copy in v1 trace.js).
 //  Progressive refinement: U.extra2.x is the frame index while the view is
 //  still. Frame 0 is the v1 look (pixel centre, hard shadows, four fixed AO
 //  rays). Frame f > 0 jitters the pixel, samples area lights and the sun disc,
@@ -341,6 +342,16 @@ fn pattern(kind: i32, lp: vec3f, nl: vec3f, ps: f32, foot: f32) -> f32 {
     let x = q.x + f32(row & 1) * 0.5;
     let g = min(0.5 - abs(fract(x) - 0.5), (0.5 - abs(fract(q.y * 2.0) - 0.5)) * 0.5);
     return 1.0 - 0.3 * (1.0 - smoothstep(0.015, 0.03 + w * 1.5, g)) * fadeAA;
+  }
+  if (kind == 5) {
+    // book spines: one stripe per cell along the face, each with its own shade and a dark seam
+    var sp = q.x;
+    if (an.x > 0.5) { sp = q.y; }
+    let h = f32(pcg(u32(i32(floor(sp)) + 65536)) >> 8u) / 16777216.0;
+    let g = 0.5 - abs(fract(sp) - 0.5);
+    let v = (0.62 + 0.6 * h) * (0.55 + 0.45 * smoothstep(0.03, 0.09 + w, g));
+    // a spine is a whole cell wide: keep it until a cell is about 2 px (the thin-line fade above is too early)
+    return mix(0.8, v, 1.0 - smoothstep(0.3, 0.7, foot / ps));
   }
   return 1.0;
 }
