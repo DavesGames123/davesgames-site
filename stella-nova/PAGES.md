@@ -128,7 +128,7 @@ A port is a page that runs or translates code that we did not write.
 ## Page table
 
 <!-- PAGES:BEGIN (written by tools/nav-sync.js; do not edit by hand) -->
-244 registered pages in 6 regions and 26 constellations.
+245 registered pages in 6 regions and 26 constellations.
 Columns: Home = how the home page uses the page (shown; search only for the EXCLUDED ports; directory only).
 Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb = thumbs/list.js names the key.
 
@@ -183,6 +183,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `molecular-bond` | Molecular Bond | Chemistry > Molecules & Reactions | SIM | Watch two atoms share an electron. |  | shown | hook, tier 3, default | yes |
 | `molecules` | Molecule Explorer | Chemistry > Molecules & Reactions | 2D/3D | Over a thousand molecules, skeletal formula beside 3D. |  | shown | hook, tier 3, default | yes |
 | `reactions` | Reaction Explorer | Chemistry > Molecules & Reactions | NEW | Watch molecules change in 3D through famous syntheses. |  | shown | hook, tier 3, default | yes |
+| `free-energy-diagrams` | Free Energy Diagrams | Chemistry > Molecules & Reactions | NEW | How to read a free energy reaction diagram: the barrier, K, catalysts and the Hammond postulate, in live figures. |  | shown | hook, tier 3, default | yes |
 | `octane-number` | Octane Number | Chemistry > Molecules & Reactions | NEW | Why some fuels knock: the octane scale, a live cylinder, and fuels in 3D. |  | shown | hook, tier 3, default | no |
 | `protein-viewer` | Protein Structure | Life Sciences > Molecules of Life | 3D | Real protein structures in 3D, 37 presets. |  | shown | hook, tier 3, default | yes |
 | `protein-folding` | Protein Folding | Life Sciences > Molecules of Life | SIM | Watch a chain fold into its native shape. |  | shown | hook, tier 2, default | yes |
