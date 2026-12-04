@@ -36,18 +36,26 @@ export function teardown() {
   listeners.length = 0;
 }
 
-function wire(h, phone) {
+// slider max for the particle count: 300k (100k on coarse pointers), or the real count if larger
+export function particleMax(count, phone) {
+  return phone ? Math.max(100000, count) : Math.max(300000, count);
+}
+
+export function wire(h, phone) {
   const out = (id, txt) => { const o = $('o-' + id); if (o) o.textContent = txt; };
   const slider = (id, key, get, set, fmt, evt = 'input') => {
     const el = $('s-' + id); if (!el) return;
-    const sync = () => { el.value = String(get()); out(key, fmt(Number(el.value))); };
+    const sync = () => {
+      const v = get();
+      if (id === 'particles') el.max = String(particleMax(v, phone));   // never clamp the real count
+      el.value = String(v); out(key, fmt(v));
+    };
     sync();
     on(el, 'input', () => out(key, fmt(Number(el.value))));
     on(el, evt, () => { set(Number(el.value)); out(key, fmt(Number(el.value))); });
     return sync;
   };
   const sync = [];
-  if (phone) $('s-particles').max = '100000';
   sync.push(slider('particles', 'particles', () => h.ui.params.targetParticleCount, v => h.setParticles(v), v => v.toLocaleString(), 'change'));
   sync.push(slider('gravity', 'gravity', () => h.ui.params.gravity, v => h.setGravity(v), v => v.toFixed(2)));
   sync.push(slider('iters', 'iters', () => h.ui.params.iterations, v => h.setIterations(v), v => v));

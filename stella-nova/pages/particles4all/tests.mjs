@@ -46,6 +46,7 @@ for (const id of ['view', 'nogpu', 'b-pour', 'b-pause', 'b-reset', 'b-mode', 'b-
   ok(html.includes(`id="${id}"`), 'control #' + id);
 for (const p of ['small', 'medium', 'large', 'extreme']) ok(html.includes(`data-preset="${p}"`), 'preset button ' + p);
 ok(/\[hidden\]\s*\{\s*display:\s*none\s*!important/.test(css), 'CSS [hidden]{display:none!important}');
+ok(/gpu-guard\.js[\s\S]*wishlist\.js[\s\S]*stats-beacon\.js/.test(html.slice(0, html.indexOf('<meta'))), 'gpu-guard, wishlist, stats-beacon in order');
 ok(html.indexOf('gpu-guard.js') > 0 && html.indexOf('gpu-guard.js') < html.indexOf('wishlist.js'), 'gpu-guard before wishlist');
 ok(/viewport-fit=cover/.test(html), 'viewport-fit=cover');
 ok(/pointer:\s*coarse/.test(css) && /orientation:\s*landscape/.test(css), 'phone layer: coarse pointer + landscape drawer');
@@ -70,6 +71,22 @@ ok(ng && !ng.hidden, 'no-WebGPU: #nogpu is shown');
 ok(/WebGPU/.test(ng.textContent) && /Ryo Matsuoka/.test(ng.textContent), 'no-WebGPU message names WebGPU and credits Ryo Matsuoka');
 ok(W.document.getElementById('loading').hidden === true, 'no-WebGPU: loading hidden');
 console.log('NOWEBGPU: nogpu hidden=' + ng.hidden + ' thrown=' + thrown + ' text="' + ng.textContent.trim().slice(0, 60).replace(/\s+/g, ' ') + '"');
+
+// 3b: particle readout shows the real count (extreme = 1,000,000)
+{
+  ok(mainMod.particleMax(1000000, false) === 1000000 && mainMod.particleMax(60000, false) === 300000, 'particleMax desktop');
+  ok(mainMod.particleMax(60000, true) === 100000, 'particleMax coarse pointer cap 100k');
+  const mk = n => ({ ui: { params: { targetParticleCount: n, gravity: 9.81, iterations: 4, substeps: 4 }, pourSpeed: 3, mode: 'orbit', solids: 'preset', pouring: false, pourLeft: 1, paused: false },
+    ssfr: { renderScale: 1 }, onStatus() {}, setMode() {}, setParticles() {} });
+  mainMod.wire(mk(1000000), false);
+  const el = W.document.getElementById('s-particles');
+  ok(Number(el.max) >= 1000000 && Number(el.value) === 1000000, 'slider holds 1,000,000 (max ' + el.max + ')');
+  ok(W.document.getElementById('o-particles').textContent === (1000000).toLocaleString(), 'readout shows ' + W.document.getElementById('o-particles').textContent);
+  mainMod.teardown();
+  mainMod.wire(mk(60000), true);
+  ok(Number(W.document.getElementById('s-particles').max) === 100000, 'coarse pointer keeps the 100k cap');
+  mainMod.teardown();
+}
 
 // 4 ---------------------------------------------------------------- snSaver
 const S = W.snSaver;
