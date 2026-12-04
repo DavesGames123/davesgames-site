@@ -11,6 +11,8 @@
 //  6 collide: push-out leaves the sphere clear, reach holds the prim, topAlong
 //  7 pattern 5 (book spines): pcg32 equals a BigInt pcg, stripes vary per
 //    cell, the stripe fades to the mean at 2 px per cell; WGSL has the same constants
+//  8 motion governor (govern.js): skips lower the scale to a floor, calm time
+//    brings it back to the ceiling; render.js and blit.wgsl use the scale
 //  Prints "N passed, M failed".
 // ============================================================================
 import fs from 'node:fs';
@@ -212,6 +214,34 @@ function randPrim(kind, at = [0, 0, 0], s = 1) {
   ok(Math.abs(V1.patternCPU(5, [0, 0.5, 0.1], [1, 0, 0], 0.045, 0.001) - at(0.1, 0.001)) < 1e-9, 'pattern 5: an x face runs its stripes along z');
   const wg = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'trace.wgsl'), 'utf8');
   ok(/kind == 5/.test(wg) && wg.includes('0.62 + 0.6 * h') && wg.includes('smoothstep(0.3, 0.7, foot / ps)') && wg.includes('+ 65536'), 'trace.wgsl pattern 5 uses the constants of patternCPU');
+}
+
+// 8 ---------------------------------------------------------------- motion governor
+{
+  const { createGovernor } = await import('./govern.js');
+  const g = createGovernor();
+  ok(g.scale === 1, 'governor starts at full scale');
+  g.skip(0); const s1 = g.scale;
+  ok(s1 < 1 && s1 >= 0.5, 'a skip lowers the scale: ' + s1);
+  g.skip(0.1); ok(g.scale === s1, 'a second skip inside the cool time does nothing');
+  let t = 0.1;
+  for (let i = 0; i < 40; i++) { t += 0.31; g.skip(t); }
+  ok(g.scale === 0.5, 'many skips stop at the floor 0.5: ' + g.scale);
+  const g2 = createGovernor();
+  g2.skip(0); g2.skip(0.4); const low = g2.scale, ceil = g2.ceil;
+  ok(ceil < 1 && ceil > low, 'the ceiling sits below the scale that was too much: ' + ceil.toFixed(3));
+  t = 0.4; for (let i = 0; i < 60; i++) { t += 1 / 60; g2.drew(t); }
+  ok(g2.scale === low, 'no step up within 1.2 s of a skip');
+  for (let i = 0; i < 300; i++) { t += 1 / 60; g2.drew(t); }
+  ok(Math.abs(g2.scale - ceil) < 1e-9, 'calm time brings the scale to the ceiling: ' + g2.scale.toFixed(3));
+  for (let i = 0; i < 60 * 40; i++) { t += 1 / 60; g2.drew(t); }
+  ok(g2.ceil === 1 && g2.scale === 1, 'after long calm the ceiling and scale go back to 1');
+  const r = fs.readFileSync(path.join(DIR, 'render.js'), 'utf8'), b = fs.readFileSync(path.join(DIR, 'blit.wgsl'), 'utf8');
+  ok(/setViewport\(0, 0, sw, sh, 0, 1\)/.test(r) && /gov\.skip\(now\)/.test(r) && /gov\.drew\(now\)/.test(r), 'render.js draws moving frames in the governed viewport');
+  ok(/if \(moving\) \{ f\[16\] = sw; f\[17\] = sh; f\[19\] = 0; \}/.test(r), 'moving frames: scaled res and no AO');
+  ok(/textureSampleLevel\(acc, smp, min\(uv, hi\), 0\.0\)/.test(b), 'blit.wgsl scales the drawn part up');
+  for (const f of ['gpu-check.js', '../gen/gpu-estate.js'])
+    ok(/motion: false/.test(fs.readFileSync(path.join(DIR, f), 'utf8')), f + ' keeps the full path (motion: false)');
 }
 
 console.log(`${pass} passed, ${fail} failed`);

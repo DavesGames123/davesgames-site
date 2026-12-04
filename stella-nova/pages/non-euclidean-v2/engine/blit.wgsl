@@ -4,10 +4,15 @@
 //  Reads the linear rgba16float accumulation target, applies the v1 tone
 //  curve and gamma (the canvas is not sRGB), and a one-step triangular dither
 //  so smooth light falloff shows no bands.
+//  A moving frame fills only the top-left (sx, sy) part of the target
+//  (engine/render.js, engine/govern.js): fs scales that part up with a
+//  linear filter, and keeps the taps inside it.
 //
 //  grep -n targets: fn fs  dither
 // ============================================================================
 @group(0) @binding(0) var acc: texture_2d<f32>;
+@group(0) @binding(1) var smp: sampler;
+@group(0) @binding(2) var<uniform> B: vec4f;                       // sx, sy, canvas w, h
 
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
@@ -15,7 +20,9 @@
 }
 
 @fragment fn fs(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-  var col = textureLoad(acc, vec2i(fc.xy), 0).rgb;
+  let uv = fc.xy / B.zw * B.xy;
+  let hi = (B.xy * B.zw - vec2f(0.5)) / B.zw;
+  var col = textureSampleLevel(acc, smp, min(uv, hi), 0.0).rgb;
   col = col / (1.0 + col * 0.35);
   col = pow(max(col, vec3f(0.0)), vec3f(1.0 / 2.2));
   // dither: two hashes of the pixel, a triangular step of 1 / 255
