@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>How the portal engine works — Stella Nova · davesgames.io</title>
+<meta name="description" content="The maths under Non-Euclidean Worlds: portal frames, the map M with sliders, ray hops and scale, the walker, holonomy, volume mismatch, BVH and the hop limit.">
+<!--
+  NON-EUCLIDEAN WORLDS  ·  maths page shell
+  An explainer of the portal engine in pages/non-euclidean (v1) and
+  pages/non-euclidean-v2/engine. No GPU is used. The pictures are CPU renders
+  made by render.mjs in node (engine/trace.js shadeCPU), saved as WebP. The
+  slider formulas are in maths.js and tests-maths.mjs checks them against
+  world.js link() to 1e-9. The idea of portals as maps follows
+  HackerPoet/NonEuclidean (MIT); no code is taken from it.
+  Files: index.html, main.js (widgets), maths.js (formulas), style.css,
+  render.mjs (pictures, stats.json), renders/, tests-maths.mjs.
+-->
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+
+<div class="topbar">
+  <div class="brand">Stella Nova</div>
+  <div class="pagetitle">How the portal engine works</div>
+</div>
+
+<article id="doc">
+<header class="hero">
+  <h1>How the portal engine works</h1>
+  <p class="lede">A portal is a doorway with a coordinate change attached. Cross it and the engine moves you, your speed, your up direction and the ray that draws your view through one affine map. Everything strange in <a href="../non-euclidean/index.html">Non-Euclidean Worlds</a>, from a hut that holds a hall to a corridor that closes after three corners, comes from that one map and from rules about what to do with it.</p>
+  <p class="lede small">The pictures on this page are not browser screenshots: they are made in node by the CPU copy of the tracer (<code>render.mjs</code>), on the same spaces the game uses. Idea after HackerPoet's <a href="https://github.com/HackerPoet/NonEuclidean" target="_blank" rel="noopener">NonEuclidean</a> (MIT). No code is taken from it; this engine traces rays instead of rasterising.</p>
+</header>
+
+<section id="s-frames">
+  <h2>1 · Portal frames</h2>
+  <p>A portal is a flat rectangle in the world. It has a centre <i>c</i>, a right axis <i>r</i>, an up axis <i>u</i>, and a normal <i>n</i> that points out of its front side. The three axes are unit vectors at right angles, with <i>r</i> = <i>u</i> × <i>n</i>. The half sizes are <i>hw</i> and <i>hh</i>. Pack the axes and the centre into one 4 × 4 matrix, the frame:</p>
+  <div class="sci-eq" data-tex="F=\begin{pmatrix}\class{m1}{r_x}&amp;\class{m3}{u_x}&amp;\class{m2}{n_x}&amp;c_x\\ \class{m1}{r_y}&amp;\class{m3}{u_y}&amp;\class{m2}{n_y}&amp;c_y\\ \class{m1}{r_z}&amp;\class{m3}{u_z}&amp;\class{m2}{n_z}&amp;c_z\\ 0&amp;0&amp;0&amp;1\end{pmatrix},\qquad F^{-1}p=\bigl(r\cdot q,\ u\cdot q,\ n\cdot q\bigr),\ \ q=p-c"></div>
+  <p><i>F</i> takes portal coordinates to world coordinates. Its inverse takes a world point <i>p</i> to the triple (<i>x</i>, <i>y</i>, <i>z</i>): how far right of the centre, how far up, and how far in front. A ray hits the portal when it travels against <i>n</i> (<i>d</i>·<i>n</i> &lt; 0), reaches the plane at <i>t</i> = <i>n</i>·(<i>c</i> − <i>o</i>)/(<i>d</i>·<i>n</i>) and lands inside |<i>x</i>| ≤ <i>hw</i>, |<i>y</i>| ≤ <i>hh</i>. Only the front is a door; from behind, a portal is invisible. That is why every link comes as a pair.</p>
+</section>
+
+<section id="s-map">
+  <h2>2 · The map M</h2>
+  <p>Linking portal <i>a</i> to portal <i>b</i> builds one matrix. Take the point to portal-<i>a</i> coordinates, turn it around, scale it, optionally twist it, and read the result in portal-<i>b</i> coordinates:</p>
+  <div class="sci-eq" data-tex="M=\class{m1}{F_b}\ \class{m2}{S(s)}\ \class{m3}{R_z(\theta)}\ \class{m4}{\mathrm{FLIP}}\ \class{m5}{F_a^{-1}},\qquad s=\frac{hw_b}{hw_a}"></div>
+  <div class="sci-eq" data-tex="\class{m4}{\mathrm{FLIP}}=\mathrm{diag}(-1,1,-1,1),\qquad \class{m3}{R_z(\theta)}:\ (x,y)\mapsto(x\cos\theta-y\sin\theta,\ x\sin\theta+y\cos\theta),\qquad \class{m2}{S(s)}=s\,I_3"></div>
+  <p>The flip is the key. A ray that crosses the front of <i>a</i> ends up behind it, at <i>z</i> &lt; 0, and has to come out in front of <i>b</i>, at <i>z</i> &gt; 0, heading away from it. A point 1 m behind <i>a</i> becomes a point 1 m in front of <i>b</i>, and the right of the doorway as you face it stays on the right, so the front-to-back and the left-to-right axes both reverse: (<i>x</i>, <i>y</i>, <i>z</i>) → (−<i>x</i>, <i>y</i>, −<i>z</i>). Without it you would step out of <i>b</i> backwards. The twist θ turns the picture about the doorway axis, so a floor can become a wall. Nothing in <i>M</i> bends; it is a rotation, a mirror-free flip, a uniform scale and a shift. That is why straight lines stay straight through a portal.</p>
+
+  <div class="demo" id="mapDemo">
+    <div class="board">
+      <canvas id="planCv" width="640" height="420" aria-label="Plan view of portal a and portal b, with a point in front of a and its image in front of b"></canvas>
+      <canvas id="frontCv" width="640" height="200" aria-label="Front views of portal a and portal b with the point and its image"></canvas>
+    </div>
+    <div class="side">
+      <label class="ctl"><span class="m5">Portal a, turn</span><input type="range" id="a-yaw" min="-180" max="180" step="1" value="0"><output id="o-a-yaw"></output></label>
+      <label class="ctl"><span class="m1">Portal b, turn</span><input type="range" id="b-yaw" min="-180" max="180" step="1" value="180"><output id="o-b-yaw"></output></label>
+      <label class="ctl"><span class="m2">Scale s = hw<sub>b</sub> / hw<sub>a</sub></span><input type="range" id="s" min="-2" max="2" step="0.01" value="0"><output id="o-s"></output></label>
+      <label class="ctl"><span class="m3">Twist θ</span><input type="range" id="twist" min="-180" max="180" step="1" value="0"><output id="o-twist"></output></label>
+      <label class="ctl"><span>Point, right of centre x</span><input type="range" id="px" min="-0.9" max="0.9" step="0.05" value="0.5"><output id="o-px"></output></label>
+      <label class="ctl"><span>Point, height y</span><input type="range" id="py" min="-0.9" max="0.9" step="0.05" value="0.4"><output id="o-py"></output></label>
+      <label class="ctl"><span>Point, behind a by</span><input type="range" id="pz" min="0.1" max="4" step="0.1" value="1.5"><output id="o-pz"></output></label>
+      <div class="readout" id="mOut" aria-live="polite"></div>
+      <p class="hint">Lengths are in units of hw<sub>a</sub>. The yellow point is just past the door of a, where you would be a moment after stepping through. The blue point is where M puts it: in front of b, at distance s times as far. The edge of each door is drawn thick, the short line is its front normal.</p>
+    </div>
+  </div>
+  <p>The sliders above use the closed form below, written out in <code>maths.js</code>. A test compares it with the engine's <code>link()</code> at random portals, to 1e-9. With <i>q</i> = <i>p</i> − <i>c<sub>a</sub></i>, (<i>x</i>, <i>y</i>, <i>z</i>) = (<i>r<sub>a</sub></i>·<i>q</i>, <i>u<sub>a</sub></i>·<i>q</i>, <i>n<sub>a</sub></i>·<i>q</i>):</p>
+  <div class="sci-eq" data-tex="Mp=c_b+s\,\bigl(r_b\,x'+u_b\,y'+n_b\,(-z)\bigr),\qquad \begin{pmatrix}x'\\y'\end{pmatrix}=R(\theta)\begin{pmatrix}-x\\ y\end{pmatrix}"></div>
+</section>
+
+<section id="s-hop">
+  <h2>3 · A ray hop, and how t and fog scale</h2>
+  <p>The renderer does not rasterise portals. For each pixel it casts a ray, finds the nearest portal and the nearest solid, and if the portal is nearer it moves the ray through <i>M</i> and keeps going. In the shader, <code>trace.wgsl</code>, this is one loop:</p>
+  <div class="sci-eq" data-tex="o\leftarrow M\,(o+t\,d),\qquad d\leftarrow \frac{M_{\mathrm{lin}}\,d}{\lVert M_{\mathrm{lin}}\,d\rVert},\qquad \class{m2}{\mathrm{sacc}}\leftarrow \class{m2}{\mathrm{sacc}}\cdot s"></div>
+  <p>Because <i>M</i> scales lengths by <i>s</i>, the parameter <i>t</i> in the new room is in that room's metres, not yours. The shader keeps <code>sacc</code>, the product of the scales of all portals the ray has crossed, and divides each segment by it. The distance used for fog and for how big a texture cell looks is</p>
+  <div class="sci-eq" data-tex="\mathrm{dist}=\sum_{k=0}^{n}\frac{t_k}{\class{m2}{\mathrm{sacc}_k}},\qquad \mathrm{sacc}_k=s_1s_2\cdots s_k,\qquad \mathrm{fog}=1-e^{-\rho\,\mathrm{dist}}"></div>
+  <p>A pixel's footprint on a surface is <code>dist</code> × pixel angle × <code>sacc</code>: the first two factors count in your metres, and <code>sacc</code> puts the result back into the surface's own metres, for the checker and grid anti-aliasing. The ambient occlusion probes and the shadow bias also multiply by <code>sacc</code>, so they stay the right size in a shrunk or a grown room. Try it: three metres of each room, one portal of scale <i>s</i> between each.</p>
+  <div class="demo compact" id="hopDemo">
+    <div class="side">
+      <label class="ctl"><span class="m2">Scale s of each portal</span><input type="range" id="h-s" min="-2" max="2" step="0.01" value="-0.8"><output id="o-h-s"></output></label>
+      <label class="ctl"><span>Hops</span><input type="range" id="h-n" min="1" max="8" step="1" value="4"><output id="o-h-n"></output></label>
+      <p class="hint">Fog density ρ = 0.015 per metre, as in the Pocket Hut and the Droste Room. Each segment is 3 m in its own room.</p>
+    </div>
+    <div class="tablewrap"><table class="grid" id="hopTable"><thead><tr><th>Segment k</th><th>sacc<sub>k</sub></th><th>t<sub>k</sub> (local)</th><th>t<sub>k</sub> / sacc<sub>k</sub></th><th>dist</th><th>fog</th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <figure>
+    <img src="renders/droste.webp" width="720" height="450" alt="A room seen from inside, with a small doorway at the far end that shows the same room again, smaller, and a smaller doorway again in that." loading="lazy">
+    <figcaption>The Droste Room (CPU render, seed 1). The far door is linked to the small door behind you, with <i>s</i> = 0.575. Each hop shrinks you by that factor, so the nested copies get smaller by 0.575 each time, and <code>sacc</code> tracks the sum.</figcaption>
+  </figure>
+</section>
+
+<section id="s-inverse">
+  <h2>4 · Inverse pairs, and mirrors</h2>
+  <p>A link sets both ends. The second portal gets the inverse map, the inverse scale, and the opposite twist:</p>
+  <div class="sci-eq" data-tex="M_b=M_a^{-1},\qquad s_b=\frac{1}{s_a},\qquad \theta_b=-\theta_a,\qquad M_bM_a=I"></div>
+  <p>Walk through <i>a</i>, turn round, walk back through <i>b</i> and you are where you began. A mirror is a portal linked to itself with depth reversed, <i>M</i> = <i>F</i> diag(1, 1, −1) <i>F</i><sup>−1</sup>, <i>s</i> = 1. It has determinant −1, so it is a reflection and not a link, and it is its own inverse. Two mirrors facing each other send a ray to and fro until the hop limit stops it (section 9).</p>
+</section>
+
+<section id="s-walker">
+  <h2>5 · The walker: transit, twist and world gravity</h2>
+  <p>The player is an eye point and three collision spheres below it. When a step takes the eye across the front of a portal (the segment from the old to the new eye goes from <i>z</i> ≥ 0 to <i>z</i> &lt; 0 inside the mouth) the walker is carried by <i>M</i>:</p>
+  <div class="sci-eq" data-tex="e\leftarrow Me,\quad v\leftarrow M_{\mathrm{lin}}v,\quad U\leftarrow\frac{M_{\mathrm{lin}}U}{\lVert M_{\mathrm{lin}}U\rVert},\quad F\leftarrow \mathrm{norm}\bigl(M_{\mathrm{lin}}F-(\cdot\,U)\,U\bigr),\quad \mathrm{size}\leftarrow \mathrm{size}\cdot s"></div>
+  <p>Here <i>e</i> is the eye, <i>v</i> the velocity, <i>U</i> the up direction and <i>F</i> the level forward. Every length and speed of the walker is multiplied by its size, so after a portal with <i>s</i> = 0.5 you are half as tall, walk half as fast, and jump half as high. A twist of 90° turns <i>U</i> sideways: the wall you came through becomes your floor.</p>
+  <p>Then the gravity rule decides what to do about it. With <b>portal gravity</b> the walker keeps the new <i>U</i> and walks on the wall. With <b>world gravity</b> it rolls <i>U</i> back to +<i>y</i> about the axis <i>U</i> × ŷ, a little each frame. With θ the angle between <i>U</i> and ŷ, one frame of length Δt turns by</p>
+  <div class="sci-eq" data-tex="\Delta\theta=\min\bigl(\theta,\ \Delta t\,(3+4\theta)\bigr)"></div>
+  <p>so a larger angle turns faster, and the rate never falls below 3 rad/s, so the roll always finishes. If you are exactly upside down the axis is undefined, so the walker rolls about its own forward axis. A quarter turn at 60 frames per second takes 17 frames, 0.28 s:</p>
+  <div class="tablewrap"><table class="grid" id="relevelTable"><thead><tr><th>Frame</th><th>Time (s)</th><th>Angle between U and up</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section id="s-holonomy">
+  <h2>6 · Holonomy around loops</h2>
+  <p>Between two portals of one room, a walker's frame is carried unchanged. So after a closed route through portals <i>a</i><sub>1</sub>, …, <i>a<sub>n</sub></i>, which ends in the room it began in, the frame has been multiplied by the holonomy of the loop:</p>
+  <div class="sci-eq" data-tex="H=M_{a_n}\cdots M_{a_2}M_{a_1},\qquad H=I\ \Longleftrightarrow\ \text{the loop is trivial}"></div>
+  <p>In a flat world <i>H</i> is the identity: walk round a block and you come back facing the way you started. In Three Corners each leg ends in a portal that makes the next leg start at 90° to it. The linear part of <i>H</i> is a turn of 90° per corner about the vertical axis:</p>
+  <div class="sci-eq" data-tex="H_{\mathrm{lin}}=R_y(n\cdot 90^\circ),\qquad n=3:\ 270^\circ\ne 0"></div>
+  <p>Numbers from the actual spaces (<code>stats.json</code>, product of the portal matrices):</p>
+  <div class="tablewrap"><table class="grid" id="holoTable"><thead><tr><th>Loop</th><th>Turn about y</th><th>Scale</th><th>Trivial?</th></tr></thead><tbody>
+    <tr><td>Two corners (4 right angles would close a square)</td><td>180° (the table reads −180°)</td><td>1</td><td>no</td></tr>
+    <tr><td>Three corners</td><td>270° (reads −90°)</td><td>1</td><td>no</td></tr>
+    <tr><td>Five corners</td><td>450° (reads 90°)</td><td>1</td><td>no</td></tr>
+    <tr><td>Droste Room, once through the far door</td><td>0°</td><td>0.5754</td><td>no, it shrinks you</td></tr>
+    <tr><td>Pocket Hut, in and straight back out</td><td>0°</td><td>1</td><td>yes</td></tr>
+  </tbody></table></div>
+  <div class="two">
+    <figure><img src="renders/corners-leg.webp" width="720" height="450" alt="A square corridor seen from its start, running away and turning right at the far end." loading="lazy"><figcaption>Three Corners, seed 6. The start of leg A.</figcaption></figure>
+    <figure><img src="renders/corners-turn.webp" width="720" height="450" alt="Standing at the end of the second leg and looking down the corridor, which continues through a portal into a green corridor ahead." loading="lazy"><figcaption>The end of a leg: the portal shows the next piece, already turned a quarter.</figcaption></figure>
+  </div>
+</section>
+
+<section id="s-volume">
+  <h2>7 · Volume mismatch: where holonomy is not enough</h2>
+  <p>Holonomy detects a loop that returns you changed. The Pocket Hut has no such loop: its only portal pair, taken there and back, gives <i>H</i> = <i>M<sub>b</sub></i><i>M<sub>a</sub></i> = <i>I</i> (last row of the table above), and the door scale is 1. Yet the hut is plainly impossible. A different quantity shows it: volume.</p>
+  <div class="sci-eq" data-tex="V_{\text{hall}}\ \gg\ V_{\text{hut}},\qquad \text{although the hall is entered through a door of the hut}"></div>
+  <p>With the page's seed the hut is 3 × 2.6 × 3 m, 23.4 m³; the hall behind its door is 16.49 × 22.13 × 8.18 m, 2985 m³, 127.6 times as much. A hut of that size cannot contain that hall in ordinary space. Here it does not have to: each room is its own patch of space, and the door pair is the only glue between them. The glue is an isometry (<i>s</i> = 1) with no twist, so no loop through it can show a change. Holonomy checks that the rules agree around loops. It cannot see that the pieces would not fit together in one ℝ³. The two tests are independent: Three Corners fails holonomy and has matching volumes, and the Pocket Hut passes holonomy and fails the volume test.</p>
+  <div class="two">
+    <figure><img src="renders/hut-outside.webp" width="720" height="450" alt="A small hut on grass with a doorway that shows a tiled room inside." loading="lazy"><figcaption>Outside, 23.4 m³.</figcaption></figure>
+    <figure><img src="renders/hut-hall.webp" width="720" height="450" alt="A large tiled hall with two columns and a small doorway in the far wall through which grass and sky are visible." loading="lazy"><figcaption>Inside, 2985 m³: the doorway at the far wall looks out onto the grass.</figcaption></figure>
+  </div>
+</section>
+
+<section id="s-bvh">
+  <h2>8 · BVH against islands</h2>
+  <p>Each ray tests solid shapes, and the rooms sit 400 m apart, so most shapes are far off the ray. Version 1 grouped static shapes into <b>islands</b>: sets whose bounding boxes touch. A ray tests every shape of every island box it enters. That is exact and cheap when each island is small, but a room with a connected staircase is one island. Version 2 builds a <b>bounding volume hierarchy</b> (BVH) with the surface area heuristic, which splits a set where</p>
+  <div class="sci-eq" data-tex="\mathrm{cost}=1+\frac{A_L\,N_L+A_R\,N_R}{A_P}"></div>
+  <p>is least (<i>A</i> the surface area of a child box, <i>N</i> its shape count, <i>P</i> the parent). Islands are the special case where the tree splits only between rooms. The ray count below is measured from a 40 × 12 fan of rays from each space's spawn point, with the same hit cut-off for both methods (<code>render.mjs</code>):</p>
+  <div class="tablewrap"><table class="grid" id="bvhTable"><thead><tr><th>Space</th><th>Shapes</th><th>Islands</th><th>Biggest island</th><th>BVH nodes</th><th>Shape tests per ray, islands</th><th>Shape tests per ray, BVH</th></tr></thead><tbody>
+    <tr><td>Penrose Stairs</td><td>92</td><td>1</td><td>92</td><td>119</td><td>92</td><td>3.6</td></tr>
+    <tr><td>Pocket Hut</td><td>54</td><td>2</td><td>33</td><td>93</td><td>21.1</td><td>0.6</td></tr>
+    <tr><td>Unequal Tunnels</td><td>35</td><td>3</td><td>14</td><td>35</td><td>7</td><td>0.6</td></tr>
+  </tbody></table></div>
+  <p>Both are exact: they skip only shapes the ray cannot reach before its nearest hit. The BVH also lets v2 add cylinders, capsules and wedges to the five shape kinds without a new culling rule. Portals are not in the tree: there are few of them, and every ray tests all of them.</p>
+</section>
+
+<section id="s-limit">
+  <h2>9 · The hop limit</h2>
+  <p>A ray that looks down the Droste Room goes through the far door, comes out in the same room, and looks down it again. It never ends. The loop is bounded by a hop count: after the limit the pixel is the fog colour.</p>
+  <div class="sci-eq" data-tex="\text{for }\ \mathrm{hop}=0,\dots,N:\ \text{trace one segment, and if it hits a portal, apply }M.\qquad N=16"></div>
+  <p>This is exact at the nearest hop and wrong only after the limit, where the picture is small anyway: the <i>n</i>-th nested copy is <i>s<sup>n</sup></i> as big, so with <i>s</i> = 0.5754 the 16th is 1.4e-4 of the first, far under a pixel. Mirrors are the hard case, since a reflected ray keeps its size. The game's portal depth slider sets <i>N</i> from 1 to 40 (default 16); some spaces raise it themselves.</p>
+  <figure>
+    <img src="renders/hop-limit.webp" width="1800" height="225" alt="Five views of the Droste Room, left to right with hop limits 0, 1, 2, 4 and 16: more nested doorways appear as the limit rises." loading="lazy">
+    <figcaption>The same view with a limit of 0, 1, 2, 4 and 16 hops. At 0 the door is blank fog; each extra hop reveals one more nested room.</figcaption>
+  </figure>
+</section>
+
+<section id="s-credit">
+  <h2>Sources and credit</h2>
+  <ul class="refs">
+    <li>The idea of rooms joined by portals as coordinate maps follows <a href="https://github.com/HackerPoet/NonEuclidean" target="_blank" rel="noopener">HackerPoet/NonEuclidean</a> (MIT licence). No code is taken from it.</li>
+    <li>Engine: <code>pages/non-euclidean/world.js</code> (link, mirror), <code>trace.wgsl</code> (hop loop), <code>physics.js</code> (transit, relevel), <code>pages/non-euclidean-v2/engine/bvh.js</code> (BVH).</li>
+    <li>Play it: <a href="../non-euclidean/index.html">Non-Euclidean Worlds</a>.</li>
+  </ul>
+</section>
+</article>
+<script type="module" src="main.js"></script>
+</body>
+</html>
