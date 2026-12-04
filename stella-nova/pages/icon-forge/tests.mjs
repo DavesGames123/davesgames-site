@@ -176,6 +176,32 @@ ok(!thrown, 'main.js boot throws nothing' + (thrown ? ': ' + thrown.stack : ''))
   ok(JSON.stringify(S.makePlan(6, 30, icons.length)) !== JSON.stringify(a), 'makePlan seed changes plan');
 }
 
+// 5b -------------------------------------------------------------- follow-ups: broadcast, context, redraws
+{
+  ok(icons.some(i => i.name === 'broadcast'), 'icon broadcast exists');
+  ok(!icons.some(i => i.name === 'bluetooth'), 'icon bluetooth does not exist');
+  ok(!/bluetooth/i.test(read('icons-data.js') + read('saver.js') + read('index.html') + read('main.js')), 'no bluetooth word in page sources');
+  for (const style of R.STYLES) {
+    const j = R.exportStyleJson(R.defaultParams(style), icons);
+    const c = j.style && j.style.context;
+    ok(c && typeof c.font === 'string' && typeof c.radius === 'number' && /^#[0-9a-fA-F]{6}$/.test(c.brand) && !!c.surface && !!c.surfaceDark, 'icon-style.json has style.context: ' + style);
+  }
+  const jp = R.exportStyleJson(Object.assign(R.defaultParams('outline'), { tone1: '#ff0000' }), icons);
+  ok(jp.style.context.brand === '#ff0000', 'style.context.brand follows editor tone1');
+  const redrawn = ['wrench', 'paperclip-note', 'leaf', 'flame', 'umbrella', 'undo', 'redo', 'settings', 'link', 'broadcast'];
+  let rb = 0, rfirst = '';
+  for (const name of redrawn) {
+    const ic = icons.find(i => i.name === name);
+    if (!ic) { rb++; rfirst = rfirst || name + ' missing'; continue; }
+    for (const style of R.STYLES) {
+      const svg = R.exportSingle(ic, R.defaultParams(style));
+      const d = parsesOk(svg);
+      if (!d || !d.documentElement.getAttribute('viewBox') || !R.validateSvg(svg).ok || /NaN|undefined/.test(svg)) { rb++; rfirst = rfirst || name + '/' + style; }
+    }
+  }
+  ok(rb === 0, rb + ' redrawn icon renders invalid, first ' + rfirst);
+}
+
 // 6 ---------------------------------------------------------------- determinism / grid
 {
   const ic = icons[0], p = R.defaultParams('handdrawn');
