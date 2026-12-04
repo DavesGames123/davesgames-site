@@ -4,7 +4,8 @@
 //  Boot: fetch engine/trace.wgsl + blit.wgsl, createRenderer (no WebGPU ->
 //  #nogpu), build an estate with gen-adapter.js makeEstate(theme, seed) from
 //  ?theme=&seed= (default monastery, 7), load the architecture textures, loop.
-//  Each frame: input -> Player.step -> stepBodies -> held object -> render.
+//  Each frame: input -> Player.step -> bodyWalk.step -> held object -> render.
+//  The walker and each awake body use near-room lists (engine/walk-scene.js).
 //  Two scenes: physScene() is the v1 flat list (statics, body prims, avatar)
 //  plus COLLIDE for the walker; traceScene() is the engine/trace.js scene
 //  (BVH over the statics, dyn = bodies + avatar) for aiming and the saver.
@@ -24,10 +25,10 @@
 // ============================================================================
 import { link, unlink, PF, PRIM_NOSHADOW, add, sub, mulv, dot, cross, norm, len, m3mul, m4d, m4lin, rotY, rotX, I3 } from '../non-euclidean/world.js';
 import { portalSpot } from '../non-euclidean/trace.js';
-import { Player, Body, stepBodies } from '../non-euclidean/physics.js';
+import { Player, Body } from '../non-euclidean/physics.js';
 import { makeScene, rebuild, primAt, trace, castPoint } from './engine/trace.js';
 import { COLLIDE } from './engine/collide.js';
-import { createWalkScene } from './engine/walk-scene.js';
+import { createWalkScene, createBodyWalk } from './engine/walk-scene.js';
 import { createRenderer } from './engine/render.js';
 import { makeEstate, THEMES, status as genStatus, joinInfo, describeCycle, roomAt } from './gen-adapter.js';
 import { install as installSaver } from './saver.js';
@@ -40,7 +41,7 @@ const opt = {
   quality: coarse ? 0.5 : 0.75, hops: 16, fov: 75, sens: 1, ao: !coarse, seams: false, hopTint: false, gravity: 'space',
   blue: 1, orange: 1, twist: 0, oval: true, item: 'crate', tool: 'hand',
 };
-let R = null, W = null, meta = null, T = null, walk = null, theme = 'monastery', curSeed = 7, loadTok = 0, roomNow = -1, player = null, bodies = [], held = null, holdK = 1, crossed = 0;
+let R = null, W = null, meta = null, T = null, walk = null, bodyWalk = null, theme = 'monastery', curSeed = 7, loadTok = 0, roomNow = -1, player = null, bodies = [], held = null, holdK = 1, crossed = 0;
 let gun = { blue: -1, orange: -1 }, built = [];
 let mats = {}, last = performance.now(), stopped = false, raf = 0, autopilot = null;
 const keys = new Set();
@@ -65,6 +66,7 @@ async function loadEstate(key, seed) {
   if (!W.blurb) W.blurb = meta.rooms.length + ' rooms, ' + meta.edges.length + ' joins';
   T = makeScene(W);
   walk = createWalkScene(W, eye => roomAt(meta, eye));
+  bodyWalk = createBodyWalk(W, eye => roomAt(meta, eye));
   mats.avatar = W.mat([0.85, 0.42, 0.3], 0);
   mats.head = W.mat([0.92, 0.8, 0.7], 0);
   mats.crate = W.mat([0.62, 0.42, 0.24], 4, { cell: 0.5 });
@@ -101,22 +103,27 @@ function toastEstate() {
 }
 const gravityMode = () => opt.gravity === 'space' ? W.gravity : opt.gravity;
 
-function physScene() {
-  const list = W.prims.slice();
-  for (const b of bodies) list.push(b.prim());
-  const av = player.avatarPrims(mats.avatar, mats.head);
-  return { prims: list.concat(av), dyn: list.slice(W.prims.length).concat(av), portals: W.portals, lights: W.lights,
-    mats: W.mats, sky: W.sky, fog: W.fog, ambient: W.ambient, gravity: gravityMode(), ...COLLIDE };
+// statics are copied only when W or its prim count changes (prims only grow;
+// ghost() edits a prim in place). The returned list is reused: valid until the next call.
+const physCache = { W: null, n: -1, list: null };
+function dynPrims() { return bodies.map(b => b.prim()).concat(player.avatarPrims(mats.avatar, mats.head)); }
+function sceneBase() {
+  return { portals: W.portals, lights: W.lights, mats: W.mats, sky: W.sky, fog: W.fog, ambient: W.ambient, gravity: gravityMode(), ...COLLIDE };
+}
+function physScene(dyn = dynPrims()) {
+  const c = physCache;
+  if (c.W !== W || c.n !== W.prims.length) { c.W = W; c.n = W.prims.length; c.list = W.prims.slice(); }
+  c.list.length = c.n;
+  for (const p of dyn) c.list.push(p);
+  return { ...sceneBase(), prims: c.list, dyn };
 }
 // the walker collides against the near rooms only (engine/walk-scene.js); same prim objects, same order
-function walkScene() {
+function walkScene(dyn = dynPrims()) {
   const w = walk.sync(player.eye, player.s);
-  if (w.prims === W.prims) return physScene();
-  const dyn = bodies.map(b => b.prim()).concat(player.avatarPrims(mats.avatar, mats.head));
-  return { prims: w.prims.concat(dyn), dyn, portals: w.portals, lights: W.lights, mats: W.mats, sky: W.sky, fog: W.fog, ambient: W.ambient,
-    gravity: gravityMode(), ...COLLIDE };
+  if (w.prims === W.prims) return physScene(dyn);
+  return { ...sceneBase(), prims: w.prims.concat(dyn), dyn, portals: w.portals };
 }
-function traceScene() { T.dyn = physScene().dyn; return T; }
+function traceScene() { T.dyn = dynPrims(); return T; }
 const sceneList = traceScene;
 
 // ---------------------------------------------------------------- HUD
@@ -453,18 +460,18 @@ function frame(now) {
     jump: keys.has(' ') || touch.jump, run: keys.has('shift'), up: (keys.has(' ') || touch.jump ? 1 : 0) - (kb('c') || touch.down ? 1 : 0),
   };
   if (autopilot) input = autopilot(dt, input);
-  const S = walkScene();
-  if (player.step(S, input, dt) === 'lost') { player.reset(W.spawn); toast('lost in space: back to the start'); }
-  stepBodies(bodies, physScene(), dt);
+  const dyn = dynPrims();
+  if (player.step(walkScene(dyn), input, dt) === 'lost') { player.reset(W.spawn); toast('lost in space: back to the start'); }
+  bodyWalk.step(bodies, dyn, sceneBase(), () => physScene(dyn), dt);
   bodies = bodies.filter(b => !b.dead);
   updateHeld();
   if (Math.abs(player.s - (hud.s || 1)) > 1e-6) { hud.s = player.s; hud(); }
-  const S2 = physScene(), asp = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+  const drawDyn = dynPrims(), asp = canvas.clientWidth / Math.max(1, canvas.clientHeight);
   let fov = opt.fov * Math.PI / 180;
   if (asp < 1) fov = 2 * Math.atan(Math.tan(fov / 2) / Math.max(0.45, asp) * 0.8);
   const rm = roomAt(meta, player.eye);
   if (rm !== roomNow) { roomNow = rm; hud(); }
-  if (R.frame({ eye: player.eye, right: player.right, up: player.camUp, fwd: player.camFwd, fov }, S2.dyn,
+  if (R.frame({ eye: player.eye, right: player.right, up: player.camUp, fwd: player.camFwd, fov }, drawDyn,
     { scale: opt.quality, maxHops: opt.hops, ao: opt.ao, time: now / 1000, seams: opt.seams, hopTint: opt.hopTint })) handle.frames++;
 }
 

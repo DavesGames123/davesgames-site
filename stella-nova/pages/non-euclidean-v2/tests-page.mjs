@@ -8,6 +8,7 @@
 //  3 adapter: a valid { W, meta } for every theme x seeds, deterministic, real or fallback
 //  4 walker steps in every estate without NaN; CPU trace and aim work; COLLIDE in scene
 //  4b near-room walk scene (engine/walk-scene.js): same eye as the full list, also through portals
+//  4c near-room bodies (createBodyWalk): same body paths as v1 stepBodies with the full list
 //  5 saver plan uses the themes; panel helpers (joinInfo, describeCycle, roomAt)
 //  6 files the page loads exist (wgsl, textures, v1 modules)
 //  Prints "N passed, M failed".
@@ -147,6 +148,45 @@ for (const [tag, { W, meta }] of estates) {
   const q = (a, f) => { const t = a.slice().sort((x, y) => x - y); return t[Math.min(t.length - 1, Math.floor(t.length * f))]; };
   console.log(`walker step ms  full: median ${q(times.full, .5).toFixed(3)} p95 ${q(times.full, .95).toFixed(3)}  near-room (sync + step): median ${q(times.near, .5).toFixed(3)} p95 ${q(times.near, .95).toFixed(3)}`);
   ok(q(times.near, .95) < 1.0, 'near-room walker p95 under 1.0 ms: ' + q(times.near, .95).toFixed(3));
+}
+
+// 4c --------------------------------------------------------------- near-room bodies
+// createBodyWalk must move every body as v1 stepBodies does with the full list
+{
+  const { createBodyWalk } = await import('./engine/walk-scene.js');
+  const { Body, stepBodies } = await import('../non-euclidean/physics.js');
+  const times = { full: [], near: [] };
+  let tested = 0;
+  for (const [tag, { W, meta }] of estates) {
+    const src = W.dress && W.dress.bodies.length ? W.dress.bodies
+      : meta.rooms.slice(0, 3).map((r, i) => ({ shape: i % 2 ? 'ball' : 'crate', c: [r.centre[0], r.centre[1] + 3, r.centre[2]], size: 0.5 }));
+    const mk = () => src.map(b => { const o = new Body(b.shape, b.c.slice(), b.size, 0, 1); o.vel = [1.5, 0, 0.7]; return o; });
+    const A2 = mk(), B2 = mk(), bw = createBodyWalk(W, eye => A.roomAt(meta, eye));
+    const base = { portals: W.portals, gravity: W.gravity, ...COLLIDE };
+    let bad = -1, worst = 0, moved = 0;
+    for (let i = 0; i < 240 && bad < 0; i++) {
+      let t0 = performance.now();
+      const dA = A2.map(b => b.prim());
+      stepBodies(A2, { ...base, prims: W.prims.concat(dA) }, 1 / 60);
+      times.full.push(performance.now() - t0);
+      t0 = performance.now();
+      const dB = B2.map(b => b.prim());
+      bw.step(B2, dB, base, () => ({ ...base, prims: W.prims.concat(dB) }), 1 / 60);
+      times.near.push(performance.now() - t0);
+      for (let k = 0; k < A2.length; k++) {
+        const dd = Math.max(...A2[k].c.map((v, j) => Math.abs(v - B2[k].c[j])), Math.abs(A2[k].s - B2[k].s));
+        if (!(dd <= 1e-6) || A2[k].dead !== B2[k].dead) { bad = i; worst = dd; }
+      }
+    }
+    for (let k = 0; k < A2.length; k++) if (Math.hypot(...A2[k].c.map((v, j) => v - src[k].c[j])) > 0.05) moved++;
+    ok(bad < 0, `${tag}: near-room bodies equal full-list bodies (frame ${bad}, off ${worst})`);
+    ok(moved > 0, `${tag}: bodies moved (${moved}/${A2.length})`);
+    tested += A2.length;
+  }
+  const q = (a, f) => { const t = a.slice().sort((x, y) => x - y); return t[Math.min(t.length - 1, Math.floor(t.length * f))]; };
+  console.log(`bodies step ms (${tested} bodies)  full: median ${q(times.full, .5).toFixed(3)} p95 ${q(times.full, .95).toFixed(3)}  near-room: median ${q(times.near, .5).toFixed(3)} p95 ${q(times.near, .95).toFixed(3)}`);
+  const m = read('main.js');
+  ok(/bodyWalk\.step\(/.test(m) && !/stepBodies\(/.test(m), 'main.js steps bodies through createBodyWalk');
 }
 
 // 5 ---------------------------------------------------------------- saver and helpers
