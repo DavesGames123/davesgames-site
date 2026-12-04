@@ -244,6 +244,11 @@ section('page');
 const main = readFileSync(path.join(HERE, 'main.js'), 'utf8');
 const css = readFileSync(path.join(HERE, 'style.css'), 'utf8');
 {
+  const m = html.match(/<p id="ptDef"[^>]*>([^<]*)<\/p>/), d = m ? m[1] : '';
+  ok(/\bz is the point you drag/.test(d) && /w = log z/.test(d) && /w′ = α·w/.test(d) && /\bk is the Droste level/.test(d) && /\|f′\|/.test(d) && /arg f′/.test(d) && /calls it v/.test(d) && /calls it u/.test(d), 'the readout symbols z, w, w′, k, |f′|, arg f′ are defined next to the readout (v and u named)');
+  ok(html.indexOf('id="ptDef"') > html.indexOf('id="ptRead"') && html.includes('s=\\log v') && html.includes('u=\\alpha s'), 'the definition sits after ptRead and the page text does use v, s = log v, u = alpha s');
+}
+{
   const ids = [...main.matchAll(/\$\('([\w-]+)'\)/g)].map(m => m[1]);
   const missing = [...new Set(ids)].filter(id => !html.includes(`id="${id}"`));
   ok(!missing.length, `${new Set(ids).size} ids bound by main.js exist` + (missing.length ? ': missing ' + missing.join(', ') : ''));
