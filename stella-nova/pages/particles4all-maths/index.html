@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>The maths of Particles4All — Stella Nova · davesgames.io</title>
+<!--
+  The maths of the Particles4All solver, in the order the code runs it. Every
+  equation is read from the vendored source in ../particles4all/vendor/ and has
+  a code pointer: <code>file symbol:line</code>. tests.mjs checks every pointer
+  against the file. Three small 2D figures (toys.js) run the same equations.
+  FILES  toys.js (pure CPU steps)  main.js (figures, TeX)  style.css  tests.mjs
+  GREP   grep -n 'class="ptr"' index.html     every code pointer
+-->
+<meta name="description" content="A phone-first walkthrough of the maths in Ryo Matsuoka's Particles4All WebGPU solver, read from its source: position based fluids with a density constraint, lambda and a tensile correction, shape matching for rigid bodies, XSPH and surface tension. Three live 2D figures.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+<div class="topbar"><div class="brand">Stella Nova</div><div class="pagetitle">The maths of Particles4All</div></div>
+
+<article id="doc">
+<header class="hero">
+  <h1>The maths of Particles4All</h1>
+  <p class="credit">The solver explained here is <b>Particles4All by Ryo Matsuoka (matsuoka-601)</b>, MIT licence. <a href="https://github.com/matsuoka-601/Particles4All" target="_blank" rel="noopener">Source on GitHub</a> · <a href="https://particles4all.netlify.app" target="_blank" rel="noopener">Original demo</a> · <a href="../particles4all/">Run it here in the sandbox</a>. This page reads a byte copy of upstream commit 58d6fa6d, kept in <code>pages/particles4all/vendor/</code>. The wording, equations typeset and figures on this page are ours; the algorithm is his.</p>
+  <p class="lede">One loop moves water and rigid bodies together. Predict where every particle would go, then nudge the predictions until the constraints hold: water must not be denser than rest, and a rigid body must keep its shape. The velocity is whatever the nudges implied. This page goes through that loop in the order the GPU runs it. Every formula comes from the vendored code. Where the code does something plainly different from a textbook, the page says so.</p>
+  <nav class="toc" aria-label="Sections">
+    <a href="#s-loop"><b>1</b> Substeps</a><a href="#s-predict"><b>2</b> Predict</a>
+    <a href="#s-grid"><b>3</b> Neighbours</a><a href="#s-kern"><b>4</b> Kernels</a>
+    <a href="#s-lambda"><b>5</b> Density and λ</a><a href="#s-delta"><b>6</b> Position delta</a>
+    <a href="#s-rigid"><b>7</b> Rigid bodies</a><a href="#s-vel"><b>8</b> Velocity, XSPH</a>
+    <a href="#s-tension"><b>9</b> Surface tension</a><a href="#s-not"><b>10</b> What it lacks</a>
+  </nav>
+  <p class="lede small">Colour: <span class="m1">blue</span> density and kernels, <span class="m2">orange</span> the constraint C and λ, <span class="m3">green</span> position corrections, <span class="m4">pink</span> rigid bodies, <span class="m5">gold</span> parameters, <span class="m6">violet</span> velocity and tension. A grey <code class="tag">file symbol:line</code> tag gives the file under <code>vendor/</code>, a name to search for, and the line. The figures are 2D toys that follow the same steps; the solver is 3D.</p>
+</header>
+
+<section id="s-loop">
+  <h2>1 · Substeps</h2>
+  <p>A frame is 1/60 s of simulated time cut into <i>n</i><sub>sub</sub> equal substeps (default 4). The solver keeps a time bank, runs as many whole substeps as fit, and never more than 8 <i>n</i><sub>sub</sub> in one frame. Each substep runs <i>n</i><sub>it</sub> solver iterations (default 4).</p>
+  <div class="sci-eq" data-tex="\Delta t=\frac{1/60}{\class{m5}{n_{\mathrm{sub}}}},\qquad s=\min\!\Bigl(\Bigl\lfloor \frac{\text{bank}}{\Delta t}+10^{-4}\Bigr\rfloor,\;8\,n_{\mathrm{sub}}\Bigr)"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/sim.js const dtTarget:419</code> <code class="ptr">vendor/src/sim.js const workCap:422</code> <code class="ptr">vendor/src/sim.js step(frameDt):415</code>. Defaults <code class="ptr">vendor/src/scene.js substeps: 4:19</code> and <code class="ptr">vendor/src/scene.js iterations: 4:20</code>.</p>
+  <p>Order inside one substep: predict (section 2), build the grid (3), repeat <i>n</i><sub>it</sub> times {λ, Δp, and for rigid bodies the shape-matching stages} (5 to 7), velocity from positions, XSPH, optional surface tension, finalize (8, 9). <code class="ptr">vendor/src/sim.js for (let s = 0; s < sub:458</code> <code class="ptr">vendor/src/sim.js for (let it = 0:518</code>.</p>
+</section>
+
+<section id="s-predict">
+  <h2>2 · Predict positions</h2>
+  <p>Gravity changes the velocity, and the predicted position <b>p</b> is the old position moved by that velocity. This is the first line of the position based dynamics loop (Müller et al. 2007), and it is applied to every particle, fluid or rigid.</p>
+  <div class="sci-eq" data-tex="\class{m6}{\mathbf v}\leftarrow\mathbf v+\Delta t\,(0,-\class{m5}{g},0),\qquad \class{m3}{\mathbf p}\leftarrow\mathbf x+\Delta t\,\mathbf v,\qquad g=9.81"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/wgsl.js predictWGSL:56</code> (velocity line 66, position line 68). Gravity default <code class="ptr">vendor/src/scene.js gravity: 9.81:18</code>.</p>
+</section>
+
+<section id="s-grid">
+  <h2>3 · Neighbour search on a GPU counting-sort grid</h2>
+  <p>The cell size equals the kernel radius <i>h</i>, so all neighbours of a particle lie in the 3×3×3 cells around it. The cell of a position is clamped to the grid, and the cells are numbered row by row.</p>
+  <div class="sci-eq" data-tex="\mathbf c=\mathrm{clamp}\!\Bigl(\Bigl\lfloor\frac{\mathbf p-\mathbf b_{\min}}{h}\Bigr\rfloor,\,0,\,\mathbf N-1\Bigr),\qquad \mathrm{id}=(c_z N_y+c_y)N_x+c_x,\qquad \mathbf N=\lfloor \mathrm{box}/h\rfloor"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/wgsl.js fn cellOf:43</code>, <code class="ptr">vendor/src/wgsl.js fn cellIndex:47</code>, grid size <code class="ptr">vendor/src/sim.js this.gridDim = [:80</code>.</p>
+  <p>Sorting the particles by cell takes four kernels. Each count is an atomic add. The scan turns counts into start offsets. Each particle then takes a slot at its cell start plus a running atomic cursor, and the position, velocity and prediction arrays are moved into that order (they swap between two buffers A and B each substep).</p>
+  <div class="sci-eq" data-tex="\mathrm{count}_c=\bigl|\{i:\mathrm{id}_i=c\}\bigr|,\qquad \class{m2}{\mathrm{start}_c}=\sum_{c'<c}\mathrm{count}_{c'},\qquad \mathrm{slot}_i=\mathrm{start}_{\mathrm{id}_i}+\mathrm{atomicAdd}(\mathrm{cursor}_{\mathrm{id}_i})"></div>
+  <p class="where">Source: count <code class="ptr">vendor/src/wgsl.js atomicAdd(&amp;cellCount:360</code>; scan inside 256-wide blocks <code class="ptr">vendor/src/wgsl.js scanBlockWGSL:364</code> (the inner loop, lines 380 to 390, is a doubling-offset prefix sum); block totals in one thread <code class="ptr">vendor/src/wgsl.js scanBlocksWGSL:394</code>; add back <code class="ptr">vendor/src/wgsl.js scanAddWGSL:411</code>; scatter <code class="ptr">vendor/src/wgsl.js slot[i] = cellStart:436</code>, <code class="ptr">vendor/src/wgsl.js scatterMoveWGSL:440</code>. Dispatch order: <code class="ptr">vendor/src/sim.js run2('count':483</code>.</p>
+  <p>A neighbour loop visits nine ranges, not 27 cells: the three cells in a row along <i>x</i> are adjacent in memory, so one range runs from <code>cellStart[row + x0]</code> to <code>cellStart[row + x1 + 1]</code> (<code class="ptr">vendor/src/wgsl.js let e = cellStart:505</code>). The grid is built once per substep from the predicted positions. The solver iterations then move the particles but do not rebuild it, so the neighbour lists stay fixed for the iterations of that substep. The atomic cursor makes the order inside a cell vary from run to run.</p>
+</section>
+
+<section id="s-kern">
+  <h2>4 · The kernels</h2>
+  <p>The code uses three kernel constants, all for radius <i>h</i> = 2<i>d</i> where <i>d</i> is the particle spacing (default 0.02), and all in 3D. The names in the code are <code>poly6</code>, <code>spikyGrad</code> and <code>cohes</code>.</p>
+  <div class="sci-eq" data-tex="\class{m1}{W(r)}=\frac{315}{64\pi h^{9}}\,(h^{2}-r^{2})^{3},\qquad \nabla W(\mathbf r)=\class{m1}{-\frac{45}{\pi h^{6}}}\,(h-r)^{2}\,\hat{\mathbf r},\qquad C_{\mathrm{coh}}=\class{m6}{\frac{32}{\pi h^{9}}},\ \ \frac{h^{6}}{64}"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/sim.js F[15] = 315:381</code>, <code class="ptr">vendor/src/sim.js F[19] = -45:383</code>, <code class="ptr">vendor/src/sim.js F[40] = 32:410</code>, <code class="ptr">vendor/src/sim.js F[41] = Math.pow(h, 6) / 64:411</code>, <code class="ptr">vendor/src/wgsl.js fn poly6:50</code>, <code class="ptr">vendor/src/scene.js const h = 2 * d:161</code>.</p>
+  <table class="kt"><thead><tr><th>Kernel</th><th>Used in</th></tr></thead><tbody>
+    <tr><td>poly6 value</td><td>density ρ (sections 5), boundary weights ψ, the s<sub>corr</sub> ratio (6), XSPH (8)</td></tr>
+    <tr><td>spiky gradient</td><td>the constraint gradient in λ (5), Δp (6), the surface normals (9)</td></tr>
+    <tr><td>cohesion</td><td>surface tension only (9)</td></tr>
+  </tbody></table>
+  <p>The spiky kernel's own value is never evaluated, only its gradient. The code does not say where it took the constants; they match the usual poly6 and spiky normalisations from the SPH literature, but this page makes no citation for them.</p>
+</section>
+
+<section id="s-lambda">
+  <h2>5 · Density constraint and λ</h2>
+  <p>Fluid density is a sum over neighbours, with the particle's own weight included, plus the walls. The walls are not clamping only: the box outline is sampled with boundary particles, each with a weight ψ that makes a wall look like rest-density fluid.</p>
+  <div class="sci-eq" data-tex="\class{m1}{\rho_i}=m\,W(0)+\sum_{j}m\,W(r_{ij})+\sum_{k\in\text{wall}}\psi_k\,W(r_{ik}),\qquad \psi_k=\frac{\rho_0}{\sum_{k'}W(r_{kk'})}"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/wgsl.js var rho = P.mass:494</code>, <code class="ptr">vendor/src/wgsl.js rho += P.mass * poly6(r2):511</code>, <code class="ptr">vendor/src/wgsl.js rho += bpsi[k]:527</code>; ψ: <code class="ptr">vendor/src/scene.js psi[i] = sum:132</code>.</p>
+  <p>The mass <i>m</i> is first <i>ρ</i><sub>0</sub><i>d</i><sup>3</sup>, then scaled down so the densest particle of the starting block has density exactly ρ<sub>0</sub> (ρ<sub>0</sub> = 1000). <code class="ptr">vendor/src/scene.js let mass:277</code>, <code class="ptr">vendor/src/scene.js mass *= p.restDensity:282</code>. With the particle volume <i>V</i> = <i>m</i>/ρ<sub>0</sub> the constraint and its gradient are:</p>
+  <div class="sci-eq" data-tex="\class{m2}{C_i}=\frac{\rho_i}{\rho_0}-1,\qquad \mathbf g_{ij}=V\,\nabla W(\mathbf r_{ij}),\qquad \nabla_{\mathbf p_i}C_i=\sum_j\mathbf g_{ij}+\sum_{k}\frac{\psi_k}{\rho_0}\nabla W(\mathbf r_{ik})"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/wgsl.js let C = rho:536</code>, <code class="ptr">vendor/src/wgsl.js let g = (P.volume:515</code>, <code class="ptr">vendor/src/wgsl.js gradSum += (bpsi:530</code>, <code class="ptr">vendor/src/sim.js F[38] = this.scene.mass:408</code>.</p>
+  <p>λ is then computed fresh in every iteration, and only when the particle is <em>too dense</em>. A particle below rest density gets λ = 0: the constraint is one-sided, so water can thin out and nothing pulls it back together except surface tension.</p>
+  <div class="sci-eq" data-tex="\class{m2}{\lambda_i}=\begin{cases}\displaystyle -\,\frac{C_i}{\bigl|\sum_j\mathbf g_{ij}+\sum_k\tfrac{\psi_k}{\rho_0}\nabla W_{ik}\bigr|^{2}+\sum_j|\mathbf g_{ij}|^{2}+\class{m5}{\varepsilon}+10^{-12}} & C_i>0\\[3mm] 0 & C_i\le 0\end{cases}"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/wgsl.js lambda[i] = -C:538</code>, the sum of squares <code class="ptr">vendor/src/wgsl.js sumGrad2 += dot:517</code>. Wall particles join the first term only, not the sum of squares.</p>
+  <p><b>Regularisation.</b> ε is a constant added to the denominator, set relative to a rest-state value: <code>ε = max(10<sup>−9</sup>, cfmEpsilonRel · denomRest)</code>, with cfmEpsilonRel = 0.01. denomRest is the largest value of the bracket |Σg|² + Σ|g|² over particles of the starting block whose density is at least 0.99 ρ<sub>0</sub>.</p>
+  <div class="sci-eq" data-tex="\class{m5}{\varepsilon}=\max\!\bigl(10^{-9},\ \mathrm{cfmEpsilonRel}\cdot D_{\mathrm{rest}}\bigr),\qquad D_{\mathrm{rest}}=\max_{i:\ \rho_i\ge0.99\rho_0}\Bigl(\bigl|\textstyle\sum_j\mathbf g_{ij}\bigr|^{2}+\sum_j|\mathbf g_{ij}|^{2}\Bigr)"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/sim.js F[24] = Math.max:389</code>, <code class="ptr">vendor/src/scene.js denomRest = Math.max:308</code>, <code class="ptr">vendor/src/scene.js cfmEpsilonRel: 0.01:21</code>.</p>
+  <aside class="note">
+    <p><b>Is this XPBD? No. It is position based fluids with a constraint force mixing term.</b> The λ above is assigned (<code>lambda[i] = …</code>), never accumulated across iterations. The denominator holds no Δt, and ε is a constant not divided by Δt². XPBD (Macklin et al. 2016) would keep a running λ and use a compliance α/Δt² as Δλ = (−C − α̃λ)/(w + α̃). That term is absent. What the code does match is the position based fluids formula of Macklin and Müller (2013): λ = −C/(Σ|∇C|² + ε), the relaxation that paper calls constraint force mixing. The README names the solver "Position Based Fluids" without a citation; the formula identification is ours.</p>
+  </aside>
+  <p>Figure 1 runs this with the 2D kernels. A block is packed 15 % denser than rest and relaxed with only the density constraint. Move the slider to see λ and Δp at work, iteration by iteration. The count under the plot is the largest C⁺ = max(C, 0) anywhere in the block.</p>
+  <div class="demo" id="figA">
+    <div class="board"><canvas id="cvA" aria-label="Particle block relaxing under the density constraint"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="lab m2">k</span><input type="range" id="aK" min="0" max="12" value="0" aria-label="Iterations"><output id="aKv">0</output></label>
+      <label class="chk"><input type="checkbox" id="aS" checked> tensile term s<sub>corr</sub></label>
+      <div class="readout" id="aOut"></div>
+      <p class="hint">Colour is C⁺ (white = 0, orange = high). The graph is the largest C⁺ against k. It is noisy rather than monotone because Jacobi iterations all move at once.</p>
+    </div>
+  </div>
+</section>
+
+<section id="s-delta">
+  <h2>6 · Position delta, tensile term, SOR</h2>
+  <p>All particles read the old predictions and write new ones into a second buffer (a Jacobi iteration; the two buffers swap each iteration). Particle <i>i</i> moves along the gradient, scaled by its own λ and by each neighbour's.</p>
+  <div class="sci-eq" data-tex="\class{m3}{\Delta\mathbf p_i}=V\sum_j\bigl(\class{m2}{\lambda_i+\lambda_j}+\class{m3}{s_{\mathrm{corr}}}\bigr)\nabla W(\mathbf r_{ij})+\frac1{\rho_0}\sum_k\lambda_i\,\psi_k\,\nabla W(\mathbf r_{ik}),\qquad \mathbf p_i\leftarrow\mathrm{clamp}\bigl(\mathbf p_i+\class{m5}{\omega}\,\Delta\mathbf p_i\bigr)"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/wgsl.js deltaWGSL:545</code>, <code class="ptr">vendor/src/wgsl.js d += (li + lambda[j] + sc):589</code>, <code class="ptr">vendor/src/wgsl.js dB += (li * bpsi[k]):601</code>, <code class="ptr">vendor/src/wgsl.js d = d * P.volume:606</code>, <code class="ptr">vendor/src/wgsl.js predOut[i] = vec4f(clamp:610</code>. The clamp keeps a particle half a spacing inside the box: <code class="ptr">vendor/src/sim.js F[12] = halfD:380</code>.</p>
+  <p><b>Tensile term.</b> A close pair gets an extra push, steeply growing as they approach. The code normalises it with the same rest-state number as ε, and divides by the iteration count so the total over one substep is independent of <i>n</i><sub>it</sub>. Δq is 0.3 <i>h</i> by default, and <i>k</i> is sCorrK = 0.1.</p>
+  <div class="sci-eq" data-tex="\class{m3}{s_{\mathrm{corr}}}=-\,k'\Bigl(\frac{W(r_{ij})}{W(\Delta q)}\Bigr)^{4},\qquad k'=\frac{\class{m5}{k}}{D_{\mathrm{rest}}\,\max(1,n_{\mathrm{it}})},\qquad \Delta q=\class{m5}{0.3}\,h"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/wgsl.js let sc = -P.sCorrK:588</code>, <code class="ptr">vendor/src/wgsl.js let ratio = P.poly6:586</code>, <code class="ptr">vendor/src/sim.js F[25] = p.sCorrK:391</code>, <code class="ptr">vendor/src/sim.js const rq = p.sCorrDq:393</code>, defaults <code class="ptr">vendor/src/scene.js sCorrK: 0.1:22</code>, <code class="ptr">vendor/src/scene.js sCorrDq: 0.3:23</code>.</p>
+  <p><b>ω and SOR.</b> ω scales the step (default 1; the shipped small preset uses 1.03). A flag <code>sorAverage</code> replaces ω by ω/<i>n</i><sub>c</sub>, where <i>n</i><sub>c</sub> counts the particle itself plus its fluid neighbours. It is off by default and the preset file loader lists it as unsupported.</p>
+  <div class="sci-eq" data-tex="\mathrm{scale}=\begin{cases}\omega & \text{default}\\ \omega/\max(n_{c},1) & \text{sorAverage}\end{cases}"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/wgsl.js var scale = P.omega:608</code>, <code class="ptr">vendor/src/wgsl.js scale = P.omega / max:609</code>, <code class="ptr">vendor/src/scene.js omega: 1.0:25</code>, <code class="ptr">vendor/src/settingsini.js 'soraverage':37</code>.</p>
+  <p>Figure 2 is a live 2D water column running the substep of section 1 with these steps. Fewer iterations leave more compression, which shows as springy, spongy water.</p>
+  <div class="demo" id="figB">
+    <div class="board wide"><canvas id="cvB" aria-label="Live 2D particle water column"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="lab m5">n<sub>it</sub></span><input type="range" id="bIt" min="1" max="8" value="4" aria-label="Iterations per substep"><output id="bItv">4</output></label>
+      <label class="ctl"><span class="lab m5">n<sub>sub</sub></span><input type="range" id="bSub" min="1" max="4" value="2" aria-label="Substeps per frame"><output id="bSubv">2</output></label>
+      <label class="chk"><input type="checkbox" id="bS" checked> tensile term s<sub>corr</sub></label>
+      <div class="btns"><button id="bPlay" class="acc">Pause</button><button id="bReset">Reset</button></div>
+      <div class="readout" id="bOut"></div>
+      <p class="hint">Blue is slow, pale is fast. The readout is mean density over ρ<sub>0</sub> and the worst C⁺. Walls are boundary particles, as in section 5.</p>
+    </div>
+  </div>
+</section>
+
+<section id="s-rigid">
+  <h2>7 · Rigid bodies by shape matching</h2>
+  <p>A rigid body is a set of particles in the same arrays, tagged with a body id. They take part in the density constraint like water (the λ and Δp kernels have no body test; <code class="ptr">vendor/src/wgsl.js deltaWGSL:545</code>). Then, in each iteration, a shape-matching step overwrites their predicted positions with a rigid pose. This is the shape matching of Müller et al. (2005). The README points to the Unified Particle Physics paper (Macklin et al. 2014), which uses it for rigid bodies in a fluid solver. The README does not name the 2005 paper.</p>
+  <p>Each body has rest offsets <b>q</b><sub><i>i</i></sub> from its own centre, fixed at the start (<code class="ptr">vendor/src/scene.js bodyRest.push:192</code>). The stages, in order per iteration:</p>
+  <p><b>(a) Centre.</b> Every body particle adds its offset from the stored centre into integer accumulators, scaled by a fixed-point factor so atomics can sum them (<code>bodyScale = 10<sup>9</sup>/(extent · maxCount)</code>). The centre is then moved by the mean offset times 1/ρ<sub>b</sub>, where ρ<sub>b</sub> is the body's density number from the scene spec (the second field of <code>sphere:0.5</code>, default 0.5, floored at 10<sup>−6</sup> for the inverse).</p>
+  <div class="sci-eq" data-tex="\class{m4}{\mathbf c}\leftarrow\mathbf c+\frac{1}{\class{m5}{\rho_b}}\cdot\frac1N\sum_{i\in\text{body}}\bigl(\mathbf p_i-\mathbf c\bigr),\qquad \mathrm{bodyScale}=\frac{10^{9}}{\mathrm{extent}\cdot N_{\max}}"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/wgsl.js bodyCentreWGSL:628</code> (line 643), <code class="ptr">vendor/src/wgsl.js bodySeedWGSL:651</code>, <code class="ptr">vendor/src/wgsl.js delta *= invRatio:720</code>, <code class="ptr">vendor/src/sim.js info[i * 4] = 1:148</code>, <code class="ptr">vendor/src/sim.js this.bodyScale = 1e9:170</code>, density spec <code class="ptr">vendor/src/scene.js density: Number:169</code>. The code has no comment on why the centre step is divided by ρ<sub>b</sub>; this page does not claim a physical meaning for it. With ρ<sub>b</sub> = 1 it is the plain centroid.</p>
+  <p><b>(b) Covariance.</b> Relative to the matched centre, the moment matrix pairs each current offset with its rest offset (also fixed-point, scaled by covScale):</p>
+  <div class="sci-eq" data-tex="\class{m4}{A}=\sum_{i\in\text{body}}(\mathbf p_i-\mathbf c)\,\mathbf q_i^{\!\top},\qquad A_{rs}=\sum_i (p_i-c)_r\,(q_i)_s"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/wgsl.js bodyCovWGSL:670</code>, <code class="ptr">vendor/src/wgsl.js let p = pred[i].xyz - centre:685</code>, <code class="ptr">vendor/src/wgsl.js atomicAdd(&amp;cov[base + 0u]:688</code>, <code class="ptr">vendor/src/sim.js this.covScale = 1e9:171</code>. All particles weigh the same.</p>
+  <p><b>(c) Rotation extraction.</b> The code does <em>not</em> use A A<sub>qq</sub><sup>−1</sup> and a general polar decomposition routine, and it does not use an eigen-solver or quaternion. It rescales A to unit determinant and runs a Newton iteration for the polar factor, at most 8 times. If |det A| is under 10<sup>−12</sup> it substitutes the identity. It does not flip a negative determinant, so a reflected configuration can give a reflection (det R = −1).</p>
+  <div class="sci-eq" data-tex="A\leftarrow\frac{A}{|\det A|^{1/3}},\qquad R_{0}=A,\qquad \class{m4}{R_{k+1}}=\tfrac12\bigl(R_{k}+R_{k}^{-\top}\bigr),\qquad \text{stop when }\|R_{k+1}-R_{k}\|_{F}^{2}<10^{-12}\ \text{or }k=8"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/wgsl.js bodyResolveWGSL:700</code>, <code class="ptr">vendor/src/wgsl.js let s = pow(abs(det):730</code>, <code class="ptr">vendor/src/wgsl.js for (var it = 0; it < 8:734</code>, <code class="ptr">vendor/src/wgsl.js let next = (R + inv) * 0.5:736</code>, <code class="ptr">vendor/src/wgsl.js < 1.0e-12) { break:741</code>, inverse by cofactors <code class="ptr">vendor/src/wgsl.js fn mat3x3fInverse:749</code>. When R is already orthogonal the iteration leaves it unchanged, so a rigid body costs one step. The 2D toy below uses the same iteration on a 2×2 matrix with |det|<sup>1/2</sup>.</p>
+  <p><b>(d) Projection.</b> Every body particle is put exactly on the rigid pose: full stiffness, no blending.</p>
+  <div class="sci-eq" data-tex="\class{m3}{\mathbf p_i}\leftarrow\class{m4}{\mathbf c}+\class{m4}{R}\,\mathbf q_i"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/wgsl.js bodyProjectWGSL:763</code>, <code class="ptr">vendor/src/wgsl.js pred[i] = vec4f(centre:781</code>. Dispatch: <code class="ptr">vendor/src/sim.js passI.setPipeline(this.pipe.bodyProject:560</code>.</p>
+  <p>Figure 3: an L of rest points is rotated, sheared and jittered. The Newton slider shows how fast R<sub><i>k</i></sub> converges to the closed-form 2D polar factor, and the toggle projects the points onto the matched pose.</p>
+  <div class="demo" id="figC">
+    <div class="board"><canvas id="cvC" aria-label="Shape matching of a deformed L-shaped point set"></canvas></div>
+    <div class="side">
+      <label class="ctl"><span class="lab m4">θ</span><input type="range" id="cTh" min="0" max="180" value="60" aria-label="Rotation in degrees"><output id="cThv">60°</output></label>
+      <label class="ctl"><span class="lab m4">s</span><input type="range" id="cSh" min="0" max="120" value="70" aria-label="Shear"><output id="cShv">0.70</output></label>
+      <label class="ctl"><span class="lab m4">j</span><input type="range" id="cJ" min="0" max="30" value="8" aria-label="Jitter"><output id="cJv">0.08</output></label>
+      <label class="ctl"><span class="lab m4">k</span><input type="range" id="cK" min="0" max="8" value="1" aria-label="Newton iterations"><output id="cKv">1</output></label>
+      <label class="chk"><input type="checkbox" id="cP"> project onto the matched pose</label>
+      <div class="readout" id="cOut"></div>
+      <p class="hint">Orange: deformed points. Pink: the rigid pose c + R<sub>k</sub> q. Dashed: the closed-form rotation. The graph is the error of R<sub>k</sub> against it, on a log scale.</p>
+    </div>
+  </div>
+</section>
+
+<section id="s-vel">
+  <h2>8 · Velocity update, XSPH, finalize</h2>
+  <p>After the iterations, the velocity is whatever displacement the constraints produced. XSPH then pulls each velocity toward its neighbours' velocities, which damps jitter. Densities come from the last λ pass. The correction is stored, surface tension (section 9) may add to it, and finalize applies it and commits the position.</p>
+  <div class="sci-eq" data-tex="\class{m6}{\mathbf v_i}=\frac{\mathbf p_i-\mathbf x_i}{\Delta t},\qquad \mathbf c_i^{\mathrm{xsph}}=\class{m5}{c}\sum_{j}\frac{m\,W(r_{ij})}{\max(\rho_j,\ \tfrac12\rho_0)}\,(\mathbf v_j-\mathbf v_i),\qquad \mathbf v_i\leftarrow\mathbf v_i+\mathbf c_i,\quad \mathbf x_i\leftarrow\mathbf p_i"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/wgsl.js velFromPosWGSL:72</code> (line 81), <code class="ptr">vendor/src/wgsl.js xsphWGSL:85</code> (lines 116 to 121), <code class="ptr">vendor/src/wgsl.js finalizeWGSL:337</code> (lines 347, 348), <code class="ptr">vendor/src/sim.js F[37] = dt:407</code>, <code class="ptr">vendor/src/sim.js F[27] = p.xsphC:397</code>, default <code class="ptr">vendor/src/scene.js xsphC: 0.05:24</code> (the small preset uses 0.066). The sum covers all particles of any kind, but not the wall particles. The weight uses a density floor of ρ<sub>0</sub>/2.</p>
+</section>
+
+<section id="s-tension">
+  <h2>9 · Surface tension</h2>
+  <p>The README credits Akinci et al. (2013), <em>Versatile surface tension and adhesion for SPH fluids</em>. The code has the two parts of that method: a cohesion force along the line between particles, and a curvature force from the difference of surface normals, each weighted by a density factor.</p>
+  <p><b>Normals</b>, then <b>force</b>:</p>
+  <div class="sci-eq" data-tex="\class{m6}{\mathbf n_i}=h\sum_{j}\frac{m}{\max(\rho_j,\tfrac12\rho_0)}\,\nabla W(\mathbf r_{ij})"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/wgsl.js normalsWGSL:250</code> (lines 281 to 286).</p>
+  <div class="sci-eq" data-tex="\mathbf a_i=\sum_j\frac{2\rho_0}{\rho_i+\rho_j}\Bigl(\underbrace{-\class{m6}{\gamma}\,m\,\frac{c(r)}{r}\,\mathbf r_{ij}}_{\text{cohesion}}\ \underbrace{-\ \class{m6}{\gamma}\,(\mathbf n_i-\mathbf n_j)}_{\text{curvature}}\Bigr),\qquad \mathbf v_i\leftarrow\mathbf v_i+\Delta t\,\mathbf a_i"></div>
+  <div class="sci-eq" data-tex="c(r)=C_{\mathrm{coh}}\cdot\begin{cases}(h-r)^{3}r^{3} & 2r>h\\ 2\,(h-r)^{3}r^{3}-\dfrac{h^{6}}{64} & \text{otherwise}\end{cases}"></div>
+  <p class="where">Source: <code class="ptr">vendor/src/wgsl.js tensionWGSL:290</code>, <code class="ptr">vendor/src/wgsl.js var cw = P.cohes:325</code>, <code class="ptr">vendor/src/wgsl.js if (2.0 * r > P.h):326</code>, <code class="ptr">vendor/src/wgsl.js let fCoh:327</code>, <code class="ptr">vendor/src/wgsl.js let fCurv:328</code>, <code class="ptr">vendor/src/wgsl.js acc += (2.0 * P.rho0:329</code>, <code class="ptr">vendor/src/wgsl.js corr[i] = vec4f(corr[i].xyz + P.dt:333</code>. It runs only when γ = surfaceTensionK is above 0: <code class="ptr">vendor/src/sim.js surfaceTensionK > 0:583</code>. The default is 0 (<code class="ptr">vendor/src/scene.js surfaceTensionK: 0:27</code>); the shipped small preset sets 0.4.</p>
+  <p><b>Departures from the paper.</b> The code uses a single particle mass <i>m</i> in the cohesion term and treats the result as an acceleration (added to velocity times Δt, no division by mass), so the unit of γ is absorbed into the slider. No adhesion term to walls is present in these two kernels.</p>
+</section>
+
+<section id="s-not">
+  <h2>10 · What the solver does not have</h2>
+  <ul class="plain">
+    <li><b>No vorticity confinement.</b> A search of every file in <code>vendor/src/</code> for “vorticity”, “curl” and “vort” finds nothing. The only swirl-like term is the XSPH smoothing of section 8, which damps velocity differences and adds no rotation.</li>
+    <li><b>No XPBD.</b> No accumulated λ, no compliance α/Δt² (section 5). Search “xpbd” and “compliance”: nothing.</li>
+    <li><b>No explicit viscosity, friction or restitution.</b> Searches for “viscos”, “friction” and “restitution” find nothing. XSPH is the only velocity smoothing.</li>
+    <li><b>Walls</b> are boundary particles in the density sum plus a clamp to half a spacing inside the box. Nothing else is applied to walls.</li>
+    <li>Rendering (anisotropic kernels, screen-space filter) is outside this page.</li>
+  </ul>
+  <p class="more">Notes on the toys: they use 2D kernel constants, and the figures leave out surface tension and rigid-fluid coupling. They match the code's order of operations; they do not claim the same numbers as the 3D solver.</p>
+</section>
+
+<section id="s-sources">
+  <h2>Sources</h2>
+  <ul class="refs">
+    <li>Ryo Matsuoka (matsuoka-601), <a href="https://github.com/matsuoka-601/Particles4All" target="_blank" rel="noopener">Particles4All</a>, MIT licence, commit 58d6fa6d; <a href="https://particles4all.netlify.app" target="_blank" rel="noopener">demo</a>. Every equation above is read from this code. The README cites Macklin et al. 2014 and Akinci et al. 2013 for the solver and the surface tension.</li>
+    <li>M. Müller, B. Heidelberger, M. Hennix, J. Ratcliff, <i>Position based dynamics</i>, Journal of Visual Communication and Image Representation 18(2), 2007, 109–118. Cited for the predict, project, velocity-from-position loop (sections 1 and 2). The README does not cite it.</li>
+    <li>M. Macklin, M. Müller, <i>Position based fluids</i>, ACM Transactions on Graphics 32(4), SIGGRAPH 2013, article 104. Cited for the form of λ with the ε term, the tensile term and XSPH (sections 5, 6, 8). The README uses the name but cites no paper for it.</li>
+    <li>M. Müller, B. Heidelberger, M. Teschner, M. Gross, <i>Meshless deformations based on shape matching</i>, ACM Transactions on Graphics 24(3), SIGGRAPH 2005, 471–478. Cited for A = Σ p qᵀ and the rotation from the polar decomposition (section 7). The README does not cite it.</li>
+    <li>M. Macklin, M. Müller, N. Chentanez, T.-Y. Kim, <a href="https://matthias-research.github.io/pages/publications/flex.pdf" target="_blank" rel="noopener"><i>Unified particle physics for real-time applications</i></a>, ACM Transactions on Graphics 33(4), SIGGRAPH 2014, article 153. The README's own reference for one solver for fluid and rigid bodies.</li>
+    <li>N. Akinci, G. Akinci, M. Teschner, <a href="https://dl.acm.org/doi/10.1145/2508363.2508395" target="_blank" rel="noopener"><i>Versatile surface tension and adhesion for SPH fluids</i></a>, ACM Transactions on Graphics 32(6), SIGGRAPH Asia 2013, article 182. The README's reference for section 9.</li>
+    <li>M. Macklin, M. Müller, N. Chentanez, <i>XPBD: position-based simulation of compliant constrained dynamics</i>, Motion in Games 2016. Named only to say the code is <em>not</em> XPBD (section 5).</li>
+    <li>Every pointer, TeX string and toy behaviour on this page is checked by tests.mjs.</li>
+  </ul>
+</section>
+</article>
+<script type="module" src="main.js"></script>
+</body>
+</html>
