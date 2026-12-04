@@ -62,6 +62,8 @@ const EXCLUDED = new Set([
 // a visitor types that the label does not hold (a game it is like, a
 // common name, the science term).
 const SEARCH_WORDS = {
+  particles4all: 'particles4all webgpu fluid sandbox position based fluids pbf rigid body rigid bodies particles water sph mls-mpm matsuoka solver gpu compute two way coupling',
+  'particles4all-maths': 'particles4all maths solver mathematics position based dynamics constraint density lambda pbf kernel poly6 spiky xpbd shape matching rigid body walk-through derivation',
   'basel-problem': 'basel problem pi squared over 6 pi^2/6 zeta 2 euler sine product fourier parseval cauchy wastlund lighthouse coprime probability 6/pi^2 sum of reciprocal squares',
   'riemann-zeta': 'riemann zeta function riemann hypothesis critical line critical strip nontrivial zeros domain colouring coloring complex plane hardy z function gram points dirichlet series analytic continuation functional equation xi bernoulli',
   'zeta-and-primes': 'prime numbers primes zeta euler product explicit formula von mangoldt chebyshev psi perron prime number theorem li logarithmic integral riemann r function music of the primes prime counting',
@@ -127,6 +129,7 @@ const CREDITS = {
   'cloth-self-collision': TMP(15), 'euler-fluid': TMP(17),
   'flip-fluid': TMP(18), 'julia-fractals': TMP(19), 'fire-simulation': TMP(21),
   'rigid-bodies': TMP(22), 'joints': TMP(25),
+  particles4all: 'Particles4All by Ryo Matsuoka (MIT)',
   'pbf-boundary': 'Ten Minute Physics contribution by Sergii Biloshytskyi, for Matthias Müller (MIT)',
 };
 const PORTS = new Set(Object.keys(CREDITS));
@@ -154,7 +157,7 @@ const SECTOR_TEXT = {
     blurb: 'The elements and what they make: a periodic table in eleven shapes with the live atom of every element, the spectral lines of every element, two atoms that share an electron, over a thousand molecules in 3D, and famous syntheses step by step.' },
   life: { at: [730, 150], tilt: -40, lead: 'protein-viewer',
     blurb: 'Real protein structures, a chain that folds and viruses in 3D, a human skull and skeleton you can pull apart, CT scans from the X-ray up, neurons that fire, and plants, coral and an epidemic that grow.' },
-  fluids: { at: [888, 104], tilt: 33, lead: 'fluidlab',
+  fluids: { at: [888, 104], tilt: 73, lead: 'particles4all',
     blurb: 'Stable fluids, grid, FLIP and particle water, a wind tunnel and fire, and the Navier-Stokes equations from 1D to the open blowup question.' },
   earth: { at: [800, 290], tilt: 35, lead: 'tidal-currents',
     blurb: 'The planet at work: real tidal currents, a terrain generator, 540 million years of drifting continents, 3D cities from map data and from a seed, and map projections.' },
@@ -451,6 +454,8 @@ const BLURBS = {
   'euler-fluid': 'A grid fluid in 200 lines: wind tunnel, tank and paint.',
   'flip-fluid': 'FLIP water: particles carry it, a grid solves the pressure.',
   'pbf-boundary': 'Position based particles with moving walls and friction.',
+  particles4all: 'A WebGPU sandbox: fluid and rigid bodies in one particle solver.',
+  'particles4all-maths': 'The solver maths step by step: density constraints to rigid bodies.',
   'fire-simulation': 'Fire from a grid fluid: heat and smoke rise and swirl.',
   'thermal-convection': 'Hot fluid rising in cells: the surface and the cut beneath.',
   dlaf: 'Grow diffusion-limited aggregation live after fogleman/dlaf, and colour the growth front with heatmaps.',
