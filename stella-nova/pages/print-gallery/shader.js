@@ -65,6 +65,15 @@ uniform vec2  uRot;       // donut: yaw, pitch
 const float PI = 3.14159265359;
 const float TAU = 6.28318530718;
 float gFp = 1.0;          // sub-sample size as a share of a pixel
+// Each view has a prep step (finds the point of the log plane to colour) and a
+// post step (overlays). shade() is called once, in pick(), so the compiler
+// inlines the four rings once and not once per view.
+vec2 gLz = vec2(0.0);     // log z of the point to colour
+float gFl = 1.0;          // one pixel in that plane
+vec2 gP = vec2(0.0);      // the view-plane point (post steps)
+bool gMiss = false;       // donut: the ray missed
+vec3 gBg = vec3(0.0);
+vec3 gN = vec3(0.0), gRd = vec3(0.0);   // donut: normal, ray in the torus frame
 
 vec2 cmul(vec2 a, vec2 b){ return vec2(a.x*b.x - a.y*b.y, a.x*b.y + a.y*b.x); }
 vec2 cdiv(vec2 a, vec2 b){ float d = dot(b, b); return vec2(a.x*b.x + a.y*b.y, a.y*b.x - a.x*b.y) / d; }
@@ -250,14 +259,16 @@ vec3 shade(vec2 lz, float fl){
 }
 
 // ---- the views
-vec3 viewTwist(vec2 fc){
+void prepTwist(vec2 fc){
   vec2 v = (fc - 0.5 * uRes - uOff) / uScale + uCenter;
   float r = max(length(v), 1e-9);
   vec2 lv = vec2(log(r), atan(v.y, v.x));
   vec2 al = vec2(1.0, -uT * uL / TAU);
   vec2 lz = cmul(al, lv) + vec2(uS * uL, 0.0);
-  float fl = length(al) / (r * uScale);
-  vec3 c = shade(lz, fl);
+  gLz = lz; gFl = length(al) / (r * uScale); gP = v;
+}
+vec3 postTwist(vec3 c){
+  vec2 v = gP;
   if (uGrid > 0.0 && uT > 0.015 && uT < 0.985) {            // the branch cut: v real and negative
     float dash = step(0.5, fract(v.x * uScale / 14.0));
     c = put(c, vec3(1.0, 0.3, 0.6), cov(abs(v.y) * uScale - 1.0, 1.4) * (v.x < 0.0 ? 1.0 : 0.0) * dash * uGrid);
@@ -265,10 +276,14 @@ vec3 viewTwist(vec2 fc){
   return c;
 }
 
-vec3 viewS(vec2 fc){
+void prepS(vec2 fc){
   vec2 s = (fc - 0.5 * uRes - uOff) / uScale + uCenter;
   vec2 al = vec2(1.0, -uT * uL / TAU);
-  vec3 c = shade(cmul(al, s), length(al) / uScale);
+  gLz = cmul(al, s); gFl = length(al) / uScale; gP = s;
+}
+vec3 postS(vec3 c){
+  vec2 s = gP;
+  vec2 al = vec2(1.0, -uT * uL / TAU);
   if (uLat > 0.0) {
     vec2 g1 = cdiv(vec2(0.0, TAU), al), g2 = cdiv(vec2(uL, 0.0), al);   // the periods of the picture in s
     float det = g1.x * g2.y - g1.y * g2.x;
@@ -293,10 +308,13 @@ float arrow(vec2 d, float w){
   return cov(sd, w);
 }
 
-vec3 viewRect(vec2 fc){
-  vec2 u = (fc - 0.5 * uRes - uOff) / uScale + vec2(0.5 * uL, PI);
+void prepRect(vec2 fc){
+  gP = (fc - 0.5 * uRes - uOff) / uScale + vec2(0.5 * uL, PI);
+  gLz = gP; gFl = 1.0 / uScale;
+}
+vec3 postRect(vec3 c){
+  vec2 u = gP;
   float pw = 1.0 / uScale;
-  vec3 c = shade(u, pw);
   bool inside = u.x >= 0.0 && u.x < uL && u.y >= 0.0 && u.y < TAU;
   c *= inside ? 1.0 : 0.38;
   float ex = min(abs(u.x), abs(u.x - uL)), ey = min(abs(u.y), abs(u.y - TAU));
@@ -315,14 +333,14 @@ mat3 rotY(float a){ float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1
 mat3 rotX(float a){ float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
 float sdTorus(vec3 p){ vec2 q = vec2(length(p.xz) - 1.0, p.y); return length(q) - 0.46; }
 
-vec3 donut(vec2 fc){
+void prepDonut(vec2 fc){
   vec2 uv = (fc - 0.5 * uRes - uOff) / uScale;      // uScale is half the buffer height here
   mat3 R = rotY(uRot.x) * rotX(uRot.y);
   vec3 ro = vec3(0.0, 0.0, 4.6), rd = normalize(vec3(uv, -2.6));
   vec3 bg = mix(vec3(0.05, 0.055, 0.09), vec3(0.09, 0.10, 0.16), clamp(0.5 + (fc.y - 0.5 * uRes.y) / uRes.y, 0.0, 1.0));
   vec3 roL = ro * R, rdL = rd * R;                       // into the torus frame
   float b = dot(roL, rdL), cB = dot(roL, roL) - 2.2 * 2.2, disc = b * b - cB;
-  if (disc < 0.0) return bg;
+  if (disc < 0.0) { gMiss = true; gBg = bg; return; }
   float t = max(0.0, -b - sqrt(disc));
   float hit = -1.0;
   for (int i = 0; i < 72; i++) {
@@ -331,7 +349,7 @@ vec3 donut(vec2 fc){
     t += d;
     if (t > 9.0) break;
   }
-  if (hit < 0.0) return bg;
+  if (hit < 0.0) { gMiss = true; gBg = bg; return; }
   vec3 p = roL + rdL * hit;
   vec2 e = vec2(0.002, 0.0);
   vec3 n = normalize(vec3(sdTorus(p + e.xyy) - sdTorus(p - e.xyy), sdTorus(p + e.yxy) - sdTorus(p - e.yxy), sdTorus(p + e.yyx) - sdTorus(p - e.yyx)));
@@ -339,7 +357,12 @@ vec3 donut(vec2 fc){
   vec2 lz = vec2((phi / TAU) * uL, th + PI);
   float pxw = hit / (2.6 * uScale);
   float fl = 2.4 * pxw / max(abs(dot(n, normalize(-rdL))), 0.25);
-  vec3 c = shade(lz, fl);
+  gLz = lz; gFl = fl; gN = n; gRd = rdL; gP = vec2(phi, th);
+}
+vec3 postDonut(vec3 c){
+  mat3 R = rotY(uRot.x) * rotX(uRot.y);
+  vec3 n = gN, rdL = gRd;
+  float phi = gP.x, th = gP.y, fl = gFl;
   if (uLat > 0.0) {
     float kp = TAU / uL;
     c = put(c, vec3(0.38, 0.82, 1.0), cov(abs(th) - 1.2 * fl, fl) * uLat);                      // the loop around the tube
@@ -354,10 +377,19 @@ vec3 donut(vec2 fc){
 }
 
 vec3 pick(vec2 fc){
-  if (uMode == 0) return viewTwist(fc);
-  if (uMode == 1) return viewS(fc);
-  if (uMode == 2) return viewRect(fc);
-  return donut(fc);
+  gMiss = false;
+#ifdef STAGE_ONLY
+  prepTwist(fc);
+  return postTwist(shade(gLz, gFl));
+#else
+  if (uMode == 0) prepTwist(fc); else if (uMode == 1) prepS(fc); else if (uMode == 2) prepRect(fc); else prepDonut(fc);
+  if (gMiss) return gBg;
+  vec3 c = shade(gLz, gFl);
+  if (uMode == 0) return postTwist(c);
+  if (uMode == 1) return postS(c);
+  if (uMode == 2) return postRect(c);
+  return postDonut(c);
+#endif
 }
 
 void main(){
@@ -384,7 +416,8 @@ export class Gl {
     this.gl = gl; this.canvas = canvas; this.ready = false; this.failed = null;
     this.prog = gl.createProgram();
     const mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(this.prog, s); return s; };
-    this.vs = mk(gl.VERTEX_SHADER, VERT); this.fs = mk(gl.FRAGMENT_SHADER, FRAG);
+    // opts.stage: a program with only the stage view (about a third of the code to compile)
+    this.vs = mk(gl.VERTEX_SHADER, VERT); this.fs = mk(gl.FRAGMENT_SHADER, opts.stage ? FRAG.replace('#version 300 es', '#version 300 es\n#define STAGE_ONLY') : FRAG);
     this.par = gl.getExtension('KHR_parallel_shader_compile');
     gl.linkProgram(this.prog);
     const buf = gl.createBuffer();
