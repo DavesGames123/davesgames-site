@@ -271,3 +271,52 @@ fn wheel_badge(p: vec2f, c: vec2f, R: f32, a: f32, r: f32, bg: vec3f) -> vec3f {
     c = mix(c, u.ink.rgb, smoothstep(1.2 * px, 0.0, abs(uv.x - x65)) * step(0.92, uv.y) * 0.8);
     return out(c);
 }
+
+// —— shader-skills additions (gokayfem/shader-skills 2e3d0b30, MIT) ————————————
+// AgX with the punchy look. Notice kept from the source header: "Minimal implementation after Troy Sobotka's AgX
+// and Benjamin Wrensch's polynomial fit (both MIT)", see https://iolite-engine.com/blog_posts/minimal_agx_implementation
+// source: skills/shader-art-coding/glsl/tonemap.glsl tonemapAgXPunchy (shader-skills 2e3d0b30, MIT gokayfem; after Troy Sobotka's AgX and Benjamin Wrensch/iolite, both MIT)
+fn tonemap_agx_punchy(cin: vec3f) -> vec3f {
+    let inset = mat3x3f(vec3f(0.842479062253094, 0.0423282422610123, 0.0423756549057051),
+                        vec3f(0.0784335999999992, 0.878468636469772, 0.0784336),
+                        vec3f(0.0792237451477643, 0.0791661274605434, 0.879142973793104));
+    let outset = mat3x3f(vec3f(1.19687900512017, -0.0528968517574562, -0.0529716355144438),
+                         vec3f(-0.0980208811401368, 1.15190312990417, -0.0980434501171241),
+                         vec3f(-0.0990297440797205, -0.0989611768448433, 1.15107367264116));
+    let minEv = -12.47393; let maxEv = 4.026069;
+    var c = inset * max(cin, vec3f(0.0));
+    c = clamp((log2(max(c, vec3f(1e-10))) - minEv) / (maxEv - minEv), vec3f(0.0), vec3f(1.0));
+    let x2 = c * c; let x4 = x2 * x2;
+    c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
+    c = pow(max(c, vec3f(0.0)), vec3f(1.35));
+    let l = dot(c, vec3f(0.2126, 0.7152, 0.0722));
+    c = vec3f(l) + 1.4 * (c - vec3f(l));
+    c = outset * c;
+    return pow(max(c, vec3f(0.0)), vec3f(2.2));
+}
+@fragment fn fs_agx_punchy(@builtin(position) fp: vec4f) -> @location(0) vec4f { let c = hdr(cell_uv(fp.xy)); return out(linear_to_srgb(clamp(tonemap_agx_punchy(c), vec3f(0.0), vec3f(1.0)))); }
+
+// Stephen Hill's ACES fit (RRT + ODT, sRGB primaries), via MJP's BakingLab ACES.hlsl (MIT), https://github.com/TheRealMJP/BakingLab
+// source: skills/shader-art-coding/glsl/tonemap.glsl tonemapACES (shader-skills 2e3d0b30, MIT gokayfem; after Stephen Hill / MJP BakingLab, MIT)
+// GLSL `v * mat3(...)` with the rows as written is a dot of v with each written row.
+fn tonemap_aces_hill(cin: vec3f) -> vec3f {
+    var c = max(cin, vec3f(0.0));
+    c = vec3f(dot(c, vec3f(0.59719, 0.35458, 0.04823)), dot(c, vec3f(0.07600, 0.90834, 0.01566)), dot(c, vec3f(0.02840, 0.13383, 0.83777)));
+    c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
+    c = vec3f(dot(c, vec3f(1.60475, -0.53108, -0.07367)), dot(c, vec3f(-0.10208, 1.10813, -0.00605)), dot(c, vec3f(-0.00327, -0.07276, 1.07602)));
+    return clamp(c, vec3f(0.0), vec3f(1.0));
+}
+@fragment fn fs_aces_hill(@builtin(position) fp: vec4f) -> @location(0) vec4f { let c = hdr(cell_uv(fp.xy)); return out(linear_to_srgb(tonemap_aces_hill(c))); }
+
+// Heat ramp for a value in [0,1]: black, blue, magenta, orange, yellow, white.
+// source: skills/shader-art-coding/glsl/debug.glsl debugHeat (shader-skills 2e3d0b30, MIT gokayfem)
+fn debug_heat(tin: f32) -> vec3f {
+    let t = clamp(tin, 0.0, 1.0);
+    return clamp(vec3f(1.5 * t, 1.6 * t * t * t - 0.1, 0.9 * sin(PI * t) + 0.2 * t * t), vec3f(0.0), vec3f(1.0));
+}
+// knobs: gamma bends the field; bands snaps it to 4..24 steps (below 0.04 the ramp stays smooth)
+@fragment fn fs_debug_heat(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+    var t = pow(field(cell_uv(fp.xy)), mix(0.5, 2.0, u.k.x));
+    if (u.k.y > 0.04) { let n = floor(mix(4.0, 24.0, u.k.y)); t = min(floor(t * n), n - 1.0) / (n - 1.0); }
+    return out(debug_heat(t));
+}
