@@ -18,7 +18,7 @@
 import * as E from './engine.js';
 import { FRAG, VERT } from './shader.js';
 import { buildShots, pose, KINDS } from './saver.js';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -252,7 +252,28 @@ const css = readFileSync(path.join(HERE, 'style.css'), 'utf8');
   ok(/\[hidden\]\{display:none!important\}/.test(css), '[hidden] rule in style.css');
   const i = n => html.indexOf(n);
   ok(i('gpu-guard.js') > 0 && i('gpu-guard.js') < i('wishlist.js') && i('wishlist.js') < i('stats-beacon.js') && i('stats-beacon.js') < i("window!==window.top") && i("window!==window.top") < i('name="description"'), 'head order: gpu-guard, wishlist, stats-beacon, in-frame script, meta description');
-  ok(!/<img\b|<picture|<video|background-image|url\(/i.test(html + css) && !/\.(png|jpe?g|gif|webp|avif)\b/i.test(html + css), 'no image of any kind in the page or its stylesheet (copyright)');
+  {
+    const vis = (html + css).replace(/<!--[\s\S]*?-->/g, '');
+    const files = [...vis.matchAll(/[\w\/.-]+\.(?:png|jpe?g|gif|webp|avif|svg)\b/gi)].map(m => m[0]);
+    const stray = files.filter(f => !/(^|\/)gallery\.jpg$/.test(f) || /escher/i.test(f));
+    ok(!/<img\b|<picture|<video|<source|<svg|background-image|url\(/i.test(vis) && !stray.length, 'no <img>, background or image file in the page or its stylesheet except the one credited photograph img/gallery.jpg' + (stray.length ? ': ' + stray.join(', ') : ''));
+    ok(!/escher[\w-]*\.(?:png|jpe?g|gif|webp)/i.test(vis) && /not Escher/i.test(vis), 'no Escher artwork file, and the page says its picture is not his print');
+    ok(/Image credit and licence[\s\S]{0,400}Anders Beer Wilse[\s\S]{0,400}no known copyright restrictions[\s\S]{0,300}href="CREDITS\.md"/i.test(html) && /href="https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test(html), 'the credit names the photographer, the licence, the source page and CREDITS.md');
+    ok(readdirSync(path.join(HERE, 'img')).join() === 'gallery.jpg', 'img/ holds only gallery.jpg');
+  }
+  { // overlay wiring: ids in the page and in main.js, the import, and no shader frame from a drag
+    const OVIDS = ['ov', 'gridChk', 'gridStr', 'ptChk', 'ptRead', 'radChk', 'ctrChk', 'unrollChk'];
+    ok(OVIDS.every(id => html.includes(`id="${id}"`) && main.includes(`$('${id}')`)), 'the overlay ids exist in index.html and are used by main.js (' + OVIDS.join(', ') + ')');
+    ok(/import \* as O from '\.\/overlay\.js'/.test(main) && /O\.draw\(/.test(main) && /O\.hitTest\(/.test(main) && /O\.radiusFromPx\(/.test(main) && /O\.pxToZ\(/.test(main) && /O\.dragInfo\(/.test(main), 'main.js imports overlay.js and uses draw, hitTest, radiusFromPx, pxToZ, dragInfo');
+    ok(/id="ptRead"[^>]*aria-live="polite"/.test(html) && /<canvas id="ov"/.test(html) && html.indexOf('id="mainCv"') < html.indexOf('id="ov"'), 'ptRead is an aria-live region and #ov follows the stage canvas');
+    ok(/canvas#ov\{[^}]*touch-action:none/.test(css) && /canvas#ov[^{]*\{[^}]*pointer-events/.test(css), '#ov has touch-action:none and pointer-events rules');
+    const blk = main.slice(main.indexOf('// ---- the overlay layer'), main.indexOf('const CAP = {'));
+    ok(blk.length > 500 && /requestAnimationFrame\(ovFrame\)/.test(blk) && /ov\.dirty/.test(blk), 'the overlay has its own dirty flag and requestAnimationFrame');
+    const handlers = blk.slice(blk.indexOf("addEventListener('pointerdown'"), blk.indexOf("$('gridChk')"));
+    const ovmv = blk.slice(blk.indexOf('function ovMove'), blk.indexOf("ov.cv.addEventListener('pointerdown'"));
+    ok(handlers.length > 100 && !/markDirty|main\.dirty|side\.dirty|st\.input|kick\(|\.draw\(mainParams/.test(handlers + ovmv + blk.slice(blk.indexOf('function ovFrame'), blk.indexOf('function ovMode'))), 'dragging an overlay item never marks the shader dirty, sets st.input or kicks the stage loop');
+    ok(/min-height:44px/.test(css.slice(css.indexOf('.ovctl'))) , 'overlay checkboxes are 44 px high');
+  }
   ok(/overflow-x:hidden/.test(css) && !/body\{[^}]*overflow-x/.test(css), 'overflow-x only on html');
   ok(/pointer:coarse/.test(css) && /min-height:44px/.test(css) && /max-width:760px/.test(css), 'phone stack under 760 px and 44 px touch targets');
   const n = E.numbers();
@@ -295,6 +316,112 @@ else {
   ok(!bad.length && texSeen.size > 50, `${texSeen.size} TeX strings (static, readouts, saver plates) typeset with MathJax 3.2.2` + (bad.length ? ':\n       ' + bad.join('\n       ') : ''));
 }
 
+// ---- overlay -----------------------------------------------------------------------
+section('overlay');
+{
+  const O = await import('./overlay.js');
+  const view = { w: 1200, h: 800, scale: 320 };
+  // (c) pixel <-> plane
+  let rt = 0;
+  for (let k = 0; k < 50; k++) {
+    const v = { w: 300 + rnd() * 900, h: 300 + rnd() * 500, scale: 100 + rnd() * 300, cx: rnd() - 0.5, cy: rnd() - 0.5, ox: rnd() * 20, oy: rnd() * 20 }, px = rnd() * v.w, py = rnd() * v.h;
+    const q = O.zToPx(v, O.pxToZ(v, px, py)); if (near(q[0], px, 1e-9) && near(q[1], py, 1e-9)) rt++;
+  }
+  ok(rt === 50, `pxToZ and zToPx round-trip on 50 views (${rt}/50)`);
+  { const c = O.pxToZ(view, 600, 400), tl = O.pxToZ(view, 0, 0); ok(nearC(c, [0, 0]) && near(tl[0], -600 / 320) && near(tl[1], 400 / 320), `pixel (w/2, h/2) is v = 0 and the top left is (-1.875, +1.25), the shader mapping`); }
+  // (a) readouts
+  let good = 0, lvl = 0, tot = 0, fpok = 0;
+  for (let k = 0; k < 60; k++) {
+    const v = [rnd() * 3 - 1.5, rnd() * 3 - 1.5], t = rnd(), lnr = 1 + rnd() * 6, r = Math.exp(lnr), s = rnd();
+    if (Math.hypot(...v) < 1e-3) continue;
+    tot++;
+    const I = O.dragInfo(v, t, lnr, s);
+    if (nearC(I.wp, E.cmul(E.alphaOf(t, r), E.clog(v)), 1e-9) && nearC(I.w, E.clog(v), 1e-12)) good++;
+    if (I.level === E.droste(E.twist(v, t, r, s), r).k && nearC(I.zTwisted, E.twist(v, t, r, s), 1e-12)) lvl++;
+    // f' = d twist/dv by a central difference
+    const h = 1e-6 * Math.hypot(...v), z = x => E.twist(x, t, r, s), a = z([v[0] + h, v[1]]), b = z([v[0] - h, v[1]]);
+    const fd = [(a[0] - b[0]) / (2 * h), (a[1] - b[1]) / (2 * h)];
+    if (Math.hypot(fd[0] - I.fprime[0], fd[1] - I.fprime[1]) < 1e-5 * Math.max(1, I.fprimeAbs)) fpok++;
+  }
+  ok(good === tot && tot > 40, `dragInfo: w' = alpha(t, r) log v to 1e-9 on ${tot} random points (${good}/${tot})`);
+  ok(lvl === tot, `dragInfo: level and zTwisted equal droste(twist(v)).k and twist(v) (${lvl}/${tot})`);
+  ok(fpok === tot, `dragInfo: f' = alpha z / v equals the numeric derivative of twist (${fpok}/${tot})`);
+  { const I = O.dragInfo([0.3, 0.2], 1, Math.log(256), 0.4), z0 = I.path[0], z1 = I.path[I.path.length - 1];
+    ok(I.path.length === 49 && nearC(E.twist(z1, 1, 256, 0.4), I.zTwisted, 1e-8) && nearC(E.twist(z0, 0, 256, 0.4), I.zTwisted, 1e-8), 'dragInfo path: the same picture feature at t = 0 and t = 1 ends at the right places'); }
+  // (c) grid and circle pair against the engine
+  for (const [t, s] of [[1, 0], [0.5, 0.3], [0, 0], [1, 0.7]]) {
+    const lnr = Math.log(256), r = 256, G = O.gridCurves(t, lnr, view, s);
+    let bad = 0, n = 0, nSp = 0, seg = 0;
+    for (const c of G) {
+      seg += c.pts.length - 1;
+      if (c.id.startsWith('spiral')) nSp++;
+      if (!c.id.startsWith('spiral')) continue;
+      for (const p of c.pts) {
+        n++;
+        const z = E.twist(p, t, r, s), l = E.clog(z);
+        const e = c.kind === 'circle' ? Math.abs(l[0] - c.c) : Math.abs(Math.atan2(Math.sin(l[1] - c.theta), Math.cos(l[1] - c.theta)));
+        if (!(e < 1e-9)) bad++;
+        // the ring coordinates agree with the straight picture's own map
+        const d = E.twisted(p, t, r, s), d2 = E.droste(z, r);
+        if (d.k !== d2.k) bad++;
+      }
+    }
+    ok(bad === 0 && nSp > 6 && n > 200 && seg <= 4000, `grid t=${t} s=${s}: ${n} spiral points all satisfy twist(v) on the circle or ray they name (${bad} bad, ${nSp} curves, ${seg} segments <= 4000)`);
+  }
+  for (const [R, t, s] of [[0.5, 1, 0], [0.12, 0.6, 0.2], [1.3, 1, 0.9], [0.4, 0, 0]]) {
+    const C = O.circlePair(R, t, Math.log(256), s, view), z0 = E.twist([R, 0], t, 256, s);
+    let bad = 0;
+    for (const p of C.spiral) { const z = E.twist(p, t, 256, s); if (!near(Math.hypot(...z), Math.hypot(...z0), 1e-8 * Math.hypot(...z0))) bad++; }
+    for (const p of C.straight) if (!near(Math.hypot(...p), R, 1e-12)) bad++;
+    const hit = C.spiral.some(p => Math.hypot(p[0] - R, p[1]) < 1e-9);
+    ok(bad === 0 && C.spiral.length > 10 && hit, `circlePair R=${R} t=${t}: ${C.spiral.length} spiral points have |twist(v)| = |twist(R)|, circle has radius R, they meet at the handle`);
+  }
+  { const L = O.latticeCurves(1, Math.log(256), view, 0.2), G = E.latticeS(1, 256); let bad = 0;
+    for (const d of L.dots) { const sLat = E.cmul([d.m, 0], G[0]), s2 = E.cmul([d.n, 0], G[1]); const ls = [sLat[0] + s2[0], sLat[1] + s2[1]], off = E.cdiv([0.2 * Math.log(256), 0], E.alphaOf(1, 256));
+      const v = E.cexp([ls[0] - off[0], ls[1] - off[1]]); if (Math.hypot(v[0] - d.v[0], v[1] - d.v[1]) > 1e-9 * Math.max(1, Math.hypot(...v))) bad++; }
+    ok(bad === 0 && L.dots.length >= 1 && L.lines.length >= 3, `latticeCurves: ${L.dots.length} dots sit at exp((m g1 + n g2 - s L / alpha)) of latticeS, ${L.lines.length} lines`); }
+  { const F = O.fixedPointInfo(1, Math.log(256), view); ok(F.fixed && F.logAt === -Infinity && F.levels === -Infinity && F.lines.length === 2, 'fixedPointInfo: the centre is the fixed point, log v = -inf, no finite level'); }
+  // (b) labels never overlap
+  const fake = () => {
+    const calls = {}, c = { font: '12px sans-serif', globalAlpha: 1 };
+    const names = ['beginPath', 'moveTo', 'lineTo', 'arc', 'stroke', 'fill', 'fillText', 'save', 'restore', 'setLineDash', 'fillRect', 'strokeRect', 'rotate', 'translate'];
+    for (const n of names) c[n] = () => { calls[n] = (calls[n] || 0) + 1; };
+    c.measureText = text => { calls.measureText = (calls.measureText || 0) + 1; const fs = parseFloat(c.font); return { width: 0.55 * fs * text.length }; };
+    c.calls = calls; return c;
+  };
+  const states = [
+    [{ w: 360, h: 640, scale: 256 }, { grid: true, gridT: 1, point: { z: [0.3, 0.25] }, radius: 0.5, centre: false, unroll: false, t: 1, lnr: Math.log(256), s: 0 }],
+    [{ w: 360, h: 640, scale: 256 }, { grid: true, gridT: 1, point: { z: [-0.2, 0.4] }, radius: 0.35, centre: true, unroll: true, t: 1, lnr: Math.log(256), s: 0.3 }],
+    [{ w: 1200, h: 800, scale: 320 }, { grid: true, gridT: 0.8, point: { z: [0.5, -0.3] }, radius: 0.7, centre: true, unroll: true, t: 1, lnr: Math.log(256), s: 0 }],
+    [{ w: 1200, h: 800, scale: 320 }, { grid: true, gridT: 1, point: null, radius: null, centre: false, unroll: false, t: 0.5, lnr: Math.log(256), s: 0.6 }],
+    [{ w: 1200, h: 800, scale: 320 }, { grid: false, point: { z: [0.05, 0.02] }, radius: 0.1, centre: true, unroll: false, t: 0, lnr: Math.log(256), s: 0 }],
+    [{ w: 600, h: 400, scale: 160 }, { grid: true, gridT: 1, point: { z: [0.9, 0.5] }, radius: 1.2, centre: true, unroll: true, t: 0.7, lnr: Math.log(64), s: 0.1 }],
+    [{ w: 360, h: 640, scale: 256 }, { grid: false, point: { z: [0.1, -0.6] }, radius: 0.2, centre: true, unroll: false, t: 1, lnr: Math.log(256), s: 0 }],
+  ];
+  let allOk = 0, labTotal = 0, segMax = 0, minFs = 99, outside = 0, overl = 0, unplaced = 0;
+  for (const [v, st] of states) {
+    const c = fake(), R = O.draw(c, st, v);
+    labTotal += R.labels.length; segMax = Math.max(segMax, R.segments);
+    for (let i = 0; i < R.labels.length; i++) {
+      const a = R.labels[i];
+      if (a.x < 0 || a.y < 0 || a.x + a.w > v.w || a.y + a.h > v.h) outside++;
+      if (!a.placed) unplaced++;
+      minFs = Math.min(minFs, a.size);
+      for (let j = i + 1; j < R.labels.length; j++) if (O.boxesOverlap(a, R.labels[j])) overl++;
+    }
+    if (c.calls.fillText === R.labels.length && c.calls.measureText >= R.labels.length) allOk++;
+  }
+  ok(overl === 0 && outside === 0 && unplaced === 0 && labTotal >= 25, `label boxes: ${labTotal} labels over ${states.length} states (360x640, 600x400, 1200x800): ${overl} overlaps, ${outside} outside the canvas, ${unplaced} unplaced`);
+  ok(allOk === states.length && segMax <= 4000, `draw uses only the allowed ctx calls, one fillText per label (${allOk}/${states.length}); most segments ${segMax} <= 4000`);
+  ok(minFs >= 11, `smallest label font is ${minFs}px (>= 11 at 360 px width)`);
+  { const a = { x: 0, y: 0, w: 10, h: 10 }; ok(O.boxesOverlap(a, { x: 5, y: 5, w: 10, h: 10 }) && !O.boxesOverlap(a, { x: 10, y: 0, w: 5, h: 5 }) && !O.boxesOverlap(a, { x: 11, y: 11, w: 5, h: 5 }), 'boxesOverlap: overlap true, touching and apart false'); }
+  { const meas = (txt, fs) => 0.55 * fs * txt.length, L = []; for (let i = 0; i < 12; i++) L.push({ text: 'label number ' + i, color: '#fff', anchorX: 100, anchorY: 100 });
+    const P = O.placeLabels(L, 360, 640, meas, { fs: 12 }); let ov = 0; for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) if (O.boxesOverlap(P[i], P[j])) ov++;
+    ok(ov === 0 && P.every(p => p.placed && p.x >= 0 && p.x + p.w <= 360), 'placeLabels: 12 labels on one anchor spread without overlap'); }
+  { const pt = { z: [0.3, 0.2] }, pxp = O.zToPx(view, pt.z), st = { point: pt, radius: 0.6 }, hr = O.zToPx(view, [0.6, 0]);
+    ok(O.hitTest(st, view, pxp[0] + 5, pxp[1] - 4) === 'point' && O.hitTest(st, view, hr[0] - 6, hr[1] + 3) === 'radius' && O.hitTest(st, view, 20, 20) === null, 'hitTest: point, radius handle and miss'); }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
 
@@ -319,7 +446,7 @@ async function bootChild(mode) {
     if (typeof k === 'string' && /^[A-Z_0-9]+$/.test(k)) return 1;
     return () => 1;
   } });
-  const ctx2 = new Proxy({}, { get(t, k) { if (k === 'createImageData') return (a, b) => ({ data: new Uint8ClampedArray(a * b * 4), width: a, height: b }); if (k === 'putImageData') return () => { calls.put++; }; if (k in t) return t[k]; return () => {}; }, set(t, k, v) { t[k] = v; return true; } });
+  const ctx2 = new Proxy({}, { get(t, k) { if (k === 'createImageData') return (a, b) => ({ data: new Uint8ClampedArray(a * b * 4), width: a, height: b }); if (k === 'measureText') return x => ({ width: String(x).length * 7 }); if (k === 'putImageData') return () => { calls.put++; }; if (k in t) return t[k]; return () => {}; }, set(t, k, v) { t[k] = v; return true; } });
   w.HTMLCanvasElement.prototype.getContext = function (kind) { if (kind === 'webgl2') return mode === 'gl' ? gl : null; return ctx2; };
   w.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, width: 640, height: 400, right: 640, bottom: 400 });
   w.ResizeObserver = class { constructor(f) { this.f = f; } observe() { Promise.resolve().then(() => this.f([])); } disconnect() {} };
@@ -375,6 +502,17 @@ async function bootChild(mode) {
     $('gridChk').checked = true; fire($('gridChk'), 'change');
     for (const b of doc.querySelectorAll('#sideTabs button')) { b.click(); frames(4, 9000); }
     const cv = $('sideCv'); fire(cv, 'pointerdown', { clientX: 10, pointerId: 1 }); fire(cv, 'pointermove', { clientX: 60 }); fire(cv, 'pointerup');
+    { // overlay: point drag, radius handle, other toggles
+      const ovc = $('ov'); ck($('ptRead').textContent === '' && !ovc.classList.contains('live'), 'overlays start off: no readout, #ov does not take pointer events');
+      for (const id of ['ptChk', 'radChk', 'ctrChk', 'unrollChk']) { $(id).checked = true; fire($(id), 'change'); }
+      frames(4, 14000);
+      ck(ovc.classList.contains('live') && /^z = .*w = log z = .*w\u2032 = \u03b1 w = .*Droste level -?\d+ .*\|f\u2032\| = [\d.]+ .*arg f\u2032 = /.test($('ptRead').textContent), 'the point readout shows z, w = log z, w\u2032 = \u03b1 w, level, |f\u2032|, arg f\u2032: ' + $('ptRead').textContent.slice(0, 60));
+      const t0 = $('ptRead').textContent;
+      fire(ovc, 'pointerdown', { clientX: 100, clientY: 100, pointerId: 2 }); fire(ovc, 'pointermove', { clientX: 400, clientY: 300 }); fire(ovc, 'pointerup'); frames(4, 15000, 300); await tick(300); frames(4, 16000, 300);
+      ck($('ptRead').textContent !== t0 && !errors.length, 'a pointer drag on the stage moves the point and updates the readout' + (errors.length ? ': ' + errors.join('; ') : ''));
+      for (const id of ['ptChk', 'radChk', 'ctrChk', 'unrollChk', 'gridChk']) { $(id).checked = false; fire($(id), 'change'); }
+      frames(4, 17000); ck($('ptRead').textContent === '' && !ovc.classList.contains('live'), 'switching every overlay off clears the readout and releases the pointer');
+    }
     frames(120, 12000, 50);
     await tick(80);
     ck(!errors.length, 'every slider, button, toggle, tab and drag runs' + (errors.length ? ': ' + errors.join('; ') : ''));
