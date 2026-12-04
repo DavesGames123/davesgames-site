@@ -128,7 +128,7 @@ A port is a page that runs or translates code that we did not write.
 ## Page table
 
 <!-- PAGES:BEGIN (written by tools/nav-sync.js; do not edit by hand) -->
-245 registered pages in 6 regions and 26 constellations.
+246 registered pages in 6 regions and 26 constellations.
 Columns: Home = how the home page uses the page (shown; search only for the EXCLUDED ports; directory only).
 Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb = thumbs/list.js names the key.
 
@@ -399,6 +399,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `pattern-animator` | Animated Pattern Designer | Studio Tools > Pattern & Print | NEW | The pattern book in motion: seamless loops to video and GIF. |  | shown | hook, tier 3, default | yes |
 | `thread-art` | Thread Art | Studio Tools > Pattern & Print | WGSL | A portrait drawn by one thread from peg to peg. |  | shown | hook, tier 4, default | yes |
 | `halftone` | Halftone | Studio Tools > Pattern & Print | WGSL | Photos as halftone dots and rosettes, in WGSL. | glsl-halftone (MIT) | search only | hook, tier 3, default | yes |
+| `icon-forge` | Icon Forge | Studio Tools > Pattern & Print | NEW | Pick one of 8 icon styles and make a set of 153 icons. Export SVG, sprite, CSS, icon-style.json or React. |  | shown | hook, tier 3, default | yes |
 | `matlab` (pages/material-studio) | PBR Material Studio | Studio Tools > 3D & Materials | TOOL | Author PBR materials with a live sphere. |  | shown | hook, tier 3, default | yes |
 | `sdf-lab` | SDF Modeller | Studio Tools > 3D & Materials | TOOL | Model with distance fields, Forge style. |  | shown | generic, tier 4 | yes |
 | `bench` (pages/composition-bench) | Composition Bench | Studio Tools > 3D & Materials | NODES | Wire nodes from every table together. |  | shown | generic, tier 4 | yes |
