@@ -256,7 +256,8 @@ w.SN_NAV = [
       ["hopf-fibration", "Hopf Fibration", "GPU"],
       ["tensor-calculus", "Tensor Calculus", "3D"],
       ["sudoku-geometry", "Sudoku Geometry", "MATH"],
-      ["print-gallery", "Escher's Print Gallery", "MATH"]
+      ["print-gallery", "Escher's Print Gallery", "MATH"],
+      ["non-euclidean", "Non-Euclidean Worlds", "GPU"]
     ] }
   ] },
   { id: "sound", label: "Sound & Vibration", short: "Sound", icon: "♪", color: "#ff8ac2", color2: "#ffb478", groups: [
