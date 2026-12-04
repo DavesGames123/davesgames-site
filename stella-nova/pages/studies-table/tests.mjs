@@ -35,7 +35,7 @@ const pack = read('shaders/pack.wgsl'), html = read('index.html'), spec = JSON.p
     ok(c.knobs.length === 4 && c.knobs.every(Boolean) && c.knobSpec.length === 4, c.name + ' has 4 named knobs');
     ok(c.defaults.length === 4 && c.defaults.every(d => d >= 0 && d <= 1), c.name + ' defaults in 0..1');
     ok(typeof c.static === 'boolean' && c.cost >= 1, c.name + ' static/cost flags');
-    ok(new RegExp(`// source: gallery/[\\w-]+\\.glsl \\(shader-skills 2e3d0b30, MIT gokayfem\\)`).test(pack.slice(pack.indexOf(`// ── ${c.name} (`))), c.name + ' has the source comment');
+    ok(new RegExp(`// source: gallery/[\\w/-]+\\.glsl \\(shader-skills 2e3d0b30, MIT gokayfem\\)`).test(pack.slice(pack.indexOf(`// ── ${c.name} (`))), c.name + ' has the source comment');
   }
   ok((pack.match(/@fragment fn fs_/g) || []).length === spec.cells.length, 'fs_ count equals spec rows');
   ok((html.match(/id="tile-/g) || []).length === spec.cells.length, 'tile count equals spec rows');
@@ -63,7 +63,7 @@ const pack = read('shaders/pack.wgsl'), html = read('index.html'), spec = JSON.p
   console.log(`PIN    : ${lines.filter(l => /: OK$/.test(l)).length}/${lines.length} OK, shasum exit ${r.status}`);
   const pin = fs.readFileSync(path.join(VENDOR, 'PIN'), 'utf8');
   ok(/2e3d0b30/.test(pin), 'PIN names commit 2e3d0b30');
-  for (const m of pack.matchAll(/\/\/ source: (gallery\/[\w-]+\.glsl) \(/g)) ok(pin.includes(m[1]), 'PIN lists ' + m[1]);
+  for (const m of pack.matchAll(/\/\/ source: (gallery\/[\w\/-]+\.glsl) \(/g)) ok(pin.includes(m[1]), 'PIN lists ' + m[1]);
 }
 
 // 5 ---------------------------------------------------------------- credits
@@ -178,6 +178,8 @@ function lint(src) {
     ['MIT cylinder flow', 'streamline_press', 'cylinder potential flow, lecture 10'],
     ['Beroe cucumis comb-row paper', 'comb_jelly', 'Beroe cucumis'],
     ['Goral et al.', 'pigment_chamber', 'Goral, Torrance, Greenberg and Battaile'],
+    ['Goral et al.', 'room_radiosity', 'Goral, Torrance, Greenberg and Battaile'],
+    ['Sobotka and Wrensch', 'room_radiosity', 'Troy Sobotka and Benjamin Wrensch'],
     ['Kinoshita et al.', 'morpho', 'Kinoshita et al.'],
     ['wing-scale curvature study', 'morpho', 'Wing-scale curvature study'],
     ['Pharr, Jakob and Humphreys', 'banded_agate', 'Pharr, Jakob and Humphreys, PBRT 3e'],
@@ -215,6 +217,35 @@ function lint(src) {
     const hit = [...html.matchAll(new RegExp(re, 'g'))].some(m => m[1].split(' ').includes(cell) && m[2].includes(text));
     ok(hit, 'CREDITS.md "' + name + '" credited on cell ' + cell);
   }
+}
+
+// 10 --------------------------------------------------------------- room_radiosity: the progressive cell
+{
+  const c = spec.cells.find(x => x.name === 'room_radiosity');
+  ok(!!c && c.static === false && c.fn === 'fs_room_radiosity', 'room_radiosity registered, not static');
+  ok(/@fragment fn rr_gather\(/.test(pack) && /@group\(1\) @binding\(0\) var rrPatch: texture_2d<f32>/.test(pack), 'pack has the rr_gather pass and the group 1 patch texture');
+  ok(!/alpine_cache|reaction_diffusion/.test(pack + JSON.stringify(spec)), 'alpine-cache and reaction-diffusion stay out');
+  const pageSrc = read('page.js');
+  ok(/pg\.reset = true/.test(pageSrc) && /knob\(t, i\)/.test(pageSrc) && /freeRR/.test(pageSrc) && /addEventListener\('pagehide'/.test(pageSrc), 'page.js has the reset path, the knob hook and the pagehide release');
+  ok(read('cells-progressive.mjs').includes('Goral, Torrance, Greenberg and Battaile'), 'Goral et al. 1984 credited in the cell row');
+  // mock device: the gather steps, caps its work per frame, restarts on a knob, settles, frees
+  const { RR_ITERS, RR_PER_FRAME } = await import('./core.js');
+  globalThis.GPUBufferUsage = { UNIFORM: 64, COPY_DST: 8 }; globalThis.innerWidth = 1280; globalThis.innerHeight = 800;
+  const { PAGE: P } = await import('./page.js');
+  let rp = 0, destroyed = 0; const dev = { queue: { writeBuffer() {} }, createBindGroup: () => ({}), createBuffer: () => ({ destroy() { destroyed++; } }),
+    createTexture: () => ({ createView: () => ({}), destroy() { destroyed++; } }), createRenderPipelineAsync: () => new Promise(() => {}) };
+  const enc = { beginRenderPass: () => ({ setPipeline() {}, setBindGroup() {}, draw() {}, end() { rp++; } }) };
+  const t = { s: { name: 'room_radiosity' }, knobs: [0.4, 0.5, 0.5, 0.5], page: {}, dirty: false };
+  P.ctx = { device: dev, tiles: [t], inspected: () => null, setStatus() {} }; P.bgl = {}; P.rrBgl = {}; P.frame = 0; P.stale = null;
+  P.initRR(t, {}, {}); t.page.gather = {};
+  const frames = []; for (let i = 0; i < 12; i++) { P.tick(); const b = rp; P.stepRR(enc, t); frames.push(rp - b); P.stepRR(enc, t); }
+  ok(frames.every(n => n <= RR_PER_FRAME) && frames[0] === RR_PER_FRAME, 'gather encodes at most ' + RR_PER_FRAME + ' passes per frame (and a second draw in the same frame adds none)');
+  ok(rp === RR_ITERS + 1 && t.page.iter === RR_ITERS + 1, 'gather stops after the emitter pass plus ' + RR_ITERS + ' iterations: ' + rp);
+  P.tick(); t.dirty = false; P.tick(); ok(t.dirty === false, 'settled cell stops asking for frames');
+  P.knob(t, 3); ok(t.page.reset === false, 'exposure knob does not restart the gather');
+  P.knob(t, 1); P.tick(); ok(t.page.reset === true && t.dirty === true, 'lamp knob restarts the gather and dirties the tile');
+  P.tick(); const before = rp; P.stepRR(enc, t); ok(t.page.iter === RR_PER_FRAME && rp - before === RR_PER_FRAME, 'after a restart the passes begin again at the emitter (iteration 0)');
+  P.freeRR(t); ok(destroyed >= 4 && t.page.tex === null, 'freeRR destroys the textures and uniform buffers');
 }
 
 console.log(`${pass} passed, ${fail} failed`);
