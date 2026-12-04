@@ -151,6 +151,24 @@ ok(cueN > 50 && cueWorst >= 0, 'cue: the 3D cue (core/cue.js pose) clears every 
   ok(ball.envMap === rails[0].envMap, 'environment: balls and rails share one PMREM texture (the generator and temp room are disposed)');
 }
 
+// ── the soft lamp shadows ────────────────────────────────────────────────────
+{
+  const casters = V.lights.filter(L => L.castShadow), sm = V.renderer.shadowMap;
+  const contactN = V.scene.children.filter(o => o.name === 'contact-shadow').length;
+  const ballsCast = V.balls.every(b => b.castShadow), felt = V.table.getObjectByName('cloth');
+  ok(sm.enabled && sm.type === THREE.PCFSoftShadowMap && V.shadow.mode === 'pcss', 'shadows: the soft PCSS type is set on a desktop', `type ${sm.type}, mode ${V.shadow.mode}`);
+  ok(casters.length === 3 && casters.every(L => L.shadow.mapSize.x === 2048), 'shadows: the lamp spots cast shadows (map 2048)', `${casters.length} casters`);
+  ok(ballsCast && felt.receiveShadow, 'shadows: every ball casts and the felt receives', `${V.balls.length} balls`);
+  ok(contactN === 16 && V.contact.length === 16, 'shadows: the contact discs are still there', `${contactN} discs`);
+  ok(/pcssLin/.test(THREE.ShaderChunk.shadowmap_pars_fragment) && /SHADOWMAP_TYPE_PCF \)\n\t\t\tvec2 texelSize/.test(THREE.ShaderChunk.shadowmap_pars_fragment), 'shadows: the PCSS branch is patched in, the stock PCF branch is untouched');
+  V.setShadows({ mode: 'pcf', size: 512 });
+  ok(sm.type === THREE.PCFShadowMap && V.lights[1].shadow.mapSize.x === 512, 'shadows: setShadows switches to PCF and a small map', `type ${sm.type}`);
+  V.setShadows({ mode: 'off' });
+  ok(!sm.enabled && V.lights.every(L => !L.castShadow), 'shadows: setShadows off turns the lamp shadows off');
+  V.setShadows();
+  ok(sm.enabled && V.shadow.mode === 'pcss' && V.lights.filter(L => L.castShadow).length === 3, 'shadows: setShadows() restores the desktop default');
+}
+
 // ── the look ────────────────────────────────────────────────────────────────
 {
   const cloth = V.table.getObjectByName('cloth').material, ball = V.balls[3].material;
