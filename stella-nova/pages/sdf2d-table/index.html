@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="dark">
@@ -34,7 +36,7 @@
   <div id="gens"></div>
   <div class="sec"><div class="sec-lbl">Palette</div><div class="swatches"><label class="swatch"><span>Ink</span><input type="color" id="sw-ink" value="#090b14"></label><label class="swatch"><span>Outside</span><input type="color" id="sw-tone" value="#5a8dff"></label><label class="swatch"><span>Inside</span><input type="color" id="sw-cream" value="#ffd49a"></label></div></div>
   <div class="sec"><button class="chip on" id="hoveronly" type="button" aria-pressed="true">◉ animate on hover only</button></div>
-  <div class="credit">Cells repeat_polar, smooth_cubic and smooth_subtract: <a href="https://github.com/gokayfem/shader-skills" target="_blank" rel="noopener">gokayfem/shader-skills</a> (MIT), after Inigo Quilez and hg_sdf (Mercury): polar repetition, after hg_sdf (Mercury).</div>
+  <div class="credit">Cells repeat_polar, smooth_cubic and smooth_subtract: <a href="https://github.com/gokayfem/shader-skills" target="_blank" rel="noopener">gokayfem/shader-skills</a> (MIT), after Inigo Quilez; polar repetition, after hg_sdf (Mercury), which is licensed &ldquo;MIT OR CC BY-NC 4.0&rdquo; and used here under MIT.</div>
   <div class="fps" id="fps"></div>
 </div>
 <div id="nogpu" class="nogpu" hidden>WebGPU is not available in this browser, so the table cannot render. Chrome, Edge, and Safari 26 have it on by default; Firefox has it behind <code>dom.webgpu.enabled</code>.</div>
