@@ -189,7 +189,14 @@ export function patternCPU(kind, lp, nl, ps, foot) {
   if (kind === 2) { const c = ((Math.floor(q[0]) + Math.floor(q[1])) % 2 + 2) % 2; return 0.86 + 0.14 * (c ? 1 : 0) * (1 - smooth(0.05, 0.3, w)) + 0.07 * smooth(0.05, 0.3, w); }
   if (kind === 3) { const v = Math.abs(fract(q[1] * 2) - 0.5); return 0.9 + 0.1 * smooth(0.22, 0.28, v); }
   if (kind === 4) { const row = Math.floor(q[1] * 2), x = q[0] + (((row % 2) + 2) % 2) * 0.5; const g = Math.min(0.5 - Math.abs(fract(x) - 0.5), (0.5 - Math.abs(fract(q[1] * 2) - 0.5)) * 0.5); return 1 - 0.3 * (1 - smooth(0.015, 0.03 + w * 1.5, g)) * (1 - smooth(0.05, 0.25, w)); }
+  if (kind === 5) { const sp = an[0] > 0.5 ? q[1] : q[0], h = (pcg32((Math.floor(sp) + 65536) >>> 0) >>> 8) / 16777216, g = 0.5 - Math.abs(fract(sp) - 0.5); const v = (0.62 + 0.6 * h) * (0.55 + 0.45 * smooth(0.03, 0.09 + w, g)), fa = 1 - smooth(0.3, 0.7, foot / ps); return 0.8 + (v - 0.8) * fa; }
   return 1;
+}
+// the pcg hash of trace.wgsl (pattern 5 book spines), in u32 arithmetic
+export function pcg32(v) {
+  const s = (Math.imul(v, 747796405) + 2891336453) >>> 0;
+  const w = Math.imul(((s >>> ((s >>> 28) + 4)) ^ s) >>> 0, 277803737) >>> 0;
+  return ((w >>> 22) ^ w) >>> 0;
 }
 function anyHit(prims, o, d, tmax) {
   for (const p of prims) { if (p.pflags & (PRIM_AVATAR | PRIM_NOSHADOW)) continue; const h = hitPrim(p, o, d); if (h && h.t < tmax) return true; }

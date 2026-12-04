@@ -9,6 +9,8 @@
 //    the same kind, prim and t as the v1 tracer
 //  4 packing: float counts match the WGSL structs   5 WGSL: naga validates
 //  6 collide: push-out leaves the sphere clear, reach holds the prim, topAlong
+//  7 pattern 5 (book spines): pcg32 equals a BigInt pcg, stripes vary per
+//    cell, the stripe fades to the mean at 2 px per cell; WGSL has the same constants
 //  Prints "N passed, M failed".
 // ============================================================================
 import fs from 'node:fs';
@@ -192,5 +194,25 @@ function randPrim(kind, at = [0, 0, 0], s = 1) {
     ok(reachBad === 0 && topBad === 0, `${names[kind]}: reach and topAlong hold every sampled point (${reachBad}, ${topBad})`);
   }
 }
+// ---------------------------------------------------------------- 7 pattern 5
+{
+  const M32 = (1n << 32n) - 1n;
+  const pcgRef = v => {
+    const st = (BigInt(v) * 747796405n + 2891336453n) & M32;
+    const w = (((st >> ((st >> 28n) + 4n)) ^ st) * 277803737n) & M32;
+    return Number((w >> 22n) ^ w);
+  };
+  const ins = [0, 1, 7, 65535, 65536, 65537, 123456789, 4294967295];
+  ok(ins.every(v => V1.pcg32(v) === pcgRef(v)), 'pcg32 equals a BigInt reference: ' + ins.map(v => V1.pcg32(v)).join(' '));
+  const at = (x, foot) => V1.patternCPU(5, [x, 0.5, 0], [0, 0, 1], 0.045, foot);
+  const near = [0, 1, 2, 3, 4, 5, 6, 7].map(k => at((k + 0.5) * 0.045, 0.001));
+  ok(new Set(near.map(v => v.toFixed(3))).size >= 6 && Math.min(...near) > 0.3 && Math.max(...near) < 1.25, 'pattern 5: spines vary per cell: ' + near.map(v => v.toFixed(2)).join(' '));
+  ok(at(0.0001, 0.001) < at(0.0225, 0.001) * 0.7, 'pattern 5: a dark seam at the cell edge');
+  ok(Math.abs(at(0.1, 0.045 * 0.8) - 0.8) < 1e-9, 'pattern 5: the mean 0.8 when a cell is under 1.4 px');
+  ok(Math.abs(V1.patternCPU(5, [0, 0.5, 0.1], [1, 0, 0], 0.045, 0.001) - at(0.1, 0.001)) < 1e-9, 'pattern 5: an x face runs its stripes along z');
+  const wg = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'trace.wgsl'), 'utf8');
+  ok(/kind == 5/.test(wg) && wg.includes('0.62 + 0.6 * h') && wg.includes('smoothstep(0.3, 0.7, foot / ps)') && wg.includes('+ 65536'), 'trace.wgsl pattern 5 uses the constants of patternCPU');
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
