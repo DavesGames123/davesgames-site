@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Icon Forge — Stella Nova · davesgames.io</title>
+<meta name="description" content="How the generate-icons skill turns a style sheet into a validated icon set, with a live tool: eight styles, 153 original icons, exports as SVG, sprite, CSS, JSON and React.">
+<link rel="canonical" href="https://davesgames.io/stella-nova/pages/icon-forge/">
+<!--
+  ICON FORGE  ·  page shell
+  Explains the generate-icons skill by Sergio Banhos (MIT), pinned in
+  vendor/PIN (vendor/ holds LICENSE and the eight style starters, byte copies).
+  The icons on this page are original geometry (icons-data.js), drawn for this
+  page. They are NOT the skill's output. render.js turns them into SVG in 8
+  styles; main.js is the UI; saver.js is the snSaver hook; style.css.
+  GREP  id="tool"  the tool   id="gallery"  lazy gallery   id="validation"
+-->
+<link rel="stylesheet" href="../../lib/sci.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+<div class="topbar"><div class="brand">Stella Nova</div><div class="pagetitle">Icon Forge</div></div>
+
+<main id="doc">
+<header class="hero">
+  <h1>Icon Forge</h1>
+  <p class="lede">An icon set is a style sheet plus a list of shapes. Change the sheet and every icon changes with it. This page explains how the <code>generate-icons</code> skill works, then lets you try the idea on 153 icons in eight styles.</p>
+  <p id="credit" class="credit">generate-icons by <a href="https://github.com/sergiobanhos" target="_blank" rel="noopener">Sergio Banhos</a>, MIT licence.
+    Source: <a href="https://github.com/sergiobanhos/generate-icons" target="_blank" rel="noopener">https://github.com/sergiobanhos/generate-icons</a>.
+    The eight style starters and the licence are byte copies in <code>vendor/</code>.</p>
+  <p id="own-icons" class="note">The icons on this page are original geometry drawn for this page. They are not the skill's output, and the exports below come from this page's own code, not from the skill.</p>
+  <nav class="jump" aria-label="Sections">
+    <a href="#explainer">How it works</a><a href="#tool">Try it</a><a href="#gallery">Gallery</a><a href="#validation">Validation</a>
+  </nav>
+</header>
+
+<section id="explainer" aria-labelledby="h-explain">
+  <h2 id="h-explain">How it works</h2>
+  <p>The skill works in five steps. Select a step to read what happens in it.</p>
+  <div id="pipeline" class="pipeline" role="group" aria-label="Pipeline steps">
+    <button type="button" class="step on" data-step="0" id="step-0" aria-pressed="true" aria-controls="step-detail"><span class="n">1</span>Read tokens</button>
+    <button type="button" class="step" data-step="1" id="step-1" aria-pressed="false" aria-controls="step-detail"><span class="n">2</span>Style sheet</button>
+    <button type="button" class="step" data-step="2" id="step-2" aria-pressed="false" aria-controls="step-detail"><span class="n">3</span>Sample in mock UI</button>
+    <button type="button" class="step" data-step="3" id="step-3" aria-pressed="false" aria-controls="step-detail"><span class="n">4</span>Full set</button>
+    <button type="button" class="step" data-step="4" id="step-4" aria-pressed="false" aria-controls="step-detail"><span class="n">5</span>Validated outputs</button>
+  </div>
+  <div id="step-detail" class="panel" role="region" aria-live="polite" aria-labelledby="step-title">
+    <h3 id="step-title"></h3>
+    <p id="step-body"></p>
+    <p id="step-files" class="where"></p>
+  </div>
+
+  <h3>What each style-sheet field means</h3>
+  <p>These are the fields in the eight starter files in <code>vendor/assets/style-starters/</code>. The table says what each one controls. Below it, the real values of the style you pick in the tool.</p>
+  <dl id="fields" class="fields"></dl>
+  <details id="starter-raw" class="raw">
+    <summary>Raw starter file for the selected style</summary>
+    <pre id="starter-json" tabindex="0">Loading the starter files...</pre>
+  </details>
+
+  <h3>Install and run</h3>
+  <p>This is plain information, not a recommendation. The skill is run from Claude Code as a slash command:</p>
+  <pre id="install" class="cmd" tabindex="0">/generate-icons</pre>
+  <p class="where">The install command is not recorded in this page's vendored notes. See the README at <a href="https://github.com/sergiobanhos/generate-icons" target="_blank" rel="noopener">github.com/sergiobanhos/generate-icons</a> for installation. This page pins upstream commit <code>e407e6d2</code>.</p>
+</section>
+
+<section id="tool" aria-labelledby="h-tool" data-mode="light">
+  <h2 id="h-tool">Try it</h2>
+  <p id="starter-msg" class="msg" role="status" hidden></p>
+
+  <h3 class="sub">1. Style</h3>
+  <div id="style-chips" class="chips" role="group" aria-label="Icon style"></div>
+
+  <h3 class="sub">2. Settings</h3>
+  <div class="controls">
+    <label>Grid <input id="ctl-grid" type="range" min="8" max="48" step="8" value="24"><output id="out-grid">24</output></label>
+    <label>Stroke <input id="ctl-stroke" type="range" min="0.5" max="3" step="0.25" value="1.75"><output id="out-stroke">1.75</output></label>
+    <label>Corner radius <input id="ctl-radius" type="range" min="0" max="6" step="0.5" value="2"><output id="out-radius">2</output></label>
+    <label class="color">Tone 1 <input id="ctl-tone1" type="color" value="#5e6676"></label>
+    <label class="color">Tone 2 <input id="ctl-tone2" type="color" value="#c9ced8"></label>
+    <fieldset class="palette"><legend>Palette</legend>
+      <input id="ctl-p0" type="color" value="#3d4fe0" aria-label="Palette colour 1">
+      <input id="ctl-p1" type="color" value="#22c38e" aria-label="Palette colour 2">
+      <input id="ctl-p2" type="color" value="#ffc23d" aria-label="Palette colour 3">
+      <input id="ctl-p3" type="color" value="#ff6b6b" aria-label="Palette colour 4">
+    </fieldset>
+    <button id="mode-toggle" type="button" aria-pressed="false">Dark mode: off</button>
+    <button id="reset-style" type="button">Reset to starter</button>
+  </div>
+
+  <h3 class="sub">3. Find an icon</h3>
+  <div class="searchrow">
+    <input id="search" type="search" placeholder="Search name, tag or category (try pencil, gear)" aria-label="Search icons" autocomplete="off">
+    <span id="grid-count" class="count" aria-live="polite"></span>
+  </div>
+  <div id="cat-chips" class="chips small" role="group" aria-label="Category"></div>
+  <div id="icon-grid" class="icon-grid" role="listbox" aria-label="Icons"></div>
+  <div id="grid-sentinel" class="sentinel" aria-hidden="true"></div>
+  <p id="grid-empty" class="msg" hidden>No icon matches that search.</p>
+
+  <h3 class="sub">4. The selected icon</h3>
+  <div id="detail" class="detail">
+    <div class="big"><div id="detail-svg" class="big-svg"></div></div>
+    <div class="info">
+      <p id="detail-name" class="dname"></p>
+      <p id="detail-meta" class="where"></p>
+      <div id="states" class="states" aria-label="States preview">
+        <figure class="st st-default"><div id="st-default"></div><figcaption>default</figcaption></figure>
+        <figure class="st st-hover"><div id="st-hover"></div><figcaption>hover</figcaption></figure>
+        <figure class="st st-active"><div id="st-active"></div><figcaption>active</figcaption></figure>
+        <figure class="st st-disabled"><div id="st-disabled"></div><figcaption>disabled</figcaption></figure>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="sub">5. In a mock interface</h3>
+  <div class="mocks">
+    <div id="mock-light" class="mock light" aria-label="Mock interface, light"></div>
+    <div id="mock-dark" class="mock dark" aria-label="Mock interface, dark"></div>
+  </div>
+
+  <h3 class="sub">6. Export</h3>
+  <p class="where">Built in your browser from the settings above. Nothing is uploaded.</p>
+  <div class="exports">
+    <button id="ex-single" type="button">Selected icon .svg</button>
+    <button id="ex-sprite" type="button">sprite.svg</button>
+    <button id="ex-css" type="button">icons.css</button>
+    <button id="ex-json" type="button">icon-style.json</button>
+    <button id="ex-react" type="button">React component</button>
+  </div>
+  <p id="export-msg" class="msg" role="status" hidden></p>
+</section>
+
+<section id="gallery" aria-labelledby="h-gal">
+  <h2 id="h-gal">Gallery: the whole set in eight styles</h2>
+  <p>Every icon, drawn once per style with that style's starter values. Each row is generated when it scrolls into view.</p>
+  <p id="gallery-status" class="where" aria-live="polite">Waiting to scroll into view.</p>
+  <div id="gallery-rows"></div>
+</section>
+
+<section id="validation" aria-labelledby="h-val">
+  <h2 id="h-val">Validation</h2>
+  <p>The skill checks the set before it hands it over. These are its rules, read from its source (see <code>vendor/NOTES.md</code>; the file and line references are upstream's).</p>
+  <ul id="val-rules" class="rules"></ul>
+  <h3 class="sub">Live checker</h3>
+  <p>This runs this page's own checks on the SVG exported for the selected icon and on the sprite. It is a check of this page's output, not a run of the skill's validator.</p>
+  <div class="valbar"><button id="val-run" type="button">Check again</button><span id="val-target" class="where"></span></div>
+  <div class="valcols">
+    <div><h4>Selected icon SVG</h4><ul id="val-single" class="checks" aria-live="polite"></ul></div>
+    <div><h4>sprite.svg</h4><ul id="val-sprite" class="checks" aria-live="polite"></ul></div>
+  </div>
+</section>
+
+<footer class="foot">
+  <p>generate-icons by <a href="https://github.com/sergiobanhos/generate-icons" target="_blank" rel="noopener">Sergio Banhos</a>, MIT licence. Icons on this page: original geometry, drawn for this page.</p>
+</footer>
+</main>
+
+<canvas id="saver-canvas" hidden aria-hidden="true"></canvas>
+<script type="module" src="main.js"></script>
+</body>
+</html>
