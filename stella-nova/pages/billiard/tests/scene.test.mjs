@@ -232,5 +232,17 @@ ok(cueN > 50 && cueWorst >= 0, 'cue: the 3D cue (core/cue.js pose) clears every 
   ok(q.composer === null && freed >= 2, 'dispose: V.dispose frees the composer and its render targets', `freed ${freed}`);
   Q.close();
 }
+{
+  const W = await bootPage({ w: 1280, h: 800, coarse: true });
+  const w = W.pool.V;
+  ok(!!w && W.errors.length === 0 && w.quality === 'low' && w.composer === null, 'coarse wide: a 1280x800 coarse-pointer viewport boots on Low with no composer', `quality ${w && w.quality}, composer ${w && w.composer}`);
+  ok(w.shadow.mode === 'pcf' && w.shadow.size <= 1024 && w.lights.filter(L => L.castShadow).length === 1, 'coarse wide: Low really applies the light PCF shadow settings at boot', `${w.shadow.mode} ${w.shadow.size}, ${w.lights.filter(L => L.castShadow).length} caster`);
+  w.setQuality('high');
+  let disposed = 0; const rd = w.renderer.dispose.bind(w.renderer); w.renderer.dispose = () => { disposed++; rd(); };
+  const ev = new W.win.Event('pagehide'); ev.persisted = false;
+  W.win.dispatchEvent(ev);
+  ok(w.composer === null && disposed === 1, 'pagehide: persisted=false disposes the view (composer freed, renderer disposed)', `composer ${w.composer}, disposed ${disposed}`);
+  W.close();
+}
 P.close();
 done();

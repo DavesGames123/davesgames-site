@@ -375,14 +375,14 @@ function unpatchPCSS() { if (chunkOrig !== null) { THREE.ShaderChunk.shadowmap_p
 // Which lights cast, at what map size: one place, so a quality switch can call it.
 //   mode 'pcss' (soft, desktop default) | 'pcf' (the stock filter, phone default) | 'off'
 //   size  the shadow map side in pixels (the lights that cast keep their cameras)
-function applyShadowSettings(renderer, scene, lights, phone, { mode, size } = {}) {
+function applyShadowSettings(renderer, scene, lights, phone, { mode, size, single } = {}) {
   mode = mode || (phone ? 'pcf' : 'pcss');
   if (mode === 'pcss' && !patchPCSS()) mode = 'pcf';
   const ms = size || (phone ? 1024 : 2048);
   renderer.shadowMap.enabled = mode !== 'off';
   renderer.shadowMap.type = mode === 'pcss' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   lights.forEach((L, k) => {
-    const wants = mode !== 'off' && (!phone || k === 1);
+    const wants = mode !== 'off' && (!(phone || single) || k === 1);
     if (L.castShadow !== wants) L.castShadow = wants;
     if (wants && L.shadow.mapSize.x !== ms) {
       L.shadow.mapSize.set(ms, ms);
@@ -774,9 +774,11 @@ export function createScene(canvas, T, { phone = false, coarse = false } = {}) {
     } catch (e) { return null; }
   };
   V.quality = 'low'; V.composer = null;
+  let qualityApplied = false;   // the first call must apply the Low shadows even though V.quality starts 'low'
   V.setQuality = q => {
     q = q === 'high' ? 'high' : 'low';
-    if (q === V.quality && (q === 'low' || V.composer)) return V.quality;
+    if (qualityApplied && q === V.quality && (q === 'low' || V.composer)) return V.quality;
+    qualityApplied = true;
     V.quality = q;
     frames = 0; samples.length = 0; lastT = 0;
     if (q === 'high') {
@@ -784,7 +786,7 @@ export function createScene(canvas, T, { phone = false, coarse = false } = {}) {
       if (!V.composer) V.quality = 'low';      // no float targets: stay on Low
     } else freeComposer();
     if (V.quality === 'high') V.setShadows({ mode: 'pcss' });
-    else V.setShadows({ mode: 'pcf', size: 1024 });
+    else V.setShadows({ mode: 'pcf', size: 1024, single: true });
     applySize();
     if (V.onQuality) V.onQuality(V.quality, V.auto);
     return V.quality;
