@@ -1,0 +1,75 @@
+{
+  "pocketHut": {
+    "hutVolume": 23.4,
+    "hallWidth": 16.49,
+    "hallLength": 22.13,
+    "hallHeight": 8.18,
+    "hallVolume": 2984.7,
+    "ratio": 127.6
+  },
+  "droste": {
+    "k": 0.5754,
+    "inverse": 1.7379,
+    "k16": "1.4e-4",
+    "hopsAtCentre": 16
+  },
+  "threeCorners": {
+    "corners": 3
+  },
+  "holonomy": {
+    "corners2": {
+      "yawDeg": -180,
+      "scale": 1,
+      "trivial": false
+    },
+    "corners3": {
+      "yawDeg": -90,
+      "scale": 1,
+      "trivial": false
+    },
+    "corners5": {
+      "yawDeg": 90,
+      "scale": 1,
+      "trivial": false
+    },
+    "droste": {
+      "yawDeg": 0,
+      "scale": 0.575415,
+      "trivial": false
+    },
+    "pocketHutThereAndBack": {
+      "yawDeg": 0,
+      "scale": 1,
+      "trivial": true
+    }
+  },
+  "bvh": {
+    "penrose-stairs": {
+      "prims": 92,
+      "islands": 1,
+      "biggestIsland": 92,
+      "bvhNodes": 119,
+      "bvhDepth": 7,
+      "islandTestsPerRay": 92,
+      "bvhTestsPerRay": 3.6
+    },
+    "pocket-hut": {
+      "prims": 54,
+      "islands": 2,
+      "biggestIsland": 33,
+      "bvhNodes": 93,
+      "bvhDepth": 8,
+      "islandTestsPerRay": 21.1,
+      "bvhTestsPerRay": 0.6
+    },
+    "unequal-tunnels": {
+      "prims": 35,
+      "islands": 3,
+      "biggestIsland": 14,
+      "bvhNodes": 35,
+      "bvhDepth": 6,
+      "islandTestsPerRay": 7,
+      "bvhTestsPerRay": 0.6
+    }
+  }
+}

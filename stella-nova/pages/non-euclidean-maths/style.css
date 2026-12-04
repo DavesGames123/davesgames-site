@@ -1,0 +1,83 @@
+/* ============================================================================
+   NON-EUCLIDEAN MATHS  ·  stylesheet
+   ----------------------------------------------------------------------------
+   One-column article with two widgets, tables and figures. Type comes from
+   lib/sci.css (STIX Two Text, Inter), loaded after this file.
+     grep -n 'ARTICLE'  column, headings    grep -n 'DEMO'  widgets
+     grep -n 'TABLE'    tables              grep -n 'FIGURE'  images
+     grep -n 'TOUCH'    44 px targets       grep -n 'PHONE'  stacked layout
+   html carries overflow-x, body does not (it would break sticky children).
+   ========================================================================== */
+:root{
+  --bg:#07080d; --bg2:#10131c; --ink:#dfe3ec; --dim:#8b92a2;
+  --line:rgba(160,175,255,0.10); --line-b:rgba(170,165,255,0.24);
+  --acc:#a9b8ff; --top:52px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);overflow-x:hidden}
+body{font-family:var(--sci-sans);color:var(--ink);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;line-height:1.6}
+[hidden]{display:none!important}
+a{color:var(--acc)}
+code{font-family:var(--sci-mono);font-size:0.86em;color:#c9d3ff}
+
+.topbar{position:fixed;top:0;left:0;right:0;height:var(--top);z-index:30;display:flex;align-items:center;gap:18px;padding:0 22px;background:rgba(7,8,13,0.92);border-bottom:1px solid var(--line)}
+.brand{font-size:0.85rem;font-weight:500;color:var(--dim)}
+.pagetitle{font-family:var(--sci-serif);font-size:1.15rem;color:#f1f0f8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.in-frame{--top:0px}
+html.in-frame .topbar{display:none}
+
+/* ARTICLE */
+#doc{max-width:900px;margin:0 auto;padding:calc(var(--top) + 28px) 22px 80px}
+.hero h1{font-family:var(--sci-serif);font-weight:500;font-size:2.3rem;color:#f4f3fa;margin-bottom:10px;line-height:1.2}
+.lede{font-size:1.02rem;color:#c9cedb;margin-bottom:10px;max-width:740px}
+.lede.small{font-size:0.88rem;color:var(--dim)}
+section{margin-top:46px}
+h2{font-family:var(--sci-serif);font-weight:500;font-size:1.55rem;color:#f1f0f8;margin-bottom:12px;padding-top:8px;border-top:1px solid var(--line)}
+section p{margin:10px 0;color:#cfd4df;max-width:760px}
+section p i{color:#eef0f6}
+b{color:#eef0f6;font-weight:600}
+.sci-eq{margin:12px 0;padding:6px 0}
+.refs{margin:8px 0 0 18px;font-size:0.92rem;color:#c3c8d4}
+.refs li{margin:6px 0}
+
+/* DEMO */
+.demo{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;margin:22px 0;padding:16px;background:var(--bg2);border:1px solid var(--line-b);border-radius:12px}
+.demo.compact{grid-template-columns:minmax(0,0.8fr) minmax(0,1.3fr)}
+.board{display:flex;flex-direction:column;gap:10px;min-width:0}
+.board canvas{width:100%;height:auto;display:block;background:#0a0c13;border-radius:8px}
+.side{display:flex;flex-direction:column;gap:9px;min-width:0}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 4.2em;align-items:center;gap:8px;font-size:0.86rem;color:#c9cedb}
+.ctl input{width:100%;accent-color:var(--acc);min-width:0}
+.ctl output{font-family:var(--sci-mono);font-size:0.8rem;text-align:right;color:#eef0f6}
+.readout{font-family:var(--sci-mono);font-size:0.76rem;line-height:1.5;color:#b9c0d0;white-space:pre;overflow-x:auto;background:#0a0c13;border-radius:8px;padding:8px 10px}
+.hint{font-size:0.82rem!important;color:var(--dim)!important}
+
+/* TABLE */
+.tablewrap{overflow-x:auto;margin:12px 0;max-width:100%}
+table.grid{border-collapse:collapse;font-size:0.84rem;min-width:100%}
+table.grid th,table.grid td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table.grid th:first-child,table.grid td:first-child{text-align:left;white-space:normal}
+table.grid th{color:#eef0f6;font-weight:500;border-bottom:1px solid var(--line-b)}
+table.grid td{color:#cfd4df;font-variant-numeric:tabular-nums}
+
+/* FIGURE */
+figure{margin:18px 0}
+figure img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--line)}
+figcaption{font-size:0.84rem;color:var(--dim);margin-top:6px;max-width:760px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+
+/* TOUCH */
+@media (pointer:coarse){
+  .ctl{font-size:0.95rem}
+  .ctl input{min-height:44px}
+  .readout{font-size:0.8rem}
+}
+
+/* PHONE */
+@media (max-width:760px){
+  #doc{padding-left:14px;padding-right:14px}
+  .hero h1{font-size:1.8rem}
+  .demo,.demo.compact{grid-template-columns:minmax(0,1fr);padding:12px}
+  .two{grid-template-columns:1fr}
+  .ctl{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 3.6em}
+}
