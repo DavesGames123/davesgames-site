@@ -285,5 +285,9 @@ fn shade(h: Hit, o: vec3f, d: vec3f, sacc: f32, dist: f32) -> vec3f {
   // filmic-ish tone curve, then gamma (the canvas is not sRGB)
   col = col / (1.0 + col * 0.35);
   col = pow(max(col, vec3f(0.0)), vec3f(1.0 / 2.2));
+  // a triangular dither of one 8-bit step: smooth light falloff shows no bands
+  let n1 = fract(sin(dot(fc.xy, vec2f(12.9898, 78.233))) * 43758.5453);
+  let n2 = fract(sin(dot(fc.xy + vec2f(0.37, 0.71), vec2f(12.9898, 78.233))) * 43758.5453);
+  col += vec3f((n1 + n2 - 1.0) / 255.0);
   return vec4f(col, 1.0);
 }
