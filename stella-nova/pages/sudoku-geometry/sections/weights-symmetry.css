@@ -1,0 +1,55 @@
+/* ============================================================================
+   SUDOKU GEOMETRY  ·  sections/weights-symmetry.css
+   Scoped to .ws-sec. Uses the page variables with fallbacks. The colours of
+   .m1 to .m6 are repeated so a section looks right without lib/sci.css.
+     grep -n 'FIGURE'   board, side, buttons, lists
+     grep -n 'PHONE'    stacked figure
+   ========================================================================== */
+.ws-sec{margin-top:46px}
+.ws-sec h2{font-family:var(--sci-serif,serif);font-weight:500;font-size:1.55rem;color:#f1f0f8;margin-bottom:12px;padding-top:8px;border-top:1px solid var(--line,rgba(160,175,255,.10))}
+.ws-sec h3{font-family:var(--sci-serif,serif);font-weight:500;font-size:1.2rem;color:#e8e7f2;margin:26px 0 8px}
+.ws-sec p{margin:10px 0;color:#cfd4df;max-width:760px}
+.ws-sec .sci-eq{margin:12px 0;padding:6px 0;overflow-x:auto;max-width:100%}
+.ws-sec .sci-eq.small{font-size:0.92em}
+.ws-sec .m1{color:#62c4ff}.ws-sec .m2{color:#ff9a62}.ws-sec .m3{color:#86dc7c}
+.ws-sec .m4{color:#e889dc}.ws-sec .m5{color:#ffd666}.ws-sec .m6{color:#a8a4ff}
+.ws-sec .ws-b1{color:#62c4ff}.ws-sec .ws-b2{color:#ffd666}.ws-sec .ws-b3{color:#e889dc}
+.ws-list{margin:8px 0 8px 20px;color:#cfd4df;max-width:740px}
+.ws-list li{margin:4px 0}
+
+/* FIGURE */
+.ws-demo{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;margin:22px 0;padding:16px;background:var(--bg2,#10131c);border:1px solid var(--line-b,rgba(170,165,255,.24));border-radius:12px}
+.ws-board{position:relative;width:100%;aspect-ratio:1/1}
+.ws-board canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ws-side{display:flex;flex-direction:column;gap:10px;min-width:0}
+.ws-eq{margin:2px 0;min-height:28px;font-size:0.9em;overflow-x:auto;max-width:100%}
+.ws-eq.raw{font-family:var(--sci-mono,monospace);font-size:0.78rem;color:#cdd2de}
+.ws-hint{font-size:0.84rem;color:var(--dim,#8b92a2);margin:0!important}
+.ws-seg,.ws-btns{display:flex;flex-wrap:wrap;gap:4px}
+.ws-seg button,.ws-btns button{border:1px solid var(--line-b,rgba(170,165,255,.24));background:rgba(20,24,36,.9);color:#cdd2de;border-radius:8px;padding:6px 10px;font:inherit;font-size:0.8rem;cursor:pointer;touch-action:manipulation}
+.ws-seg button.on,.ws-btns button.acc{border-color:var(--acc,#a9b8ff);color:#fff;background:rgba(169,184,255,.14)}
+.ws-seg button:hover,.ws-btns button:hover{border-color:var(--acc,#a9b8ff)}
+.ws-btns.small button{font-size:0.76rem;padding:5px 8px}
+.ws-lists{display:flex;flex-direction:column;gap:6px;font-family:var(--sci-mono,monospace);font-size:0.84rem}
+.ws-row{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ws-lab{font-family:var(--sci-sans,sans-serif);font-size:0.78rem;min-width:70px}
+.ws-digs{letter-spacing:0.06em;word-break:break-all}
+.ws-ok{font-family:var(--sci-sans,sans-serif);font-size:0.8rem;color:#86dc7c}
+.ws-bad{font-family:var(--sci-sans,sans-serif);font-size:0.8rem;color:#ff6a6a}
+.ws-table{border-collapse:collapse;margin:10px 0;font-size:0.9rem;color:#cfd4df}
+.ws-table th,.ws-table td{padding:6px 14px;border-bottom:1px solid var(--line,rgba(160,175,255,.10));text-align:right}
+.ws-table th:first-child,.ws-table td:first-child{text-align:left}
+.ws-table td:not(:first-child){font-variant-numeric:tabular-nums}
+
+@media (pointer:coarse){
+  .ws-seg button,.ws-btns button,.ws-btns.small button{min-height:44px;font-size:0.84rem;padding:8px 12px}
+}
+
+/* PHONE */
+@media (max-width:760px){
+  .ws-demo{grid-template-columns:1fr;padding:10px;gap:12px}
+  .ws-board{max-width:520px;margin:0 auto}
+  .ws-sec h2{font-size:1.35rem}
+  .ws-table{display:block;max-width:100%;overflow-x:auto}
+  .ws-table th,.ws-table td{padding:6px 8px}
+}
