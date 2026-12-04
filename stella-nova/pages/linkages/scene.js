@@ -17,7 +17,7 @@
 //    pins ............. one turned solid per joint: r 3.5 in each hole,
 //                       washers between its links, a cap at each end
 //    trace ............ a tube along the traced path, in front
-//    rail ............. Peaucellier: the straight line, on the backboard
+//    rail ............. Peaucellier: the straight line, a red tube on the path of P
 //
 //  GREP MAP
 //    function bar ............. a link: a slot-ended bar with its holes
@@ -125,9 +125,14 @@ export function build(B, id) {
     fr.spin(fx.ang);
   }
   if (id === 'peaucellier') {
-    const rail = B.part('rail', { info: 'rail', label: 'Straight line', labelAt: [L.line, 0, -(st.fixed.find(f => f.name === 'rail').b[1] + 4)], explode: [0, -30, 0], st: 0, en: 0.5 });
+    const rail = B.part('rail', { info: 'rail', label: 'Straight line', labelAt: [L.line, depth + 6, -(st.fixed.find(f => f.name === 'rail').b[1] + 4)], explode: [0, 20 + nLay * 12, 0], st: 0.4, en: 1 });
     // one thin line, 10 mm past the travel of P at each end (layers.js)
-    const ra = st.fixed.find(f => f.name === 'rail'), g = new THREE.BoxGeometry(RAIL_W, ra.z1, ra.b[1] - ra.a[1]); g.translate(ra.a[0], ra.z1 / 2, -(ra.a[1] + ra.b[1]) / 2); B.mesh(rail, g, 'rail', { shadow: false });
+    // ONE line: the rail is the path of P itself. It is a red tube at the pen
+    // height (depth + 6), on x = L.line exactly, 10 mm past P's travel at
+    // each end, so the pen rides on it and no second line shows.
+    const ra = st.fixed.find(f => f.name === 'rail');
+    const lc = new THREE.LineCurve3(new THREE.Vector3(ra.a[0], depth + 6, -ra.a[1]), new THREE.Vector3(ra.b[0], depth + 6, -ra.b[1]));
+    B.mesh(rail, new THREE.TubeGeometry(lc, 2, 1.4, 6, false), 'red', { shadow: false });
   }
   // input hub behind the crank (or the arm)
   const inPivot = inPivotOf(id);
@@ -158,8 +163,10 @@ export function build(B, id) {
   // Tube only the up run (th -90 .. 90 deg); a full turn makes two tubes on
   // one path, and their faces z-fight.
   const run = id === 'peaucellier' ? [...curve.slice(270), ...curve.slice(0, 91)] : curve;
+  if (id !== 'peaucellier') {   // Peaucellier: the rail above is the path
   const cp = new THREE.CatmullRomCurve3(run.map(([x, y]) => new THREE.Vector3(x, depth + 6, -y)), id !== 'peaucellier', 'centripetal');
   B.mesh(tr, new THREE.TubeGeometry(cp, 360, 1.4, 6, id !== 'peaucellier'), 'red', { shadow: false, pick: true });
+  }
   const pen = B.part('pen', { info: 'trace', explode: [0, 20 + nLay * 12, 0], st: 0.4, en: 1 });
   B.mesh(pen, new THREE.SphereGeometry(5, 20, 12), 'red');
 

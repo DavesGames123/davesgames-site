@@ -30,7 +30,7 @@ export function partsFor(id) {
     arm: { name: 'Input arm', group: 'Input', role: 'It rocks about ±75° on the fixed pivot O1 and is not a full crank. The pivot O1 is at distance r from the fixed pivot O, and the arm is r long, so the joint C runs on a circle through O.', specs: [['Length r', mm(u.r)]], live: ['input'] },
     long: { name: 'Long link', group: 'Links', role: 'Two equal links from O hold the rhombus. With the rhombus they make OC · OP = L² − s², an inversion in a circle.', specs: [['Length L', mm(u.L)]] },
     rhombus: { name: 'Rhombus link', group: 'Links', role: 'Four equal links make a rhombus C-A-P-B. P is the corner across from C.', specs: [['Side s', mm(u.s)]], live: ['trace'] },
-    rail: { name: 'Straight line', group: 'Output', role: `A reference line at x = (L² − s²)/(2r) = ${((u.L * u.L - u.s * u.s) / (2 * u.r)).toFixed(0)} mm. It ends 10 mm past the travel of P at each end. P runs along it but does not touch it.`, specs: [] },
+    rail: { name: 'Straight line', group: 'Output', role: `A reference line at x = (L² − s²)/(2r) = ${((u.L * u.L - u.s * u.s) / (2 * u.r)).toFixed(0)} mm. It is drawn as the one red line, ending 10 mm past the travel of P at each end. The pen P rides on it.`, specs: [] },
   };
   return { ...common,
     frame: { name: 'Frame', group: 'Frame', role: 'The fixed link from the crank centre to the pivot Z. In a Strandbeest it is the spine that many legs share.', specs: [['a, l', `${u.J.a}, ${u.J.l} (×${u.k})`]] },
