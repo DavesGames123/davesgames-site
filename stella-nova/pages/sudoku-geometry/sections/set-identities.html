@@ -1,0 +1,97 @@
+<!-- sections/set-identities.html · fragment: seven set identities, each with a figure and a proof.
+     Mount: fill a container with this file, then call mount(container) from set-identities.js.
+     TeX sits in data-tex boxes (typeset by lib/sci-math.js) as on the rest of the page.
+     Every data-claim attribute holds a claim id, checked in tests-set-identities.mjs under that id.
+     A data-witness attribute holds id, digit, count in A, count in B and y.f, joined by colons: numbers quoted in the prose, checked there too. -->
+<div class="sid-root">
+<p class="sid-intro">Notation as above: a cell is (<i>r</i>, <i>c</i>), <i>D</i> = {1, …, 9}, and 𝒳 ≡ 𝒴 means the two cell sets hold the same digits the same number of times. <i>I</i> × <i>J</i> is the set of cells in rows <i>I</i> and columns <i>J</i>, and <i>I</i><sup>c</sup> is the complement of <i>I</i> in [9]. In each figure the green set is 𝒜 or <i>A</i>, the orange set is ℬ or <i>B</i>, the lilac cells are in both sums and cancel, and the yellow cells are a box that is removed.</p>
+
+<section id="sid-corner-box" class="sid-ex" data-mathjax-lazy>
+  <h3>Example 1 · A band against a stack</h3>
+  <p>Take rows 1–3 without box 1, and columns 1–3 without box 1.</p>
+  <div class="sci-eq" data-claim="id1-corner-box" data-tex="\class{m3}{\mathcal{A}}=[1,3]\times[4,9],\quad \class{m2}{\mathcal{B}}=[4,9]\times[1,3],\qquad \class{m3}{\mathcal{A}}\equiv\class{m2}{\mathcal{B}}"></div>
+  <div class="sid-fig" data-fig="corner-box"></div>
+  <p><i>Proof.</i> Rows 1, 2 and 3 together are 𝒜 and box 1, and columns 1, 2 and 3 together are ℬ and box 1. Count each digit:</p>
+  <div class="sci-eq" data-tex="R_1\sqcup R_2\sqcup R_3=\class{m3}{\mathcal{A}}\sqcup B_1,\qquad C_1\sqcup C_2\sqcup C_3=\class{m2}{\mathcal{B}}\sqcup B_1\ \Longrightarrow\ 3=\mu_{\class{m3}{\mathcal{A}}}(d)+1,\quad 3=\mu_{\class{m2}{\mathcal{B}}}(d)+1"></div>
+  <p>In weights this is λ = R<sub>1</sub> + R<sub>2</sub> + R<sub>3</sub> − C<sub>1</sub> − C<sub>2</sub> − C<sub>3</sub>: box 1 has weight 1 − 1 = 0. The proof gives more than the identity: each side holds every digit exactly twice.</p>
+  <div class="sci-eq" data-claim="id1-twice" data-tex="\class{m3}{\mathcal{A}}\equiv 2\cdot D\equiv\class{m2}{\mathcal{B}},\qquad \mu_{\class{m3}{\mathcal{A}}}(d)=\mu_{\class{m2}{\mathcal{B}}}(d)=2"></div>
+</section>
+
+<section id="sid-rows-cols" class="sid-ex" data-mathjax-lazy>
+  <h3>Example 2 · <i>k</i> rows against <i>k</i> columns</h3>
+  <p>Example 1 is the case <i>I</i> = <i>J</i> = {1, 2, 3}. The same proof works for any rows and any columns, aligned to the bands or not, as long as there are as many of one as of the other.</p>
+  <div class="sci-eq" data-claim="id2-k-rows-cols" data-tex="I,J\subseteq[9],\ |I|=|J|:\qquad \class{m3}{A}=I\times J^{c}\ \equiv\ \class{m2}{B}=I^{c}\times J"></div>
+  <div class="sid-fig" data-fig="rows-cols"></div>
+  <p><i>Proof.</i> The chosen rows are <i>A</i> and the crossing <i>I</i> × <i>J</i>; the chosen columns are <i>B</i> and the same crossing:</p>
+  <div class="sci-eq" data-tex="\biguplus_{i\in I}R_i=\class{m3}{A}\sqcup\class{m6}{(I\times J)},\qquad \biguplus_{j\in J}C_j=\class{m2}{B}\sqcup\class{m6}{(I\times J)}\ \Longrightarrow\ \mu_{\class{m3}{A}}(d)=|I|-\mu_{\class{m6}{I\times J}}(d),\quad \mu_{\class{m2}{B}}(d)=|J|-\mu_{\class{m6}{I\times J}}(d)"></div>
+  <p>Subtract: μ<sub><i>A</i></sub>(<i>d</i>) − μ<sub><i>B</i></sub>(<i>d</i>) = |<i>I</i>| − |<i>J</i>|, which is 0. Nothing here uses boxes, so nothing needs alignment. Two special cases are worth naming. With bands and stacks, <i>I</i> a union of <i>p</i> bands and <i>J</i> a union of <i>p</i> stacks, the crossing is a union of whole boxes:</p>
+  <div class="sci-eq" data-claim="id2-band-stack" data-tex="I=\text{ the rows of } p \text{ bands},\ J=\text{ the columns of } p \text{ stacks}\ \Longrightarrow\ I\times J^{c}\equiv I^{c}\times J"></div>
+  <p>When the sizes differ the sets cannot be equal, because they have different numbers of cells. The count differs by 9(|<i>I</i>| − |<i>J</i>|), and the same subtraction gives the exact statement, with whole copies of <i>D</i> added to even the sizes up:</p>
+  <div class="sci-eq" data-claim="id2-unequal-fails" data-tex="|I|\neq|J|\ \Longrightarrow\ |A|-|B|=9\,(|I|-|J|)\neq 0,\quad\text{so } A\not\equiv B"></div>
+  <div class="sci-eq" data-claim="id2-unequal-offset" data-tex="\class{m3}{A}\uplus|J|\cdot D\ \equiv\ \class{m2}{B}\uplus|I|\cdot D\qquad(I,J\text{ any})"></div>
+  <p>One thing is not true: removing a whole box in place of the crossing. See Example 7.</p>
+</section>
+
+<section id="sid-rings" class="sid-ex" data-mathjax-lazy>
+  <h3>Example 3 · Offset rings and two rings</h3>
+  <p>The Phistomefel ring is a 5 × 5 square minus a box. Put the square elsewhere and it still works, provided the 5 rows contain a whole band, the 5 columns contain a whole stack, and the box where they cross is the one removed.</p>
+  <div class="sci-eq" data-claim="id3-offset-ring" data-tex="P,J\subseteq[9],\ |P|=|J|=5,\ Q=\text{a box in }P\times J:\qquad \class{m3}{(P\times J)\setminus \class{m5}{Q}}\ \equiv\ \class{m2}{P^{c}\times J^{c}}"></div>
+  <div class="sid-fig" data-fig="rings"></div>
+  <p><i>Proof.</i> Add the five columns <i>J</i>, subtract the four rows <i>P</i><sup>c</sup> and the box <i>Q</i>. The crossing <i>P</i><sup>c</sup> × <i>J</i> cancels:</p>
+  <div class="sci-eq" data-tex="\lambda=\sum_{j\in J}C_j-\sum_{i\in P^{c}}R_i-\class{m5}{Q},\qquad w_\lambda=+1\text{ on }\class{m3}{(P\times J)\setminus Q},\ \ -1\text{ on }\class{m2}{P^{c}\times J^{c}},\ \ 0\text{ elsewhere},\quad \textstyle\sum\lambda=5-4-1=0"></div>
+  <p>The weighted house theorem then gives the identity. The three presets are the Phistomefel ring (<i>P</i> = <i>J</i> = [3, 7]), an offset ring (<i>P</i> = [2, 6], <i>J</i> = [3, 7]), and a ring in the corner (<i>P</i> = <i>J</i> = [1, 5], the box removed is box 1, and 𝒜 is opposite the 4 × 4 block [6, 9]²).</p>
+  <h4>Two rings</h4>
+  <p>Take the next ring out as well: the 7 × 7 square [2, 8]² has a single box inside it, box 5. With <i>P</i> = <i>J</i> = [2, 8] the weights are seven columns in, two rows (1 and 9) out and box 5 out, so Σλ = 7 − 2 − 1 = 4. The cells left with weight +1 are the 40 cells of the two rings, and the only cells with weight −1 are the four extreme corner cells.</p>
+  <div class="sci-eq" data-claim="id3-two-ring" data-tex="\class{m3}{[2,8]^{2}\setminus \class{m5}{B_5}}\ \equiv\ \class{m2}{\{1,9\}^{2}}\uplus 4\cdot D"></div>
+  <p>In words: the 40 cells of both rings hold every digit four times, plus the digits in the four corner cells. The outer ring alone is 24 cells; together with the 12 cells of the corner blocks 𝒦 that are not extreme corners it holds every digit four times. This follows by taking the two-ring statement and subtracting the Phistomefel ring 𝓡 ≡ 𝒦:</p>
+  <div class="sci-eq" data-claim="id3-two-ring-d" data-tex="\bigl([2,8]^{2}\setminus[3,7]^{2}\bigr)\ \uplus\ \bigl(\{1,2,8,9\}^{2}\setminus\{1,9\}^{2}\bigr)\ \equiv\ 4\cdot D"></div>
+  <p>A ring whose removed square is not a box does not work; see Example 7.</p>
+</section>
+
+<section id="sid-corner-edge" class="sid-ex" data-mathjax-lazy>
+  <h3>Example 4 · Corners against edges</h3>
+  <p>Two true statements about the 3 × 3 arrangement of boxes and the outer bars of the grid. The corner boxes 1, 3, 7, 9 against the edge boxes 2, 4, 6, 8:</p>
+  <div class="sci-eq" data-claim="id4-corner-edge-boxes" data-tex="\class{m3}{B_1\sqcup B_3\sqcup B_7\sqcup B_9}\ \equiv\ \class{m2}{B_2\sqcup B_4\sqcup B_6\sqcup B_8}\ \equiv\ 4\cdot D"></div>
+  <p>and the top and bottom bars against the left and right bars:</p>
+  <div class="sci-eq" data-claim="id4-bars" data-tex="\class{m3}{\{1,2,8,9\}\times[3,7]}\ \equiv\ \class{m2}{[3,7]\times\{1,2,8,9\}}"></div>
+  <div class="sid-fig" data-fig="corner-edge"></div>
+  <p><i>Proof.</i> Every box holds each digit once, so four boxes hold it four times, whichever four: that is λ = B<sub>1</sub> + B<sub>3</sub> + B<sub>7</sub> + B<sub>9</sub> − B<sub>2</sub> − B<sub>4</sub> − B<sub>6</sub> − B<sub>8</sub>. For the bars, rows 1, 2, 8, 9 are the top and bottom bars plus the sixteen corner cells 𝒦, and columns 1, 2, 8, 9 are the left and right bars plus the same 𝒦; this is Example 2 with <i>I</i> = <i>J</i> = {1, 2, 8, 9}, whose crossing <i>I</i> × <i>J</i> is 𝒦. The statement is about cells, not boxes: single corner cells against single edge cells do not match (Example 7).</p>
+</section>
+
+<section id="sid-fish" class="sid-ex" data-mathjax-lazy>
+  <h3>Example 5 · X-wing and swordfish as set equations</h3>
+  <p>Fix a digit <i>d</i> in a solved grid and let <i>S</i> be the nine cells that hold it: one per row, column and box. Choose <i>k</i> rows <i>I</i>. They hold <i>k</i> copies of <i>d</i>, in some <i>k</i> columns <i>J</i>. A solver sees this from the candidates: if in the <i>k</i> rows <i>I</i> the digit can only go in <i>k</i> columns <i>J</i>, then in those columns it cannot go anywhere else. As an equation of sets, with <i>k</i> = 2 an X-wing and <i>k</i> = 3 a swordfish:</p>
+  <div class="sci-eq" data-claim="id5-xwing" data-tex="|I|=|J|=2:\qquad S\cap\class{m3}{(I\times J^{c})}=\varnothing\ \Longrightarrow\ S\cap\class{m2}{(I^{c}\times J)}=\varnothing"></div>
+  <div class="sci-eq" data-claim="id5-swordfish" data-tex="|I|=|J|=3:\qquad S\cap\class{m3}{(I\times J^{c})}=\varnothing\ \Longrightarrow\ S\cap\class{m2}{(I^{c}\times J)}=\varnothing"></div>
+  <div class="sid-fig" data-fig="fish"></div>
+  <p><i>Proof by counting.</i> Each row holds <i>d</i> once, so <i>S</i> has exactly <i>k</i> cells in the rows <i>I</i>. If none is outside the columns <i>J</i>, all <i>k</i> are in <i>I</i> × <i>J</i>. Each column holds <i>d</i> once, so <i>S</i> has exactly |<i>J</i>| = <i>k</i> cells in the columns <i>J</i>. Those <i>k</i> are already used up inside <i>I</i> × <i>J</i>, so none is left in <i>I</i><sup>c</sup> × <i>J</i>. In the language of Example 2 this is μ<sub><i>A</i></sub>(<i>d</i>) = μ<sub><i>B</i></sub>(<i>d</i>) for <i>A</i> = <i>I</i> × <i>J</i><sup>c</sup>, <i>B</i> = <i>I</i><sup>c</sup> × <i>J</i>: if the digit has 0 cells in <i>A</i>, it has 0 in <i>B</i>.</p>
+</section>
+
+<section id="sid-jigsaw" class="sid-ex" data-mathjax-lazy>
+  <h3>Example 6 · The ring on jigsaw layouts</h3>
+  <p>A jigsaw layout replaces the 9 boxes by 9 connected regions of 9 cells. Rows and columns stay. The ring 𝓡 and the corners 𝒦 are still the same cells, so one may ask whether 𝓡 ≡ 𝒦 survives. The answer depends on the layout, and the reason is exact. The part of the proof that uses only rows and columns still works for the 5 × 5 square <i>M</i><sub>5</sub> = [3, 7]², and the centre square <i>M</i> = [4, 6]² is what is left over:</p>
+  <div class="sci-eq" data-claim="id6-latin-square" data-tex="[3,7]^{2}\ \equiv\ \class{m2}{\mathcal{K}}\uplus D\qquad\text{(uses rows and columns only, so any layout)}"></div>
+  <div class="sci-eq" data-claim="id6-iff-centre" data-tex="\mu_{\class{m3}{\mathcal{R}}}(d)-\mu_{\class{m2}{\mathcal{K}}}(d)=1-\mu_{\class{m5}{M}}(d)\quad\text{so}\quad \class{m3}{\mathcal{R}}\equiv\class{m2}{\mathcal{K}}\iff \class{m5}{M}\text{ holds every digit once}"></div>
+  <div class="sid-fig" data-fig="jigsaw"></div>
+  <p>If the centre square is itself a region (Jigsaw A in the figure), then <i>M</i> holds each digit once in every solved grid, and the ring equality holds:</p>
+  <div class="sci-eq" data-claim="id6-centre-region" data-tex="M\text{ a region}:\quad\lambda=\sum_{j=3}^{7}C_j-R_1-R_2-R_8-R_9-\class{m5}{Z_M}\ \Longrightarrow\ \class{m3}{\mathcal{R}}\equiv\class{m2}{\mathcal{K}}"></div>
+  <p>If it is not (Jigsaw B), the ring equality is false. The difference of the indicator vectors, 1<sub>𝓡</sub> − 1<sub>𝒦</sub>, is not a combination of the 9 rows, 9 columns and 9 regions of that layout, and there is a solved grid where it fails. The figure’s <em>Show a failing grid</em> button loads one. In it the digit 4 is in the ring once and in the corners twice, and the centre square holds 4 twice and 7 not at all.</p>
+  <div class="sci-eq" data-claim="id6-centre-broken" data-witness="id6-centre-broken:4:1:2:1" data-tex="\text{Jigsaw B}:\qquad \class{m3}{\mathcal{R}}\not\equiv\class{m2}{\mathcal{K}}\ \text{ on some solved grid, and }1_{\mathcal{R}}-1_{\mathcal{K}}\notin\operatorname{span}\{\text{rows, columns, regions}\}"></div>
+  <p>The layouts are hard-coded in the module and come from its generator, which moves one cell into a neighbouring region and one cell back, and keeps every region connected. The tests re-run the generator, validate each layout, and solve it for many random grids.</p>
+</section>
+
+<section id="sid-counter" class="sid-ex" data-mathjax-lazy>
+  <h3>Example 7 · Plausible identities that are false</h3>
+  <p>Weighted house sums prove only what the house vectors allow. For a claim 𝒳 ≡ 𝒴 write <i>f</i> = 1<sub>𝒳</sub> − 1<sub>𝒴</sub>. If <i>f</i> is a combination of the 27 house vectors, the claim holds. If it is not, some zero-sum pattern <i>y</i> on the cells (every row, column and box sums to 0 on <i>y</i>) has <i>y</i> · <i>f</i> ≠ 0, so no weighting can prove it, and a solved grid breaks it. In each case below the pattern is a 2 × 2 swap: +1, −1 on one pair of rows and columns. The figure shows a solved grid for each.</p>
+  <p><b>(a)</b> Example 2 with a box in place of the crossing. Rows 1–2 outside box 1 against columns 1–2 outside box 1:</p>
+  <div class="sci-eq" data-claim="id7-rows12-box" data-witness="id7-rows12-box:1:1:2:-1" data-tex="[1,2]\times[4,9]\ \not\equiv\ [4,9]\times[1,2]"></div>
+  <p>Rows 1–2 outside the <em>crossing</em> [1, 2]² do match columns 1–2 outside it, but box 1 also takes r1c3, r2c3 from the rows and r3c1, r3c2 from the columns, and those four cells are unrelated. In the grid shown, the digit 1 is in 𝒜 once and in ℬ twice.</p>
+  <p><b>(b)</b> A ring whose removed square is not a box: the square [2, 6]² minus [2, 4]² against the 16 cells {1, 7, 8, 9}². Here [2, 4]² touches four boxes and is not a house.</p>
+  <div class="sci-eq" data-claim="id7-shifted-hole" data-witness="id7-shifted-hole:1:2:1:-1" data-tex="[2,6]^{2}\setminus[2,4]^{2}\ \not\equiv\ \{1,7,8,9\}^{2}"></div>
+  <p>The digit 1 is in the left set twice and in the right set once.</p>
+  <p><b>(c)</b> Corner cells against edge cells. The four extreme corner cells of the grid and the four edge-middle cells r1c5, r5c1, r5c9, r9c5 are both four cells, but they do not match:</p>
+  <div class="sci-eq" data-claim="id7-lattice-corner-edge" data-witness="id7-lattice-corner-edge:1:0:1:1" data-tex="\{1,9\}^{2}\ \not\equiv\ \{(1,5),(5,1),(5,9),(9,5)\}"></div>
+  <p>The digit 1 is among the edge cells and not among the corner cells. (Example 6 gave a fourth failure: the ring on a layout where the centre is not a region.)</p>
+  <div class="sid-fig" data-fig="counter"></div>
+</section>
+</div>
