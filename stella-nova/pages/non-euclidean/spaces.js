@@ -23,7 +23,7 @@
 //  grep -n targets: export const SPACES  export function buildSpace
 //    export function rng  function pal  const B = {  labyrinth(
 // ============================================================================
-import { World, space, link, mirror, rotY, rotZ, norm, sub, mulv } from './world.js';
+import { World, space, link, mirror, rotY, rotZ, norm, sub, mulv, settleFaces } from './world.js';
 
 export function rng(seed) {
   let s = (seed >>> 0) || 1;
@@ -483,10 +483,11 @@ export const SPACES = [
 ];
 export const SHUFFLE_KEYS = SPACES.map(s => s[0]).filter(k => k !== 'portal-yard');
 
-export function buildSpace(key, seed = 1) {
+export function buildSpace(key, seed = 1, { settle = true } = {}) {
   const f = B[key] || B['pocket-hut'];
   const W = f(rng(seed));
   W.seed = seed;
+  if (settle) settleFaces(W);       // no coplanar faces, so no z-fighting (settle false: tests count the raw faults)
   return W;
 }
 export function shuffleSpace(seed, avoid = '') {
