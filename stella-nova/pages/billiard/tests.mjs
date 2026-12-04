@@ -12,6 +12,7 @@
 //                      bank, kick and combination geometry
 //    shot.test.mjs     predictions, the maths steps, TeX in MathJax
 //    view.test.mjs     the 2D decals turn with w; the fixed contact inset
+//    labels.test.mjs   the maths labels: no overlaps, tip labels, angle colours
 //    scene.test.mjs    the 3D table in jsdom: pockets open, contact
 //                      shadows, shadow cameras, arrows from the centre, cue
 //    page.test.mjs     the page in jsdom: desktop, take over and plan, no

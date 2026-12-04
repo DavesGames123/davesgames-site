@@ -103,6 +103,20 @@ body.planning .mstep{opacity:0.92}
 .rtab td:nth-child(2){color:var(--dim)}
 .rnone{color:var(--dim)!important;text-align:left!important}
 .runits{margin:6px 2px 0;font-size:0.6875rem;color:var(--dim);line-height:1.4}
+/* the legend of the diagram labels: one chip per quantity, in its vectors' colour; tap = full label */
+.mlegend{position:absolute;left:6px;bottom:6px;max-width:calc(100% - 12px);display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;z-index:2;padding:2px;border-radius:999px;background:rgba(8,14,12,0.62)}
+.mlegend::-webkit-scrollbar{display:none}
+.mlegend[hidden]{display:none}
+.mchip{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:2px 9px;border-radius:999px;border:1px solid var(--c);background:transparent;color:var(--c);font:italic 0.875rem/1 var(--sci-serif,serif);cursor:pointer}
+.mchip .mdot{width:7px;height:7px;border-radius:50%;background:var(--c);display:inline-block}
+.mchip .mlong{display:none;font-style:normal;font-size:0.6875rem;color:var(--ink)}
+.mchip[aria-pressed="true"]{background:var(--c);color:#0b1712}
+.mchip[aria-pressed="true"] .mdot{background:#0b1712}
+.mchip[aria-pressed="true"] .mlong{display:inline;color:#0b1712}
+.mchip:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.mstep.picked{box-shadow:inset 0 0 0 1px rgba(255,255,255,0.35)}
+.mstep[data-key]{cursor:pointer}
+@media (pointer:coarse){.mchip{min-height:44px;padding:4px 14px;font-size:1rem}.mchip .mlong{font-size:0.75rem}}
 .rb{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 4px;border-radius:10px;font-size:0.6875rem;font-weight:600;color:#111;background:#f4f1e8;box-sizing:border-box}
 .rb1,.rb9{background:#f3c11b}.rb2,.rb10{background:#1d4fbf;color:#fff}.rb3,.rb11{background:#d3302a;color:#fff}.rb4,.rb12{background:#4e2a8a;color:#fff}
 .rb5,.rb13{background:#f0731f}.rb6,.rb14{background:#137a3d;color:#fff}.rb7,.rb15{background:#7b1f26;color:#fff}.rb8{background:#121212;color:#fff}
