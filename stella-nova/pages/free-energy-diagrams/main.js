@@ -136,7 +136,7 @@ fig('c4b', (ctx, W, H) => F.paintMap(ctx, W, H, { ...s4(), presets: Object.value
 function upd4() {
   const { dG0, B } = s4(), K = P.kFromDG(dG0), k = P.eyringK(B), th = P.halfLife(k);
   tex('tex4', `\\class{m3}{K}=${P.texNum(K, 3)}\\quad k=${P.texSci(k, 2)}\\ \\text{s}^{-1}\\quad t_{1/2}=${P.texTime(th)}`);
-  const t1 = K > 1 ? `Thermodynamics: K = ${P.fmtSci(K, 2)} > 1, products favoured.` : `Thermodynamics: K = ${P.fmtSci(K, 2)} < 1, reactant favoured.`;
+  const t1 = K > 1 ? `Thermodynamics: K = ${K < 1e4 ? (+K.toPrecision(3)).toString() : P.fmtSci(K, 2)} > 1, products favoured.` : `Thermodynamics: K = ${P.fmtSci(K, 2)} < 1, reactant favoured.`;
   const t2 = th > P.AGE_UNIVERSE ? 'Kinetics: the half-life is longer than the age of the universe.' : `Kinetics: half-life ${P.fmtTime(th)}.`;
   $('r4').textContent = `${t1} ${t2}`;
   paint('c4a'); paint('c4b');
