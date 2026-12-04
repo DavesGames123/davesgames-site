@@ -7,7 +7,8 @@
 //
 //  A portal is a quad: centre c, axes r (right), u (up), n (normal, the front
 //  side), half sizes hw, hh. link(a, b) sets a.M, the affine map that takes a
-//  point in front of a to the matching point in front of b:
+//  point just behind a (where a ray goes on after it crosses the front of a)
+//  to the matching point in front of b. A point in front of a maps behind b:
 //      M = F_b * S(s) * Rz(twist) * FLIP * F_a^-1,  s = b.hw / a.hw
 //  FLIP turns the front of a into the front of b. b.M = M^-1.
 //  A ray that hits the front of a goes through M and continues from b.
