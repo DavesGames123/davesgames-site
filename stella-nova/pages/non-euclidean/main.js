@@ -15,6 +15,7 @@
 //  grep -n targets: function loadSpace  function sceneList  function frame
 //    function placePortal  function build  function erase  function grab
 //    function bindInput  function bindTouch  function bindPanel  __ne
+//    touchGain (touch look speed)  const hold (Jump, Down)  const release
 // ============================================================================
 import { link, unlink, PF, PRIM_NOSHADOW, add, sub, mulv, dot, cross, norm, len, m3mul, m4d, m4lin, rotY, rotX, I3 } from './world.js';
 import { SPACES, buildSpace, shuffleSpace } from './spaces.js';
@@ -36,7 +37,10 @@ let gun = { blue: -1, orange: -1 }, built = [];
 let mats = {}, last = performance.now(), stopped = false, raf = 0, autopilot = null;
 const keys = new Set();
 const look = { dx: 0, dy: 0 };
-const touch = { fwd: 0, strafe: 0, jump: false };
+const touch = { fwd: 0, strafe: 0, jump: false, down: false };
+let uses = 0;
+// touch look: a swipe across 0.75 x the screen width turns 180 degrees at look speed 1
+const touchGain = () => Math.PI / (0.0024 * 0.75 * Math.max(1, innerWidth));
 
 // ---------------------------------------------------------------- spaces
 function loadSpace(key, seed) {
@@ -209,8 +213,8 @@ function updateHeld() {
   held.rot = m3mul(m4lin(cp.M).map(v => v / cp.s), [...X, ...player.U, ...player.F]);
   held.vel = m4d(cp.M, player.vel); held.rest = 0;
 }
-function primary() { if (opt.tool === 'portal') placePortal('blue'); else if (opt.tool === 'build') build(); else grab(); }
-function secondary() { if (opt.tool === 'portal') placePortal('orange'); else if (opt.tool === 'build') erase(); else throwHeld(); }
+function primary() { uses++; if (opt.tool === 'portal') placePortal('blue'); else if (opt.tool === 'build') build(); else grab(); }
+function secondary() { uses++; if (opt.tool === 'portal') placePortal('orange'); else if (opt.tool === 'build') erase(); else throwHeld(); }
 
 // ---------------------------------------------------------------- input
 function bindInput() {
@@ -233,8 +237,8 @@ function bindInput() {
   canvas.addEventListener('pointerdown', e => {
     if (e.pointerType === 'touch') return;
     if (document.pointerLockElement === canvas) { (e.button === 2 ? secondary : primary)(); return; }
-    drag = { x: e.clientX, y: e.clientY, moved: 0, b: e.button };
-    canvas.setPointerCapture(e.pointerId);
+    drag = { x: e.clientX, y: e.clientY, moved: 0, b: e.button, pen: e.pointerType === 'pen' };
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* no capture */ }
   });
   canvas.addEventListener('pointermove', e => {
     if (document.pointerLockElement === canvas) { look.dx += e.movementX; look.dy += e.movementY; return; }
@@ -248,6 +252,7 @@ function bindInput() {
     const d = drag; drag = null;
     if (d.moved < 6) {
       if (d.b === 2) secondary();
+      else if (d.pen) primary();
       else if (canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => primary()); } catch (err) { primary(); } }
       else primary();
     }
@@ -257,8 +262,11 @@ function bindInput() {
 function bindTouch() {
   const stick = $('stick'), knob = stick.firstElementChild;
   let mv = null, lk = null;
+  // a stylus also arrives as pointerType 'pen'; the pointer path in bindInput owns it
+  const finger = t => t.touchType !== 'stylus';
   canvas.addEventListener('touchstart', e => {
     for (const t of e.changedTouches) {
+      if (!finger(t)) continue;
       if (!mv && t.clientX < innerWidth * 0.42 && t.clientY > innerHeight * 0.3) {
         mv = { id: t.identifier, x: t.clientX, y: t.clientY };
         stick.hidden = false; stick.style.left = t.clientX + 'px'; stick.style.top = t.clientY + 'px'; knob.style.transform = '';
@@ -269,14 +277,15 @@ function bindTouch() {
   canvas.addEventListener('touchmove', e => {
     for (const t of e.changedTouches) {
       if (mv && t.identifier === mv.id) {
-        let dx = t.clientX - mv.x, dy = t.clientY - mv.y; const l = Math.hypot(dx, dy), m = 50;
+        let dx = t.clientX - mv.x, dy = t.clientY - mv.y; const l = Math.hypot(dx, dy), m = 50, dz = 6;
         if (l > m) { dx *= m / l; dy *= m / l; }
-        touch.strafe = dx / m; touch.fwd = -dy / m;
+        const k = l > dz ? (Math.min(l, m) - dz) / ((m - dz) * Math.min(l, m)) : 0;
+        touch.strafe = dx * k; touch.fwd = -dy * k;
         knob.style.transform = `translate(${dx}px, ${dy}px)`;
       } else if (lk && t.identifier === lk.id) {
         const dx = t.clientX - lk.x, dy = t.clientY - lk.y;
         lk.moved += Math.abs(dx) + Math.abs(dy); lk.x = t.clientX; lk.y = t.clientY;
-        look.dx += dx * 1.3; look.dy += dy * 1.3;
+        const g = touchGain(); look.dx += dx * g; look.dy += dy * g;
       }
     }
     e.preventDefault();
@@ -288,17 +297,23 @@ function bindTouch() {
     }
   };
   canvas.addEventListener('touchend', end); canvas.addEventListener('touchcancel', end);
-  const jb = $('b-jump');
-  jb.addEventListener('pointerdown', () => { touch.jump = true; });
-  jb.addEventListener('pointerup', () => { touch.jump = false; });
-  jb.addEventListener('pointerleave', () => { touch.jump = false; });
+  // hold buttons: release on up, cancel, leave and lost capture, so a system gesture cannot leave them on
+  const hold = (btn, key) => {
+    btn.addEventListener('pointerdown', e => { touch[key] = true; try { btn.setPointerCapture(e.pointerId); } catch (err) { /* no capture */ } });
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) btn.addEventListener(type, () => { touch[key] = false; });
+  };
+  hold($('b-jump'), 'jump'); hold($('b-down'), 'down');
   $('b-alt').addEventListener('click', secondary);
+  $('dock').addEventListener('contextmenu', e => e.preventDefault());
+  const release = () => { mv = lk = null; touch.fwd = touch.strafe = 0; touch.jump = touch.down = false; stick.hidden = true; };
+  addEventListener('blur', release);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
 }
 function toggle(id) {
   const b = $(id), on = !b.classList.contains('on');
   b.classList.toggle('on', on);
   if (id === 't-ao') opt.ao = on; else if (id === 't-seams') opt.seams = on; else if (id === 't-hoptint') opt.hopTint = on;
-  else if (id === 't-fly') { player.fly = on; toast(on ? 'fly: Space up, C down' : 'walking'); }
+  else if (id === 't-fly') { player.fly = on; $('b-down').hidden = !on; $('b-jump').textContent = on ? 'Up' : 'Jump'; toast(on ? 'fly: Space up, C down' : 'walking'); }
 }
 function bindPanel() {
   const panel = $('panel'), bs = $('b-spaces'), bm = $('b-more');
@@ -354,7 +369,7 @@ function frame(now) {
   let input = {
     fwd: kb('w') + kb('arrowup') - kb('s') - kb('arrowdown') + touch.fwd,
     strafe: kb('d') + kb('arrowright') - kb('a') - kb('arrowleft') + touch.strafe,
-    jump: keys.has(' ') || touch.jump, run: keys.has('shift'), up: (keys.has(' ') || touch.jump ? 1 : 0) - kb('c'),
+    jump: keys.has(' ') || touch.jump, run: keys.has('shift'), up: (keys.has(' ') || touch.jump ? 1 : 0) - (kb('c') || touch.down ? 1 : 0),
   };
   if (autopilot) input = autopilot(dt, input);
   const S = sceneList();
@@ -376,6 +391,7 @@ const handle = {
   get ready() { return !!(R && W); },
   loadSpace, shuffle, setAutopilot(f) { autopilot = f; }, sceneList, trace,
   setTool, primary, secondary, get bodies() { return bodies; }, get held() { return held; },
+  touch, look, get uses() { return uses; },
 };
 window.__ne = handle;
 installSaver(() => (R && W ? handle : null));
