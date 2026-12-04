@@ -279,6 +279,52 @@ try {
   ok(w.document.querySelectorAll('#space-list button').length === SPACES.length, 'space list built');
   ok(w.document.getElementById('h-name').textContent.includes('Pocket Hut'), 'default space named in the HUD');
   ok(typeof w.snSaver === 'object' || typeof g.window.snSaver === 'object', 'snSaver installed');
+  // 9b touch input (phone review 2026-12-03): the frame loop does not run here, so look and touch state stay readable
+  const ne = w.__ne, doc = w.document, cv = doc.getElementById('view');
+  const ev = (el, type, props) => { const e = new w.Event(type, { bubbles: true, cancelable: true }); for (const k in props) Object.defineProperty(e, k, { value: props[k] }); el.dispatchEvent(e); return e; };
+  const tch = (el, type, id, x, y, extra) => ev(el, type, { changedTouches: [{ identifier: id, clientX: x, clientY: y, ...extra }] });
+  ok(ne && ne.touch && ne.look, '__ne exposes touch and look');
+  // stick: left low touch walks, drift inside the dead zone does not, blur releases it
+  const W0 = w.innerWidth, H0 = w.innerHeight;
+  tch(cv, 'touchstart', 1, 0.1 * W0, 0.8 * H0);
+  tch(cv, 'touchmove', 1, 0.1 * W0 + 3, 0.8 * H0);
+  ok(ne.touch.strafe === 0 && ne.touch.fwd === 0, 'stick dead zone ignores 3 px drift');
+  tch(cv, 'touchmove', 1, 0.1 * W0, 0.8 * H0 - 40);
+  ok(ne.touch.fwd > 0.5, 'stick up walks forward ' + ne.touch.fwd);
+  w.dispatchEvent(new w.Event('blur'));
+  ok(ne.touch.fwd === 0 && ne.touch.strafe === 0 && doc.getElementById('stick').hidden, 'blur releases the stick');
+  tch(cv, 'touchend', 1, 0, 0);
+  // look gain: a swipe of 0.75 x screen width turns 180 degrees at look speed 1
+  ne.look.dx = 0;
+  tch(cv, 'touchstart', 2, 0.7 * W0, 0.5 * H0);
+  tch(cv, 'touchmove', 2, 0.7 * W0 - 0.75 * W0 * 0.2, 0.5 * H0);
+  tch(cv, 'touchend', 2, 0, 0);
+  ok(near(Math.abs(ne.look.dx) * 0.0024 * ne.opt.sens, Math.PI * 0.2, 1e-6), 'touch look gain: 0.75 width = 180 deg ' + ne.look.dx);
+  ne.look.dx = ne.look.dy = 0;
+  // jump: pointercancel and lostpointercapture release it
+  const jb = doc.getElementById('b-jump');
+  ev(jb, 'pointerdown', { pointerId: 5, pointerType: 'touch' });
+  ok(ne.touch.jump === true, 'jump press');
+  ev(jb, 'pointercancel', { pointerId: 5, pointerType: 'touch' });
+  ok(ne.touch.jump === false, 'pointercancel releases jump');
+  // fly: Down button shows only while flying and drives touch.down
+  const bd = doc.getElementById('b-down');
+  ok(bd && bd.hidden, 'Down hidden while walking');
+  doc.getElementById('t-fly').click();
+  ok(bd && !bd.hidden, 'Down shown while flying');
+  if (bd) { ev(bd, 'pointerdown', { pointerId: 6, pointerType: 'touch' }); ok(ne.touch.down === true, 'Down press'); ev(bd, 'pointerup', { pointerId: 6, pointerType: 'touch' }); ok(ne.touch.down === false, 'Down release'); }
+  doc.getElementById('t-fly').click();
+  ok(bd && bd.hidden, 'Down hidden again after fly off');
+  // one tap = one use, for a finger and for a pencil (Safari sends a stylus as touch and as pen)
+  let u = ne.uses;
+  tch(cv, 'touchstart', 3, 0.5 * W0, 0.5 * H0); tch(cv, 'touchend', 3, 0.5 * W0, 0.5 * H0);
+  ok(ne.uses === u + 1, 'finger tap uses the tool once');
+  u = ne.uses;
+  ev(cv, 'pointerdown', { pointerId: 9, pointerType: 'pen', button: 0, clientX: 0.5 * W0, clientY: 0.5 * H0 });
+  tch(cv, 'touchstart', 4, 0.5 * W0, 0.5 * H0, { touchType: 'stylus' });
+  tch(cv, 'touchend', 4, 0.5 * W0, 0.5 * H0, { touchType: 'stylus' });
+  ev(cv, 'pointerup', { pointerId: 9, pointerType: 'pen', button: 0, clientX: 0.5 * W0, clientY: 0.5 * H0 });
+  ok(ne.uses === u + 1, 'pencil tap uses the tool once, not twice: ' + (ne.uses - u));
 } catch (e) { if (/Cannot find module 'jsdom'/.test(e.message)) console.log('skip 9: set NODE_PATH to a jsdom install'); else { fail++; console.log('FAIL 9 ' + e.stack); } }
 
 // 10 --------------------------------------------------------------- saver
