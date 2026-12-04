@@ -410,7 +410,8 @@ w.SN_NAV = [
       ["sdf-solids", "SDF Solids Table", "WGSL", "sdf-solids-table"],
       ["liquid-metal", "Liquid Metal Table", "WGSL", "liquid-metal-table"],
       ["refraction-table", "Refraction Table", "WGSL"],
-      ["studies", "Shader Studies", "WGSL", "studies-table"]
+      ["studies", "Shader Studies", "WGSL", "studies-table"],
+      ["shader-worlds", "Shader Worlds", "WGSL"]
     ] }
   ] },
   { id: "effects", label: "Game Effects", short: "Effects", icon: "✺", color: "#ff9a5c", color2: "#ff5a4a", groups: [
