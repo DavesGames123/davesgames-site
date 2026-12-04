@@ -203,7 +203,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `euler-fluid` | Euler Fluid | Fluids > Fluid Solvers | SIM | A grid fluid in 200 lines: wind tunnel, tank and paint. | Ten Minute Physics #17 by Matthias Müller (MIT) | shown | hook, tier 3, default | yes |
 | `flip-fluid` | FLIP Water | Fluids > Fluid Solvers | SIM | FLIP water: particles carry it, a grid solves the pressure. | Ten Minute Physics #18 by Matthias Müller (MIT) | shown | hook, tier 3, default | yes |
 | `pbf-boundary` | PBF Boundaries | Fluids > Fluid Solvers | SIM | Position based particles with moving walls and friction. | Ten Minute Physics contribution by Sergii Biloshytskyi, for Matthias Müller (MIT) | shown | hook, tier 3, default | yes |
-| `particles4all` | Particles4All | Fluids > Fluid Solvers | GPU | A WebGPU sandbox: fluid and rigid bodies in one particle solver. | Particles4All by Ryo Matsuoka (MIT) | shown | no | yes |
+| `particles4all` | Particles4All | Fluids > Fluid Solvers | GPU | A WebGPU sandbox: fluid and rigid bodies in one particle solver. | Particles4All by Ryo Matsuoka (MIT) | shown | hook, tier 3, default | yes |
 | `particles4all-maths` | Particles4All Maths | Fluids > Fluid Solvers | MATH | The solver maths step by step: density constraints to rigid bodies. |  | shown | no | yes |
 | `wind-tunnel` | Wind Tunnel | Fluids > Air & Fire | CFD | Lattice Boltzmann flow around a cow, a car or a wing. |  | shown | hook, tier 3, default | yes |
 | `fire-simulation` | Fire Simulation | Fluids > Air & Fire | SIM | Fire from a grid fluid: heat and smoke rise and swirl. | Ten Minute Physics #21 by Matthias Müller (MIT) | shown | hook, tier 3, default | yes |
