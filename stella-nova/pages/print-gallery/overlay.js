@@ -8,29 +8,33 @@
 //  COORDINATES (the same as shader.js mode 0 and engine.paintRows)
 //    view = { w, h, scale, cx = 0, cy = 0, ox = 0, oy = 0 }   (buffer or CSS px,
 //    but one unit for all of them; main.js passes scale = h * 0.4)
-//    pixel (px, py), py down  ->  v = ((px - w/2 - ox)/scale + cx,
+//    pixel (px, py), py down  ->  p = ((px - w/2 - ox)/scale + cx,
 //                                      (h/2 - py - oy)/scale + cy)
-//    v is the point of the TWISTED picture (what Escher drew). The picture
-//    shows the straight picture D at z = twist(v, t, r, s).
+//    p is the point of the TWISTED picture (what Escher drew). The user-visible
+//    names are: z the dragged point (this p), w = log z, w' = alpha w.
+//    The straight picture D is seen at twist(p, t, r, s).
 //
 //  STATE (what draw() reads; missing fields are off)
 //    grid    bool    the straight grid and its twisted image
 //    gridT   number  0..1  strength = opacity of the grid lines (default 1)
-//    point   {z:[x,y]} | null   dragged point, a point v of the picture
-//    radius  number | null      radius R of the followed circle (|v| = R,
-//                               its handle sits at v = (R, 0))
-//    centre  bool    mark v = 0 and say why it is blank
+//    point   {z:[x,y]} | null   dragged point z
+//    radius  number | null      radius R of the followed circle (|z| = R,
+//                               its handle sits at (R, 0))
+//    centre  bool    mark 0 and say why it is blank
 //    unroll  bool    the lattice (2 pi i, log r) and its twisted image
 //    t, lnr  twist 0..1 and log r;  s  zoom in turns (default 0)
 //
-//  WHAT THE LINES MEAN. Write s = log v and u = alpha s = log z (plus the
-//  zoom s * L). Circles |z| = const and rays arg z = const of the straight
-//  picture are the lines Re u = const and Im u = const. In the twisted
-//  picture they are spirals, because v = exp(u / alpha) with 1/alpha =
-//  (1 + i a)/(1 + a^2), a = t L / (2 pi). Only the principal sheet
-//  (-pi < arg v <= pi) is the picture, so every spiral of the grid stops at
-//  the cut (the negative real axis of v). The "straight" curves are the
-//  circles |v| = const and rays arg v = const of the canvas (t = 0).
+//  WHAT THE LINES MEAN. Circles and rays of the straight picture are the lines
+//  Re u = const and Im u = const of the log plane. In the twisted picture they
+//  are spirals, because p = exp(u / alpha) with 1/alpha = (1 + i a)/(1 + a^2),
+//  a = t L / (2 pi). Only the principal sheet (-pi < arg p <= pi) is the
+//  picture, so every spiral of the grid stops at the cut (the negative real
+//  axis). The "straight" curves are the circles |p| = const and rays
+//  arg p = const of the canvas (t = 0).
+//
+//  LABELS are short, sit next to their anchor with a thin leader, at most 6 on
+//  a phone (<= 420 px wide), and cover at most 15 percent of the canvas. The
+//  numbers live in the readout panel under the stage (main.js, ptRead).
 //
 //  GREP MAP
 //    grep -n 'export function pxToZ'      pixel <-> plane
@@ -70,7 +74,7 @@ const sizes = view => {
 const wrapPi = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const aOf = (t, lnr) => t * lnr / TAU;                       // alpha = 1 - i a
-// range of log|v| that the canvas can show
+// range of log|p| that the canvas can show
 function lvRange(view) {
   const rmax = Math.hypot(view.w / 2 + Math.abs(view.ox || 0), view.h / 2 + Math.abs(view.oy || 0)) / view.scale + Math.hypot(view.cx || 0, view.cy || 0);
   return [Math.log(1.5 / view.scale), Math.log(Math.max(rmax, 1e-6)) + 0.05];
@@ -78,11 +82,11 @@ function lvRange(view) {
 const polar = (lv, ph) => { const e = Math.exp(lv); return [e * Math.cos(ph), e * Math.sin(ph)]; };
 
 // ---- the dragged point --------------------------------------------------------
-// v is a point of the picture. level = Droste ring number k of the straight
-// picture at that point, i.e. droste(twist(v)).k. fprime = d(twist)/dv =
-// alpha z / v: |f'| is the local scale, arg f' the local rotation (angles
-// are kept, so a small square stays a square). path: where the same picture
-// feature (the same z) sits on the canvas for t' = 0 .. 1.
+// v is the dragged point z of the picture. level = Droste ring number k of the
+// straight picture at that point, droste(twist(v)).k. fprime = d(twist)/dv =
+// alpha z / v: |f'| is the local scale, arg f' the local rotation (angles are
+// kept, so a small square stays a square). path: where the same picture
+// feature (the same straight point) sits on the canvas for t' = 0 .. 1.
 export function dragInfo(v, t, lnr, s = 0, steps = 48) {
   const r = Math.exp(lnr), al = E.alphaOf(t, r);
   const w = clog(v), wp = cmul(al, w);
@@ -97,9 +101,9 @@ export function dragInfo(v, t, lnr, s = 0, steps = 48) {
 }
 
 // ---- the circle and its spiral -------------------------------------------------
-// The circle |v| = R of the canvas (the straight picture, t = 0) and the
-// curve |z| = |z(R, 0)| of the twisted picture: the same ring of the
-// picture. They meet at the handle v = (R, 0).
+// The circle |p| = R of the canvas (the straight picture, t = 0) and the curve
+// |twist(p)| = |twist(R, 0)| of the twisted picture: the same ring of the
+// picture. They meet at the handle (R, 0).
 function spiralCircle(c, a, s, lnr, lv0, lv1, ph0 = -Math.PI + 1e-7, ph1 = Math.PI - 1e-7, n = 96) {
   // ln|z| = lv + a ph + s L = c  ->  lv = c - sL - a ph, ph in (-pi, pi]
   const base = c - s * lnr;
@@ -118,7 +122,7 @@ export function circlePair(R, t, lnr, s = 0, view = null) {
   const a = aOf(t, lnr), N = 128, [lv0, lv1] = view ? lvRange(view) : [-12, 6];
   const straight = [];
   for (let i = 0; i <= N; i++) straight.push(polar(Math.log(R), TAU * i / N));
-  const c = Math.log(R) + s * lnr;                     // ln|z| at the handle (phi = 0)
+  const c = Math.log(R) + s * lnr;                     // ln|twist| at the handle (phi = 0)
   const spiral = spiralCircle(c, a, s, lnr, Math.min(lv0, Math.log(R) - 8), Math.max(lv1, Math.log(R) + 8)) || [];
   const handle = [R, 0], z = E.twist(handle, t, Math.exp(lnr), s);
   return { R, straight, spiral, handle, logZ: c, zHandle: z, turns: spiral.length ? Math.abs(a) * 2 * Math.PI / TAU : 0 };
@@ -127,8 +131,8 @@ export function circlePair(R, t, lnr, s = 0, view = null) {
 // ---- the grid ------------------------------------------------------------------
 // Returns [{ id, color, dash, kind, c|theta, pts: [[x, y], ...] }].
 //  straight-circle / straight-ray   polar grid of the canvas (t = 0)
-//  spiral-circle   |z| = 4^k  (c = k L / 4): the circles of the straight picture
-//  spiral-ray      arg z = k pi / 4: the rays of the straight picture
+//  spiral-circle   circles of the straight picture, radius 4^k (c = k L / 4)
+//  spiral-ray      rays of the straight picture, angle k pi / 4
 export function gridCurves(t, lnr, view, s = 0) {
   const a = aOf(t, lnr), [lv0, lv1] = lvRange(view), out = [], lq = lnr / 4;
   for (let k = Math.ceil(lv0 / lq); k <= Math.floor(lv1 / lq); k++) {
@@ -139,13 +143,12 @@ export function gridCurves(t, lnr, view, s = 0) {
     const th = k * Math.PI / 4, ph = wrapPi(th), pts = [polar(lv0, ph), polar(lv1, ph)];
     out.push({ id: 'straight-ray', kind: 'ray', color: COL.straight, dash: true, theta: th, pts });
   }
-  // circles of the straight picture: ln|z| in [lv0 - a pi + sL, lv1 + a pi + sL]
   const cLo = lv0 - Math.abs(a) * Math.PI + s * lnr, cHi = lv1 + Math.abs(a) * Math.PI + s * lnr;
   for (let k = Math.ceil(cLo / lq); k <= Math.floor(cHi / lq); k++) {
     const pts = spiralCircle(k * lq, a, s, lnr, lv0, lv1);
     if (pts) out.push({ id: 'spiral-circle', kind: 'circle', color: COL.circles, dash: false, c: k * lq, pts });
   }
-  // rays: arg z = th (mod 2 pi) -> ph = th + a lv + 2 pi m in (-pi, pi]
+  // rays: arg = th (mod 2 pi) -> ph = th + a lv + 2 pi m in (-pi, pi]
   for (let k = 0; k < 8; k++) {
     const th = wrapPi(k * Math.PI / 4);
     if (Math.abs(a) < 1e-9) { out.push({ id: 'spiral-ray', kind: 'ray', color: COL.rays, dash: false, theta: th, pts: [polar(lv0, th), polar(lv1, th)] }); continue; }
@@ -163,60 +166,79 @@ export function gridCurves(t, lnr, view, s = 0) {
 }
 
 // ---- the blank centre -----------------------------------------------------------
-// v = 0 is the fixed point of the power map: 0^alpha = 0. In the log plane
-// w = log v -> -infinity: the point is "infinitely far to the left", so no
+// z = 0 is the fixed point of the power map: 0^alpha = 0. In the log plane
+// w = log z -> -infinity: the point is "infinitely far to the left", so no
 // finite Droste level k reaches it (the rings q^k shrink to 0 as k -> -inf).
 export function fixedPointInfo(t, lnr, view = null) {
   const r = Math.exp(lnr), al = E.alphaOf(t, r), q = Math.pow(r, 0.25);
   const out = { v: [0, 0], fixed: true, logAt: -Infinity, levels: -Infinity, alpha: al, q,
-    lines: ['v = 0 is a fixed point: 0^alpha = 0', 'log v -> -inf, so no finite ring reaches it'] };
+    lines: ['z = 0 is a fixed point: 0^alpha = 0', 'w = log z -> -inf, so no finite ring reaches it'] };
   if (view) { const k = Math.floor(Math.log(1 / view.scale) / Math.log(q)); out.finestLevelShown = k; out.holeRadius = 1 / view.scale; }
   return out;
 }
 
 // ---- the log-plane lattice ---------------------------------------------------------
-// Lattice points of the picture in the s plane: lambda = m 2 pi i + n L in the
-// u plane, log v = (lambda - s L)/alpha. Lines parallel to the periods:
-//   'period-a'  tau 2 pi i + n L   (circles |z| = r^n: a spiral, all sheets)
-//   'period-b'  m 2 pi i + sigma L (the ray arg z = 0)
-export function latticeCurves(t, lnr, view, s = 0) {
+// Lattice points of the picture in the log plane: lambda = m 2 pi i + n L in the
+// u plane, log p = (lambda - s L)/alpha. Lines parallel to the periods:
+//   'lattice-circle'  tau 2 pi i + n L   (a spiral, all sheets)
+//   'lattice-ray'     m 2 pi i + sigma L (the ray arg = 0)
+export function latticeCurves(t, lnr, view, s = 0, div = 4) {
   const r = Math.exp(lnr), al = E.alphaOf(t, r), G = E.latticeS(t, r), U = E.latticeU(r);
   const [lv0, lv1] = lvRange(view), off = cdiv([s * lnr, 0], al);
   const at = (m, n, tau = 0, sig = 0) => [(m + tau) * G[0][0] + (n + sig) * G[1][0] - off[0], (m + tau) * G[0][1] + (n + sig) * G[1][1] - off[1]];
   const lines = [], dots = [];
-  const interval = (re0, dre, lo, hi) => {          // tau with lo <= re0 + tau dre <= hi, |tau| <= 4
-    let a = -4, b = 4;
-    if (Math.abs(dre) < 1e-9) return (re0 < lo || re0 > hi) ? null : [a, b];
+  let budget = 2000;
+  const interval = (re0, dre, lo, hi) => {          // tau with lo <= re0 + tau dre <= hi, |tau| <= 6
+    let a = -6, b = 6;
+    if (Math.abs(dre) < 1e-9) return (re0 < lo || re0 > hi) ? null : [-0.5, 0.5];
     const p = (lo - re0) / dre, q = (hi - re0) / dre;
     a = Math.max(a, Math.min(p, q)); b = Math.min(b, Math.max(p, q));
     return b > a ? [a, b] : null;
   };
-  for (let n = -8; n <= 8; n++) {                    // circles |z| = r^n
-    const p0 = at(0, n), iv = interval(p0[0], G[0][0], lv0, lv1);
-    if (!iv) continue;
-    const N = clamp(Math.ceil((iv[1] - iv[0]) * 48), 6, 160), pts = [];
-    for (let i = 0; i <= N; i++) { const q = at(0, n, iv[0] + (iv[1] - iv[0]) * i / N); pts.push(cexp(q)); }
-    lines.push({ id: 'lattice-circle', n, color: COL.lattice, pts });
-  }
-  for (let m = -8; m <= 8; m++) {                    // the ray arg z = 2 pi m
-    const p0 = at(m, 0), iv = interval(p0[0], G[1][0], lv0, lv1);
-    if (!iv) continue;
-    const N = clamp(Math.ceil((iv[1] - iv[0]) * 14) + 2, 4, 80), pts = [];
-    for (let i = 0; i <= N; i++) { const q = at(m, 0, 0, iv[0] + (iv[1] - iv[0]) * i / N); pts.push(cexp(q)); }
-    lines.push({ id: 'lattice-ray', m, color: COL.lattice, pts });
-  }
+  // Lines every 1/div of a period. Whole periods (strong) are the lattice itself;
+  // the fine ones are the Droste ring edges (|z| = r^(n/4)) and the quarter turns.
+  // When two lines are the same curve (at t = 1 the lattice also has the period 2 pi i)
+  // only one is kept: the key is the angle where the curve crosses |v| = 1.
+  const seen = new Set();
+  const key = (s0, dir) => {
+    if (Math.abs(dir[0]) < 1e-9) return 'c' + s0[0].toFixed(6);
+    const tau = -s0[0] / dir[0], ang = ((s0[1] + tau * dir[1]) % TAU + TAU) % TAU;
+    return (Math.round(ang * 1e5) % Math.round(TAU * 1e5)) + '';
+  };
+  const family = (fam, mk, dirv, perStep, mxs) => {
+    for (let k = -4 * div; k <= 4 * div; k++) {
+      const strong = k % div === 0, f = k / div, s0 = mk(f);
+      const kk = fam + key(s0, dirv); if (seen.has(kk)) continue;
+      const iv = interval(s0[0], dirv[0], lv0, lv1); if (!iv) continue;
+      const N = clamp(Math.ceil((iv[1] - iv[0]) * perStep), 4, 140);
+      if (budget < N) continue;
+      budget -= N; seen.add(kk);
+      const pts = [];
+      for (let i = 0; i <= N; i++) { const x = iv[0] + (iv[1] - iv[0]) * i / N; pts.push(cexp([s0[0] + x * dirv[0], s0[1] + x * dirv[1]])); }
+      lines.push({ id: fam === 'a' ? 'lattice-circle' : 'lattice-ray', k: f, strong, color: COL.lattice, pts });
+    }
+  };
+  family('a', f => at(0, f), G[0], 40);                     // |z| = r^f: along 2 pi i / alpha
+  family('b', f => at(f, 0), G[1], 14);                     // arg z = 2 pi f: along L / alpha
   for (let m = -8; m <= 8; m++) for (let n = -8; n <= 8; n++) {
     const q = at(m, n); if (q[0] < lv0 || q[0] > lv1) continue;
     dots.push({ m, n, v: cexp(q) });
   }
-  // one tile of the picture: tau in [0, 1], sigma in [-1, 0]
-  const tile = [];
-  const edge = (f) => { for (let i = 0; i < 24; i++) tile.push(cexp(f(i / 24))); };
-  edge(x => at(0, 0, x, -1)); edge(x => at(0, 0, 1, -1 + x)); edge(x => at(0, 0, 1 - x, 0)); edge(x => at(0, 0, 0, -x));
-  // straight lattice: the points exp(m 2 pi i + n L - sL) all lie on the positive real axis
+  // One tile of the picture: the image of a fundamental parallelogram B1, B2 of the lattice.
+  // At t = 1 the lattice is generated by G1 and 2 pi i (G2 = 2 pi i - G1), and G1, G2 alone
+  // give a parallelogram whose opposite edges coincide in the v plane, so use G1, 2 pi i.
+  // The tile is then the ring between |v| = 1 and |v| = |exp(G1)|, cut along one spiral arc.
+  const one = Math.abs(t - 1) < 1e-6, B1 = G[0], B2 = one ? [0, TAU] : G[1];
+  const P0 = one ? [0, 0] : [-B2[0], -B2[1]];
+  const pt = (a, b) => cexp([P0[0] + a * B1[0] + b * B2[0] - off[0], P0[1] + a * B1[1] + b * B2[1] - off[1]]);
+  const tile = [], NE = 48;
+  for (let i = 0; i < NE; i++) tile.push(pt(i / NE, 0));
+  for (let i = 0; i < NE; i++) tile.push(pt(1, i / NE));
+  for (let i = 0; i < NE; i++) tile.push(pt(1 - i / NE, 1));
+  for (let i = 0; i < NE; i++) tile.push(pt(0, 1 - i / NE));
   const straight = [];
   for (let n = -8; n <= 8; n++) { const q = [n * U[1][0] - s * lnr, 0], v = cexp(q); if (q[0] >= lv0 && q[0] <= lv1) straight.push({ n, v }); }
-  return { lines, dots, tile, straight, G, U, alpha: al };
+  return { lines, dots, tile, tileBasis: [B1, B2], straight, G, U, alpha: al };
 }
 
 // ---- labels ---------------------------------------------------------------------------
@@ -240,11 +262,11 @@ export function placeLabels(labels, boxW, boxH, measure, opts = {}) {
     const box = (dx, dy, off) => ({
       x: dx > 0 ? ax + off : dx < 0 ? ax - off - w : ax - w / 2,
       y: dy > 0 ? ay + off : dy < 0 ? ay - off - h : ay - h / 2, w, h });
-    const reach = Math.max(boxW, boxH);
-    search: for (let off = L.off0 || fs * 0.5; off < reach; off = off < fs * 5 ? off + fs * 0.7 : off * 1.35) {
+    const reach = opts.maxDist ? Math.min(opts.maxDist, Math.max(boxW, boxH)) : Math.max(boxW, boxH);
+    search: for (let off = L.off0 || fs * 0.5; off <= reach; off = off < fs * 5 ? off + fs * 0.7 : off * 1.35) {
       for (const [dx, dy] of DIRS) { const b = box(dx, dy, off * (dx && dy ? 0.75 : 1)); if (free(b)) { best = b; break search; } }
     }
-    if (!best) {                                         // any free spot, nearest to the anchor first
+    if (!best && !opts.maxDist) {                        // any free spot, nearest to the anchor first
       let bd = Infinity;
       const st = Math.max(2, Math.floor(h / 3));
       for (let y = 0; y + h <= boxH; y += st) for (let x = 0; x + w <= boxW; x += st) {
@@ -257,7 +279,8 @@ export function placeLabels(labels, boxW, boxH, measure, opts = {}) {
     else Object.assign(o, { x: clamp(ax - w / 2, 0, Math.max(0, boxW - w)), y: clamp(ay - h / 2, 0, Math.max(0, boxH - h)), w, h, placed: false });
     o.size = fs; o.tx = o.x + pad; o.ty = o.y + h * 0.76;
     const cx = clamp(ax, o.x, o.x + o.w), cy = clamp(ay, o.y, o.y + o.h);
-    o.leader = Math.hypot(cx - ax, cy - ay) > fs * 0.9;
+    o.dist = Math.hypot(cx - ax, cy - ay);
+    o.leader = o.dist > fs * 0.25;
     out.push(o);
   }
   return out;
@@ -309,7 +332,7 @@ function anchorNear(view, curves, tx, ty, margin = 14) {
 export function draw(ctx, state, view) {
   const { fs, lw, m } = sizes(view), t = state.t == null ? 0 : state.t, lnr = state.lnr == null ? Math.log(R0) : state.lnr, s = state.s || 0;
   const labels = []; let segments = 0;
-  const label = (text, color, p, off0) => { if (p) labels.push({ text, color, anchorX: p[0], anchorY: p[1], off0 }); };
+  const label = (text, color, p, prio = 5) => { if (p) labels.push({ text, color, anchorX: p[0], anchorY: p[1], prio }); };
   const stroke = (pts, color, width, dash, alpha, close) => {
     if (pts.length < 2) return;
     segments += pts.length - 1;
@@ -325,18 +348,20 @@ export function draw(ctx, state, view) {
   // 1. lattice
   if (state.unroll) {
     const Lc = latticeCurves(t, lnr, view, s);
-    ctx.save(); ctx.globalAlpha = 0.2; ctx.fillStyle = COL.lattice;
+    ctx.save(); ctx.globalAlpha = 0.22; ctx.fillStyle = COL.lattice;
     poly(ctx, view, Lc.tile, true); ctx.fill(); ctx.restore();
-    segments += Lc.tile.length;
-    for (const l of Lc.lines) stroke(l.pts, l.color, lw * 0.9, l.id === 'lattice-ray' ? [lw * 3, lw * 2] : null, 0.9);
+    stroke(Lc.tile, '#FFFFFF', lw * 1.4, null, 0.95, true);
+    for (const l of Lc.lines) stroke(l.pts, l.color, l.strong ? lw * 1.5 : lw * 0.8, l.id === 'lattice-ray' ? [lw * 3, lw * 2] : null, l.strong ? 1 : 0.7);
     for (const d of Lc.dots) { const p = zToPx(view, d.v); if (p[0] > 0 && p[0] < view.w && p[1] > 0 && p[1] < view.h) dot(p, lw * 1.8, COL.lattice, true); }
     for (const d of Lc.straight) { const p = zToPx(view, d.v); if (p[0] > 0 && p[0] < view.w && p[1] > 0 && p[1] < view.h) { ctx.save(); ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = lw; ctx.strokeRect(p[0] - lw * 2.2, p[1] - lw * 2.2, lw * 4.4, lw * 4.4); ctx.restore(); } }
-    const dd = Lc.dots.filter(d => { const p = zToPx(view, d.v); return p[0] > 16 && p[0] < view.w - 16 && p[1] > 16 && p[1] < view.h - 16; })
-      .sort((a, b) => cabs(a.v) - cabs(b.v));
-    if (dd.length) label('lattice points (m 2πi + nL): the picture repeats here', COL.lattice, zToPx(view, dd[dd.length >> 1].v));
-    const tp = anchorOn(view, Lc.tile, 0.62); if (tp) label('one tile of the picture', COL.lattice, tp);
-    const sq = Lc.straight.map(d => zToPx(view, d.v)).find(p => p[0] > 16 && p[0] < view.w - 16 && p[1] > 16 && p[1] < view.h - 16);
-    if (sq) label('straight lattice: all on one ray', '#FFFFFF', sq);
+    const inside = p => p && p[0] > 16 && p[0] < view.w - 16 && p[1] > 16 && p[1] < view.h - 16;
+    const dd = Lc.dots.filter(d => inside(zToPx(view, d.v))).sort((a, b) => cabs(a.v) - cabs(b.v));
+    const strong = Lc.lines.filter(l => l.strong).map(l => l.pts);
+    label('lattice', COL.lattice, anchorNear(view, strong, view.w * 0.8, view.h * 0.8), 6);
+    label('one tile', '#FFFFFF', anchorNear(view, [Lc.tile], view.w * 0.2, view.h * 0.8), 6);
+    const sq = Lc.straight.map(d => zToPx(view, d.v)).find(inside);
+    if (sq) label('straight', '#FFFFFF', sq, 7);
+    void dd;
   }
   // 2. grid
   if (state.grid) {
@@ -344,10 +369,10 @@ export function draw(ctx, state, view) {
     if (al > 0.01) {
       const G = gridCurves(t, lnr, view, s);
       for (const c of G) stroke(c.pts, c.color, c.dash ? lw * 0.9 : lw * 1.2, c.dash ? [lw * 4, lw * 3] : null, al * (c.dash ? 0.75 : 0.95));
-      const tx = [['straight-circle', 'circles |v| = const', 0.8, 0.9], ['spiral-circle', 'circles |z| = const: spirals', 0.15, 0.15], ['spiral-ray', 'rays arg z = const: spirals', 0.85, 0.15]];
+      const tx = [['straight-circle', 'straight grid', 0.8, 0.9], ['spiral-circle', 'circles \u2192 spirals', 0.15, 0.15], ['spiral-ray', 'rays \u2192 spirals', 0.85, 0.15]];
       for (const [id, text, fx, fy] of tx) {
         const cs = G.filter(c => c.id === id); if (!cs.length) continue;
-        label(text, cs[0].color, anchorNear(view, cs.map(c => c.pts), fx * view.w, fy * view.h));
+        label(text, cs[0].color, anchorNear(view, cs.map(c => c.pts), fx * view.w, fy * view.h), 6);
       }
     }
   }
@@ -359,9 +384,9 @@ export function draw(ctx, state, view) {
     const hp = zToPx(view, C.handle);
     dot(hp, lw * 4.2, COL.radius, true);
     ctx.save(); ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(hp[0], hp[1], lw * 6.5, 0, TAU); ctx.stroke(); ctx.restore();
-    label(`circle |v| = ${C.R.toFixed(3)}  (drag the dot)`, COL.radius, hp);
+    label(`circle R=${C.R.toFixed(2)}`, COL.radius, hp, 3);
     const sp = anchorOn(view, C.spiral, 0.75) || anchorOn(view, C.spiral, 0.25);
-    label(`the same ring in the picture: |z| = ${Math.exp(C.logZ).toPrecision(3)}`, COL.spiral, sp);
+    label('spiral', COL.spiral, sp, 3);
   }
   // 4. dragged point
   if (state.point && state.point.z) {
@@ -386,12 +411,10 @@ export function draw(ctx, state, view) {
     px4(img, COL.square, lw * 1.6);
     dot(pp, lw * 3.5, COL.point, true);
     ctx.save(); ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(pp[0], pp[1], lw * 6, 0, TAU); ctx.stroke(); ctx.restore();
-    label(`v = ${cstr(I.z)}`, COL.point, pp, fs * 2.6);
-    label(`log v = ${cstr(I.w)}`, COL.point, [pp[0], pp[1] + 0.001], fs * 2.6);
-    label(`α log v = log z = ${cstr(I.wp)}`, COL.point, [pp[0], pp[1] - 0.001], fs * 2.6);
-    label(`Droste level k = ${I.level} (ring ${I.kind})`, COL.point, [pp[0] + 0.001, pp[1]], fs * 2.6);
-    label(`|f'| = ${I.fprimeAbs.toFixed(2)}, arg f' = ${(I.fprimeArg * 180 / Math.PI).toFixed(0)}° (square)`, COL.square, img[1], fs * 1.2);
-    label('path as t: 0 → 1', COL.path, anchorOn(view, I.path, 0.5) || p1);
+    label('z', COL.point, pp, 1);
+    label(`|f'|=${I.fprimeAbs.toFixed(1)} ${(I.fprimeArg * 180 / Math.PI).toFixed(0)}\u00B0`, COL.square, img[1], 2);
+    label(`k=${I.level}`, COL.point, [pp[0], pp[1] + 0.001], 4);
+    label('path', COL.path, anchorOn(view, I.path, 0.5) || p1, 4);
   }
   // 5. the blank centre
   if (state.centre) {
@@ -401,13 +424,21 @@ export function draw(ctx, state, view) {
     ctx.beginPath(); ctx.moveTo(c[0] - r * 1.6, c[1]); ctx.lineTo(c[0] + r * 1.6, c[1]); ctx.moveTo(c[0], c[1] - r * 1.6); ctx.lineTo(c[0], c[1] + r * 1.6); ctx.stroke();
     ctx.restore(); segments += 3;
     const F = fixedPointInfo(t, lnr, view);
-    label('v = 0: fixed point of v -> v^α', COL.centre, c);
-    label('log v → −∞: no finite level reaches it', COL.centre, [c[0] + 0.001, c[1]]);
+    label('z=0', COL.centre, c, 2);
+    label('w \u2192 \u2212\u221E', COL.centre, [c[0] + 0.001, c[1]], 3);
     void F;
   }
-  // 6. labels, placed last
+  // 6. labels, placed last: short, close to their anchors, few, and a small share of the canvas
   const meas = (txt, size) => { ctx.font = `${size}px sans-serif`; return ctx.measureText(txt).width; };
-  const placed = placeLabels(labels, view.w, view.h, meas, { fs, pad: Math.round(fs * 0.3) });
+  const phone = view.w <= 420, cap = phone ? 6 : 9, areaCap = 0.15 * view.w * view.h, pad = Math.round(fs * 0.3);
+  const ranked = labels.map((l, i) => [l, i]).sort((a, b) => (a[0].prio - b[0].prio) || (a[1] - b[1])).map(x => x[0]);
+  const picked = []; let area = 0;
+  for (const l of ranked) {
+    const a1 = (Math.ceil(meas(l.text, fs)) + 2 * pad) * Math.ceil(fs * 1.3);
+    if (picked.length >= cap || area + a1 > areaCap) continue;
+    picked.push(l); area += a1;
+  }
+  const placed = placeLabels(picked, view.w, view.h, meas, { fs, pad, maxDist: fs * 4.5 }).filter(l => l.placed);
   ctx.textBaseline = 'alphabetic';
   for (const L of placed) {
     if (L.leader) {
