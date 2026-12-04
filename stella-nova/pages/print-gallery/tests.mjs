@@ -413,6 +413,21 @@ section('overlay');
   }
   ok(overl === 0 && outside === 0 && unplaced === 0 && labTotal >= 25, `label boxes: ${labTotal} labels over ${states.length} states (360x640, 600x400, 1200x800): ${overl} overlaps, ${outside} outside the canvas, ${unplaced} unplaced`);
   ok(allOk === states.length && segMax <= 4000, `draw uses only the allowed ctx calls, one fillText per label (${allOk}/${states.length}); most segments ${segMax} <= 4000`);
+  {
+    let maxD = 0, maxN = 0, maxA = 0, n = 0;
+    for (const [v, st] of states.filter(x => x[0].w === 360)) {
+      const c = fake(), R = O.draw(c, st, v); n++;
+      maxN = Math.max(maxN, R.labels.length);
+      maxA = Math.max(maxA, R.labels.reduce((a, l) => a + l.w * l.h, 0) / (v.w * v.h));
+      for (const l of R.labels) maxD = Math.max(maxD, l.dist / l.size);
+      for (const l of R.labels) if (l.text.length > 18) maxD = 99;     // short labels only
+    }
+    ok(n >= 3 && maxD <= 4.5 + 1e-9 && maxN <= 6 && maxA <= 0.15, `360x640 labels (${n} states): at most ${maxN} labels (<= 6), box-to-anchor distance <= ${maxD.toFixed(2)} font heights (threshold 4.5), label area ${(maxA * 100).toFixed(1)} percent of the canvas (<= 15), every text <= 18 chars`);
+  }
+  { const L = O.latticeCurves(1, Math.log(256), view, 0), G1 = E.latticeS(1, 256)[0], lam = E.cexp(G1);
+    const area = pts => { let a = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+    ok(nearC(L.tile[0], [1, 0], 1e-9) && nearC(L.tile[48], lam, 1e-9) && Math.abs(area(L.tile)) > 0.5 && L.lines.length >= 6 && L.lines.some(l => !l.strong) && L.lines.some(l => l.strong),
+      `unroll at t=1: the tile is the ring between |z| = 1 and |exp(2 pi i/alpha)| = ${E.cabs(lam).toFixed(4)} (area ${Math.abs(area(L.tile)).toFixed(2)}), ${L.lines.length} lattice lines, whole periods and quarter steps`); }
   ok(minFs >= 11, `smallest label font is ${minFs}px (>= 11 at 360 px width)`);
   { const a = { x: 0, y: 0, w: 10, h: 10 }; ok(O.boxesOverlap(a, { x: 5, y: 5, w: 10, h: 10 }) && !O.boxesOverlap(a, { x: 10, y: 0, w: 5, h: 5 }) && !O.boxesOverlap(a, { x: 11, y: 11, w: 5, h: 5 }), 'boxesOverlap: overlap true, touching and apart false'); }
   { const meas = (txt, fs) => 0.55 * fs * txt.length, L = []; for (let i = 0; i < 12; i++) L.push({ text: 'label number ' + i, color: '#fff', anchorX: 100, anchorY: 100 });
