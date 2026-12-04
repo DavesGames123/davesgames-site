@@ -36,7 +36,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 const st = {
-  t: 0, lnr: Math.log(E.R_ESCHER), s: 0, zoom: !reduce, secs: 16, grid: 0, gridTo: 0,
+  t: 0, lnr: Math.log(E.R_ESCHER), s: 0, zoom: !reduce, secs: 16,
   photo: false, view: 'plane', lat: 1, spin: !reduce, rot: [0.6, 0.95], morph: null,
   saver: false, q: 1, ss: 1, ema: 16, frames: 0, input: 0,
 };
@@ -87,7 +87,7 @@ function fit(v) {
 
 function mainParams(ss) {
   const h = main.cv.height;
-  return { mode: 0, t: st.t, L: st.lnr, s: st.s, scale: h * 0.4, grid: st.grid, ss, photo: st.photo };
+  return { mode: 0, t: st.t, L: st.lnr, s: st.s, scale: h * 0.4, grid: 0, ss, photo: st.photo };
 }
 function sideParams(ss) {
   const w = side.cv.width, h = side.cv.height, L = st.lnr, P = { t: st.t, L, ss, grid: 0, lat: st.lat ? 1 : 0, photo: st.photo };
@@ -119,8 +119,7 @@ function tick(now) {
   if (st.zoom) { st.s = (st.s + dt / st.secs) % 1; $('zoomPos').value = String(Math.round(st.s * 1000)); main.dirty = true; }
   if ((st.zoom || st.morph) && ovActive()) ovInvalidate();       // the overlay follows t and s; it never asks for a shader frame
   if (st.view === 'donut' && st.spin && side.visible) { st.rot[0] += dt * 0.35; side.dirty = true; }
-  if (Math.abs(st.grid - st.gridTo) > 1e-3) { st.grid += (st.gridTo - st.grid) * Math.min(1, dt * 9); main.dirty = true; } else st.grid = st.gridTo;
-  const moving = animating() || st.grid !== st.gridTo;
+  const moving = animating();
   const busy = now - st.input < 300;                 // a slider is moving: keep the frames cheap
   const ssNow = busy ? 1 : st.ss;
   ensureSide();
@@ -171,7 +170,7 @@ function cpuPaint() {
   const w = Math.max(80, Math.min(260, Math.round((r.width || 400) / 3))), h = Math.max(60, Math.round(w * (r.height || 250) / (r.width || 400)));
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const g = cv.getContext('2d'); if (!g) return;
-  const img = g.createImageData(w, h), tok = ++cpuToken, P = { t: st.t, r: Math.exp(st.lnr), s: st.s, scale: h * 0.4, grid: st.grid > 0.5 };
+  const img = g.createImageData(w, h), tok = ++cpuToken, P = { t: st.t, r: Math.exp(st.lnr), s: st.s, scale: h * 0.4, grid: false };
   let y = 0;
   (function slice() {
     if (tok !== cpuToken) return;
