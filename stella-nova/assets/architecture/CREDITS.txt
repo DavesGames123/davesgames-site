@@ -1,0 +1,51 @@
+Architecture texture pack for davesgames.io (stella-nova/assets/architecture)
+
+Every texture in this folder is a processed copy of a Poly Haven texture,
+all CC0 1.0 Universal (public domain dedication). CC0 needs no credit;
+we give it anyway. Processing: the 1k maps resized to 512 px and
+converted to WebP; ambient occlusion, roughness and height packed into
+one ORM file. Built by stella-nova/tools/architecture-assets/build.mjs.
+
+Licence: Poly Haven, all assets CC0. https://polyhaven.com/license
+CC0 text: https://creativecommons.org/publicdomain/zero/1.0/
+
+Sources (source asset, authors, link -> id):
+  monastery_stone_floor (Poly Haven), by Amal Kumar, CC0-1.0
+    https://polyhaven.com/a/monastery_stone_floor
+    -> stone_floor
+  plastered_wall_02 (Poly Haven), by Charlotte Baglioni, CC0-1.0
+    https://polyhaven.com/a/plastered_wall_02
+    -> plaster
+  herringbone_parquet (Poly Haven), by Jenelle van Heerden, Sergej Majboroda, CC0-1.0
+    https://polyhaven.com/a/herringbone_parquet
+    -> parquet
+  walnut_veneer (Poly Haven), by Jenelle van Heerden, CC0-1.0
+    https://polyhaven.com/a/walnut_veneer
+    -> walnut
+  marble_01 (Poly Haven), by Rob Tuytel, CC0-1.0
+    https://polyhaven.com/a/marble_01
+    -> marble
+  marble_mosaic_tiles (Poly Haven), by Amal Kumar, CC0-1.0
+    https://polyhaven.com/a/marble_mosaic_tiles
+    -> mosaic
+  terrazzo_tiles (Poly Haven), by Amal Kumar, CC0-1.0
+    https://polyhaven.com/a/terrazzo_tiles
+    -> terrazzo
+  metal_plate_02 (Poly Haven), by Rob Tuytel, CC0-1.0
+    https://polyhaven.com/a/metal_plate_02
+    -> metal
+  wood_textured_concrete (Poly Haven), by Dimitrios Savva, CC0-1.0
+    https://polyhaven.com/a/wood_textured_concrete
+    -> board_concrete
+  concrete_floor_02 (Poly Haven), by Rob Tuytel, CC0-1.0
+    https://polyhaven.com/a/concrete_floor_02
+    -> concrete_floor
+  clay_roof_tiles_02 (Poly Haven), by Amal Kumar, CC0-1.0
+    https://polyhaven.com/a/clay_roof_tiles_02
+    -> roof_tiles
+  brick_wall_001 (Poly Haven), by Rob Tuytel, Dimitrios Savva, CC0-1.0
+    https://polyhaven.com/a/brick_wall_001
+    -> brick
+  cobblestone_floor_08 (Poly Haven), by Rob Tuytel, CC0-1.0
+    https://polyhaven.com/a/cobblestone_floor_08
+    -> cobbles
