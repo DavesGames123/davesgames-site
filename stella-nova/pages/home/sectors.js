@@ -62,6 +62,7 @@ const EXCLUDED = new Set([
 // a visitor types that the label does not hold (a game it is like, a
 // common name, the science term).
 const SEARCH_WORDS = {
+  studies: 'shader studies wgsl webgpu gokayfem shader-skills raymarching raymarched terrain sky clouds material scenes fbm domain warp ray march sdf procedural generative gallery fragment shader ports',
   'free-energy-diagrams': 'free energy diagram reaction coordinate gibbs energy delta g equilibrium constant k eyring equation activation barrier transition state catalyst hammond postulate kinetic thermodynamic control energetic span atp coupled reactions enthalpy entropy boltzmann',
   'icon-forge': 'icons svg icon set icon style sprite design tokens generate-icons claude skill react css sergio banhos',
   particles4all: 'particles4all webgpu fluid sandbox position based fluids pbf rigid body rigid bodies particles water sph mls-mpm matsuoka solver gpu compute two way coupling',
@@ -188,7 +189,7 @@ const SECTOR_TEXT = {
     blurb: 'Recent papers, explained with live figures: a million-solar-mass clump found by gravitational lensing, how AlphaFold predicts a protein structure, and a benchmark of coding agents that rebuild moving scenes.' },
   shaders: { at: [453, 499], tilt: -30, lead: 'sdf-solids',
     blurb: 'Live WebGPU shader tables in WGSL: noises, fields, colour, lighting, sampling and signed-distance solids, each with its source one click away.' },
-  effects: { at: [527, 552], tilt: 45, lead: 'fire',
+  effects: { at: [487, 512], tilt: 20, lead: 'fire',
     blurb: 'The visual effects of the game: explosions, engine plumes, beams, fire, smoke and heat haze.' },
   rendering: { at: [860, 500], tilt: -50, lead: 'supernova',
     blurb: 'Rendering techniques you can steer: ray marching, sphere tracing, a path tracer, glass and mirrors, volumes and a voxel world.' },
@@ -294,6 +295,7 @@ const BLURBS = {
   orbs: 'Soft volumetric presence orbs.',
   voxel: 'Fly through an endless voxel world.',
   'sdf-solids': '78 signed-distance solids, glass to gold.',
+  studies: '23 raymarched terrain, material and sky studies in WGSL.',
   'liquid-metal': 'Chrome blobs that melt and merge.',
   'sdf-lab': 'Model with distance fields, Forge style.',
   explosion: 'The game’s explosion effects.',
