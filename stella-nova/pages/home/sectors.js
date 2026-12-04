@@ -62,6 +62,7 @@ const EXCLUDED = new Set([
 // a visitor types that the label does not hold (a game it is like, a
 // common name, the science term).
 const SEARCH_WORDS = {
+  'free-energy-diagrams': 'free energy diagram reaction coordinate gibbs energy delta g equilibrium constant k eyring equation activation barrier transition state catalyst hammond postulate kinetic thermodynamic control energetic span atp coupled reactions enthalpy entropy boltzmann',
   particles4all: 'particles4all webgpu fluid sandbox position based fluids pbf rigid body rigid bodies particles water sph mls-mpm matsuoka solver gpu compute two way coupling',
   'particles4all-maths': 'particles4all maths solver mathematics position based dynamics constraint density lambda pbf kernel poly6 spiky xpbd shape matching rigid body walk-through derivation',
   'basel-problem': 'basel problem pi squared over 6 pi^2/6 zeta 2 euler sine product fourier parseval cauchy wastlund lighthouse coprime probability 6/pi^2 sum of reciprocal squares',
@@ -153,7 +154,7 @@ const SECTOR_TEXT = {
     blurb: 'Orbits you can plan and planets you can fling: transfer burns, real satellites, an n-body sandbox, a galaxy, a black hole and a wormhole.' },
   quantum: { at: [542, 75], tilt: 58, lead: 'orbital',
     blurb: 'Atoms and qubits: hydrogen orbitals in 3D, quantum circuits that encode and decode data and images, and a particle collider.' },
-  chemistry: { at: [592, 291], tilt: 20, lead: 'periodic-table',
+  chemistry: { at: [612, 271], tilt: 30, lead: 'periodic-table',
     blurb: 'The elements and what they make: a periodic table in eleven shapes with the live atom of every element, the spectral lines of every element, two atoms that share an electron, over a thousand molecules in 3D, and famous syntheses step by step.' },
   life: { at: [730, 150], tilt: -40, lead: 'protein-viewer',
     blurb: 'Real protein structures, a chain that folds and viruses in 3D, a human skull and skeleton you can pull apart, CT scans from the X-ray up, neurons that fire, and plants, coral and an epidemic that grow.' },
@@ -335,6 +336,7 @@ const BLURBS = {
   'chandrasekhar-limit': 'Why no white dwarf weighs more than 1.4 Suns.',
   molecules: 'Over a thousand molecules, skeletal formula beside 3D.',
   reactions: 'Watch molecules change in 3D through famous syntheses.',
+  'free-energy-diagrams': 'How to read a free energy reaction diagram: the barrier, K, catalysts and the Hammond postulate, in live figures.',
   'octane-number': 'Why some fuels knock: the octane scale, a live cylinder, and fuels in 3D.',
   'periodic-table': 'Eleven shapes of the table, and the live atom of every element.',
   'alto-sax': 'Every key, rod, spring and pad of an alto sax in 3D: press a key or pick a note and watch the linkages move.',

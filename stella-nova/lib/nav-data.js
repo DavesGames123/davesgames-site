@@ -127,6 +127,7 @@ w.SN_NAV = [
       ["molecular-bond", "Molecular Bond", "SIM"],
       ["molecules", "Molecule Explorer", "2D/3D"],
       ["reactions", "Reaction Explorer", "NEW"],
+      ["free-energy-diagrams", "Free Energy Diagrams", "NEW"],
       ["octane-number", "Octane Number", "NEW"]
     ] }
   ] },
