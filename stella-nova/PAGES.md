@@ -258,8 +258,8 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `sudoku-geometry` | Sudoku Geometry | Mathematics > Geometry & Tensors | MATH | The Phistomefel ring and the set theory under every sudoku. |  | shown | hook, tier 3, default | yes |
 | `print-gallery` | Escher's Print Gallery | Mathematics > Geometry & Tensors | MATH | The conformal twist in Escher's Print Gallery, live on the GPU. |  | shown | hook, tier 3, default | yes |
 | `non-euclidean` | Non-Euclidean Worlds | Mathematics > Geometry & Tensors | GPU | Walk through impossible spaces joined by portals, and build your own. |  | shown | hook, tier 3, default | yes |
-| `non-euclidean-v2` | Non-Euclidean Worlds II | Mathematics > Geometry & Tensors | GPU | Walk generated impossible estates in four themes, with doors that turn, scale and mirror. |  | shown | no | no |
-| `non-euclidean-maths` | How the Portal Engine Works | Mathematics > Geometry & Tensors | MATH | The maths of the portal engine: frames, the map M, ray hops, holonomy and volume mismatch. |  | shown | no | no |
+| `non-euclidean-v2` | Non-Euclidean Worlds II | Mathematics > Geometry & Tensors | GPU | Walk generated impossible estates in four themes, with doors that turn, scale and mirror. |  | shown | no | yes |
+| `non-euclidean-maths` | How the Portal Engine Works | Mathematics > Geometry & Tensors | MATH | The maths of the portal engine: frames, the map M, ray hops, holonomy and volume mismatch. |  | shown | no | yes |
 | `chordlab` | ChordLab | Sound & Vibration > Music | MIC | Sing or play: it names the chord live. |  | shown | generic, tier 5 | yes |
 | `string-lab` | String Lab | Sound & Vibration > Music | 3D | Pluck, strum and bow a guitar and a violin in slow motion and see the harmonic ratios. |  | shown | hook, tier 3, default | yes |
 | `alto-sax` | Alto Saxophone | Sound & Vibration > Music | 3D | Every key, rod, spring and pad of an alto sax in 3D: press a key or pick a note and watch the linkages move. |  | shown | hook, tier 4, default | yes |
