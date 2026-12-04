@@ -11,6 +11,8 @@
 //             The host prim of a portal is skipped for a sphere that is in
 //             the portal mouth, so you can walk into a portal on a wall.
 //  World gravity re-levels U to +y after a turn; portal gravity keeps it.
+//  scene.pushOut / topAlong / reach (optional) replace the box and sphere
+//  collision, so v2 can add prim kinds without a second walker.
 //
 //  Body: a crate or ball with world gravity (times its scale), the same
 //  portal transit (rotation and scale carried), sphere or box contacts.
@@ -151,6 +153,8 @@ export class Player {
   }
   collide(scene, wasGrounded) {
     const prims = scene.prims;
+    // v2 passes collision for its extra prim kinds (non-euclidean-v2/engine/collide.js)
+    const push = scene.pushOut || pushOut, top = scene.topAlong || topAlong, ext = scene.reach;
     for (let iter = 0; iter < 3; iter++) {
       let moved = false;
       for (const sp of SPHERES) {
@@ -160,15 +164,15 @@ export class Player {
           const p = prims[i];
           if (p.pflags & PRIM_AVATAR || p.held || p.ghost) continue;
           if (skip && skip.has(i)) continue;
-          const reach = r + (p.kind === 1 ? p.h[0] : Math.hypot(p.h[0], p.h[1], p.h[2]));
+          const reach = r + (ext ? ext(p) : p.kind === 1 ? p.h[0] : Math.hypot(p.h[0], p.h[1], p.h[2]));
           const dc = sub(q, p.c);
           if (dot(dc, dc) > reach * reach) continue;
-          const h = pushOut(p, q, r);
+          const h = push(p, q, r);
           if (!h) continue;
           const nu = dot(h.n, this.U);
           // step up a low ledge instead of stopping at it
           if (sp.feet && nu < 0.5 && nu > -0.2 && (wasGrounded || this.grounded) && !this.fly) {
-            const lift = topAlong(p, this.U) - (dot(q, this.U) - r);
+            const lift = top(p, this.U) - (dot(q, this.U) - r);
             if (lift > 0 && lift < 0.42 * this.s) { this.eye = add(this.eye, mulv(this.U, lift + 0.01 * this.s)); this.grounded = true; moved = true; continue; }
           }
           this.eye = add(this.eye, mulv(h.n, h.depth));

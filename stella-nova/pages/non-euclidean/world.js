@@ -20,6 +20,7 @@
 //    export function space  room(  export function packWorld  FLOATS_
 //    export function slotTable (islands for ray culling)  primBounds
 //    export function coplanarPairs  export function settleFaces (z-fight)
+//    boxFaces quadArea planeTol (exported for the v2 coplanar gate)
 // ============================================================================
 
 // --------------------------------------------------------------- vectors
@@ -311,7 +312,7 @@ export function slotTable(prims, margin = 0.05) {
 // a portal's plane, facing the portal's front). settleFaces pulls the smaller
 // face back (the prim face for a portal pair) by a few float ulps x scale.
 // The planes go in hash buckets, so the cost is about linear in the face count.
-function boxFaces(p, i) {
+export function boxFaces(p, i) {
   const out = [];
   for (let a = 0; a < 3; a++) for (const sg of [1, -1]) {
     const ax = m3col(p.rot, a), b1 = m3col(p.rot, (a + 1) % 3), b2 = m3col(p.rot, (a + 2) % 3);
@@ -322,7 +323,7 @@ function boxFaces(p, i) {
   }
   return out;
 }
-function quadArea(A, B) {
+export function quadArea(A, B) {
   // overlap area of two rectangles in one plane (convex clip in A's basis)
   const P = (F, q) => [dot(sub(q, A.c), A.b1), dot(sub(q, A.c), A.b2)];
   const corners = F => [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([s, t]) => add(add(F.c, mulv(F.b1, F.e1 * s)), mulv(F.b2, F.e2 * t)));
@@ -341,7 +342,7 @@ function quadArea(A, B) {
   }
   return Math.abs(area(poly));
 }
-const planeTol = c => 1e-6 + 5e-7 * Math.max(Math.abs(c[0]), Math.abs(c[1]), Math.abs(c[2]));
+export const planeTol = c => 1e-6 + 5e-7 * Math.max(Math.abs(c[0]), Math.abs(c[1]), Math.abs(c[2]));
 export function coplanarPairs(world, minArea = 1e-6) {
   const F = [];
   world.prims.forEach((p, i) => { if (p.kind === 0 && !p.ghost && !p.body && !(p.pflags & PRIM_AVATAR)) F.push(...boxFaces(p, i)); });
