@@ -13,7 +13,8 @@
 //  castPoint(scene, o, d, L, margin) -> { p, M, s, blocked }  a point L ahead
 //
 //  grep -n targets: export function hitPrim  export function hitPortal
-//    export function trace  export function castPoint  export function shadeCPU
+//    export function trace  export function castPoint  export function portalSpot
+//    export function shadeCPU
 // ============================================================================
 import { add, sub, mulv, dot, norm, cross, m3v, m3tv, m4mul, m4p, m4d, I4, PF, PRIM_AVATAR, PRIM_NOSHADOW } from './world.js';
 
@@ -58,7 +59,7 @@ export function nearestPrim(prims, o, d, tmax, skipFlags = 0) {
   let best = null;
   for (let i = 0; i < prims.length; i++) {
     const p = prims[i];
-    if (p.pflags & skipFlags) continue;
+    if ((p.pflags & skipFlags) || p.held) continue;
     const h = hitPrim(p, o, d);
     if (h && h.t < tmax) { tmax = h.t; best = { prim: i, t: h.t, n: h.n }; }
   }
@@ -125,6 +126,55 @@ export function castPoint(scene, o, d, L, margin = 0.3, skipFlags = 0) {
     return { p: add(o, mulv(d, lim)), M, s, blocked: false, d };
   }
   return { p: o, M, s, blocked: true, d };
+}
+
+// ---------------------------------------------------------------- portal gun placement
+// Fit a hw x hh portal on the face that hit r landed on: keep it inside the
+// face, stand it on the floor on a wall, and slide it clear of solids that
+// stand in front of the face (stairs, pillars). up: unit up on the face.
+// Returns { c, r, u, n } or { fail: reason }.
+export function portalSpot(prims, hit, up, hw, hh, sP, onWall) {
+  const p = prims[hit.prim], n = hit.n, rr = cross(up, n);
+  const lp = m3tv(p.rot, sub(hit.p, p.c)), nl = m3tv(p.rot, n);
+  const ax = [0, 1, 2].reduce((a, i) => Math.abs(nl[i]) > Math.abs(nl[a]) ? i : a, 0);
+  const rl = m3tv(p.rot, rr), ul = m3tv(p.rot, up), ext = [0, 0, 0];
+  for (let i = 0; i < 3; i++) {
+    if (i === ax) continue;
+    ext[i] = Math.abs(rl[i]) * hw + Math.abs(ul[i]) * hh;
+    if (ext[i] > p.h[i] + 1e-6) return { fail: 'that face is too small' };
+  }
+  const clampFace = q => { for (let i = 0; i < 3; i++) if (i !== ax) q[i] = Math.max(-p.h[i] + ext[i], Math.min(p.h[i] - ext[i], q[i])); return q; };
+  clampFace(lp);
+  if (onWall) for (let i = 0; i < 3; i++) {
+    if (i === ax || Math.abs(ul[i]) < 0.7) continue;
+    const sg = Math.sign(ul[i]), bottom = -sg * p.h[i], hitUp = (lp[i] - bottom) * sg;
+    if (hitUp < 2.6 * sP + ext[i]) lp[i] = bottom + sg * (ext[i] + 0.02 * sP);
+  }
+  // sample the mouth just in front of the face; any solid there blocks the portal
+  const blocked = q => {
+    const c = add(p.c, m3v(p.rot, q));
+    for (const [a, b] of [[0, 0], [0.99, 0], [-0.99, 0], [0, 0.99], [0, -0.99], [0.69, 0.69], [-0.69, 0.69], [0.69, -0.69], [-0.69, -0.69], [0.99, -0.5], [-0.99, -0.5]]) {
+      const s = add(add(add(c, mulv(rr, a * hw)), mulv(up, b * hh)), mulv(n, 0.06 * sP));
+      for (let j = 0; j < prims.length; j++) {
+        const o = prims[j];
+        if (j === hit.prim || o.ghost || o.body || (o.pflags & PRIM_AVATAR)) continue;
+        const v = m3tv(o.rot, sub(s, o.c));
+        if (o.kind === 1 ? Math.hypot(...sub(s, o.c)) < o.h[0] : Math.abs(v[0]) < o.h[0] && Math.abs(v[1]) < o.h[1] && Math.abs(v[2]) < o.h[2]) return true;
+      }
+    }
+    return false;
+  };
+  let best = blocked(lp) ? null : lp;
+  if (!best) {
+    // slide along the face in growing steps, sideways first, then up
+    const step = 0.25 * sP, dirs = [rl, mulv(rl, -1), ul, mulv(ul, -1)];
+    search: for (let k = 1; k <= 24; k++) for (const d of dirs) {
+      const q = clampFace(add(lp, mulv(d, k * step)));
+      if (!blocked(q)) { best = q; break search; }
+    }
+  }
+  if (!best) return { fail: 'something stands in front of that face' };
+  return { c: add(add(p.c, m3v(p.rot, best)), mulv(n, 0.004 * sP)), r: rr, u: up, n: n.slice() };
 }
 
 // ---------------------------------------------------------------- shading (mirrors trace.wgsl)
