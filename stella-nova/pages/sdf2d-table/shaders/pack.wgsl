@@ -425,6 +425,50 @@ fn opPolar(p: vec2f, n: f32) -> vec2f {
 }
 fn opBend(p: vec2f, k: f32) -> vec2f { let c = cos(k * p.x); let s = sin(k * p.x); return mat2x2f(c, s, -s, c) * p; }
 
+// ── shader-skills ports: polar repetition and the cubic and subtract blends ─
+// polar repetition, after hg_sdf (Mercury): a courtesy credit for the idea.
+// source: skills/shader-art-coding/glsl/domain.glsl domPolar (shader-skills 2e3d0b30, MIT gokayfem)
+// Single evaluation: exact for shapes symmetric about their sector's center line.
+fn domPolar(p: vec2f, n: f32) -> vec2f {
+    if (dot(p, p) < 1e-20) { return p; }
+    let sector = TAU / n;
+    let id = floor(atan2(p.y, p.x) / sector + 0.5);
+    return rot(-id * sector) * p;
+}
+// source: skills/shader-art-coding/glsl/domain.glsl domPolarId (shader-skills 2e3d0b30, MIT gokayfem)
+fn domPolarId(p: vec2f, n: f32) -> f32 {
+    if (dot(p, p) < 1e-20) { return 0.0; }
+    let sector = TAU / n;
+    let a = floor(atan2(p.y, p.x) / sector + 0.5);
+    return a - n * floor(a / n);
+}
+// source: skills/shader-art-coding/glsl/domain.glsl domPolarPair (shader-skills 2e3d0b30, MIT gokayfem)
+// Neighbor-checked: the sector holding p and the adjacent sector p leans toward.
+fn domPolarPair(p: vec2f, n: f32) -> vec2f {
+    if (dot(p, p) < 1e-20) { return vec2f(0.0, 1.0); }
+    let sector = TAU / n;
+    let a = atan2(p.y, p.x) / sector;
+    let id = floor(a + 0.5);
+    let v = vec2f(id, id + select(-1.0, 1.0, a >= id));
+    return v - n * floor(v / n);
+}
+// source: skills/shader-art-coding/glsl/domain.glsl domPolarSector (shader-skills 2e3d0b30, MIT gokayfem)
+fn domPolarSector(p: vec2f, id: f32, n: f32) -> vec2f { return rot(-id * TAU / n) * p; }
+// source: skills/shader-art-coding/glsl/operators.glsl sminCubic (shader-skills 2e3d0b30, MIT gokayfem; after Inigo Quilez, iquilezles.org/articles/smin)
+fn sminCubic(a: f32, b: f32, k: f32) -> f32 {
+    let h = max(k - abs(a - b), 0.0) / k;
+    return min(a, b) - h * h * h * k * (1.0 / 6.0);
+}
+// source: skills/shader-art-coding/glsl/operators.glsl smin and sminBlend (shader-skills 2e3d0b30, MIT gokayfem; after Inigo Quilez)
+// returns (distance, weight): weight 1 is fully a, 0 is fully b
+fn sminBlend(a: f32, b: f32, k: f32) -> vec2f {
+    let h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+    return vec2f(mix(b, a, h) - k * h * (1.0 - h), h);
+}
+// source: skills/shader-art-coding/glsl/operators.glsl smax and smoothSubtract (shader-skills 2e3d0b30, MIT gokayfem; after Inigo Quilez)
+fn smaxBlend(a: f32, b: f32, k: f32) -> f32 { return -sminBlend(-a, -b, k).x; }
+fn smoothSubtract(a: f32, b: f32, k: f32) -> f32 { return smaxBlend(a, -b, k); }
+
 // ── glyphs: a stroke alphabet of segments and arcs (original) ───────────────
 // arc of radius r around c, centered on angle th (radians from +x), half span hs
 fn arcAt(p: vec2f, c: vec2f, r: f32, th: f32, hs: f32) -> f32 {
@@ -561,7 +605,7 @@ fn icon(q: vec2f, n: i32, wt: f32) -> f32 {
     }
 }
 
-// ── the 72 cells ─────────────────────────────────────────────────────────────
+// ── the 75 cells ─────────────────────────────────────────────────────────────
 @fragment fn fs_circle(@builtin(position) fp: vec4f) -> @location(0) vec4f {
   let p = suv(fp.xy);
   let w = pxw();
@@ -1224,6 +1268,71 @@ fn icon(q: vec2f, n: i32, wt: f32) -> f32 {
   let q = opBend(p + vec2f(0.0, 0.1), kb);
   let d = sdRoundBox(q, vec2f(0.7, 0.1), vec4f(0.06));
   return present(fieldCol(d, w), p);
+}
+
+@fragment fn fs_repeat_polar(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+  let p = suv(fp.xy);
+  let w = pxw();
+  let t = u.time;
+  let k = u.k;
+  let n = 3.0 + round(9.0 * k.x);
+  let ang = 6.2832 * k.w * 0.5 + 0.2 * t;
+  let pr = rot(ang) * p;
+  let wd = 0.03 + 0.07 * k.y;
+  let vr = k.z;
+  // single evaluation
+  let ids = domPolarId(pr, n);
+  let hs = hash21(vec2f(ids, 3.7)) - 0.5;
+  let qs = domPolar(pr, n);
+  let ds = sdSegment(rot(vr * 0.9 * hs) * (qs - vec2f(0.16, 0.0)), vec2f(0.0, 0.0), vec2f(0.28 + vr * 0.3 * hs, 0.0)) - wd;
+  // neighbour-checked evaluation
+  let pr2 = domPolarPair(pr, n);
+  let hs0 = hash21(vec2f(pr2.x, 3.7)) - 0.5;
+  let hs1 = hash21(vec2f(pr2.y, 3.7)) - 0.5;
+  let q0 = domPolarSector(pr, pr2.x, n);
+  let q1 = domPolarSector(pr, pr2.y, n);
+  let d0 = sdSegment(rot(vr * 0.9 * hs0) * (q0 - vec2f(0.16, 0.0)), vec2f(0.0, 0.0), vec2f(0.28 + vr * 0.3 * hs0, 0.0)) - wd;
+  let d1 = sdSegment(rot(vr * 0.9 * hs1) * (q1 - vec2f(0.16, 0.0)), vec2f(0.0, 0.0), vec2f(0.28 + vr * 0.3 * hs1, 0.0)) - wd;
+  let dp = min(d0, d1);
+  let hub = sdCircle(p, 0.09);
+  let d = min(select(dp, ds, p.x < 0.0), hub);
+  var col = fieldCol(d, w);
+  col = mix(col, hot(), stroke(p.x, 0.6 * w, w) * 0.4);
+  return present(col, p);
+}
+
+@fragment fn fs_smooth_cubic(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+  let p = suv(fp.xy);
+  let w = pxw();
+  let t = u.time;
+  let k = u.k;
+  let a = opA(p, t); let b = opB(p, t, k.y);
+  let kk = 0.03 + 0.4 * k.x;
+  let dc = sminCubic(a, b, kk);
+  let bw = sminBlend(a, b, kk);
+  let md = i32(min(floor(k.z * 3.0), 2.0));
+  var col = fieldCol(dc, w);
+  let tint = mix(vec3f(1.0, 0.55, 0.35), vec3f(0.45, 0.8, 1.0), bw.y);
+  col = mix(col, col * tint * 1.3, k.w * exp(-3.0 * abs(dc)));
+  if (md == 1) { col = ghost(col, sminP(a, b, kk), w, u.cream.rgb, 0.6); }
+  if (md == 2) { col = ghost(col, min(a, b), w, u.cream.rgb, 0.6); }
+  return present(col, p);
+}
+
+@fragment fn fs_smooth_subtract(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+  let p = suv(fp.xy);
+  let w = pxw();
+  let t = u.time;
+  let k = u.k;
+  let a = opA(p, t);
+  let b = opB(p - vec2f(0.0, (k.z - 0.5) * 0.5), t, k.y);
+  let kk = 0.02 + 0.3 * k.x;
+  let d = smoothSubtract(a, b, kk);
+  var col = fieldCol(d, w);
+  let carved = fill(max(a, b), w) * (1.0 - fill(d, w));
+  col = mix(col, u.tone.rgb * 1.2, carved * k.w * 0.6);
+  col = ghost(col, opSub(a, b), w, u.cream.rgb, 0.4);
+  return present(col, p);
 }
 
 @fragment fn fs_aa_fwidth(@builtin(position) fp: vec4f) -> @location(0) vec4f {

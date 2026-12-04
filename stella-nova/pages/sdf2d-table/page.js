@@ -1,7 +1,7 @@
 // ============================================================================
 //  SDF 2D TABLE  ·  page.js — the per-page PAGE object (GENERATED)
 // ────────────────────────────────────────────────────────────────────────────
-//  72 2D distance fields; one fragment shader per cell, each reading only
+//  75 2D distance fields; one fragment shader per cell, each reading only
 //  a shared uniform buffer (no source texture). The shared table-engine drives
 //  this object through its ctx. main.js fetches the data and calls
 //  bootTable(PAGE, data); the engine calls PAGE.init and PAGE.draw from there.
