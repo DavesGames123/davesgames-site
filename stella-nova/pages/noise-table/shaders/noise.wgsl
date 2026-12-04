@@ -20,6 +20,8 @@
 //    phasor      Tricard et al., "Procedural Phasor Noise", SIGGRAPH 2019
 //    spot/sparse Lewis, "Algorithms for Solid Noise Synthesis", 1989 (sparse convolution)
 //    sum of sines Finch, "Effective Water Simulation", GPU Gems 1
+//    shader-skills  gokayfem, github.com/gokayfem/shader-skills (MIT, 2e3d0b30): flow noise (Gustavson; Perlin and Neyret),
+//                noise derivatives, eroded fbm, border distance, filtered patterns (Quilez)
 // ═══════════════════════════════════════════════════════════════════════════
 
 const PI: f32 = 3.14159265358979;
@@ -192,6 +194,121 @@ fn voronoise(p: vec2f, u: f32, v: f32, seed: u32) -> f32 {
         }
     }
     return a.x / a.y;
+}
+
+// ───────────────────────────────────────────────────────────── shader-skills ports (gokayfem, MIT)
+// The cells flow_noise, noise_derivs, eroded_fbm, hybrid_terrain, voronoi_border and filtered_checker are
+// ported from github.com/gokayfem/shader-skills at 2e3d0b30 (MIT, Copyright (c) 2026 gokayfem). Where a GLSL helper
+// already has a WGSL twin above (fade, grad2, fbm, ridged, worley), the twin is reused.
+
+// source: skills/shader-art-coding/glsl/noise.glsl quinticFadeDeriv (shader-skills 2e3d0b30, MIT gokayfem; after Quilez, iquilezles.org/articles/morenoise)
+fn fade_deriv(f: vec2f) -> vec2f { return 30.0 * f * f * (f * (f - 2.0) + 1.0); }
+// source: skills/shader-art-coding/glsl/noise.glsl valueNoiseD (shader-skills 2e3d0b30, MIT gokayfem; after Quilez). Returns (value, d/dx, d/dy).
+fn vnoise_d(p: vec2f, seed: u32) -> vec3f {
+    let i = vec2i(floor(p)); let f = fract(p);
+    let u = fade(f); let du = fade_deriv(f);
+    let a = h21(i, seed); let b = h21(i + vec2i(1, 0), seed);
+    let c = h21(i + vec2i(0, 1), seed); let d = h21(i + vec2i(1, 1), seed);
+    let k1 = b - a; let k2 = c - a; let k3 = a - b - c + d;
+    return vec3f(a + k1 * u.x + k2 * u.y + k3 * u.x * u.y, du * vec2f(k1 + k3 * u.y, k2 + k3 * u.x));
+}
+// source: skills/shader-art-coding/glsl/noise.glsl gradientNoiseD (shader-skills 2e3d0b30, MIT gokayfem; after Quilez). Returns (value, d/dx, d/dy), value about -0.7..0.7.
+fn pnoise_d(p: vec2f, seed: u32) -> vec3f {
+    let i = vec2i(floor(p)); let f = fract(p);
+    let u = fade(f); let du = fade_deriv(f);
+    let ga = grad2(i, seed); let gb = grad2(i + vec2i(1, 0), seed);
+    let gc = grad2(i + vec2i(0, 1), seed); let gd = grad2(i + vec2i(1, 1), seed);
+    let va = dot(ga, f); let vb = dot(gb, f - vec2f(1.0, 0.0));
+    let vc = dot(gc, f - vec2f(0.0, 1.0)); let vd = dot(gd, f - vec2f(1.0, 1.0));
+    let kk = va - vb - vc + vd;
+    let value = va + u.x * (vb - va) + u.y * (vc - va) + u.x * u.y * kk;
+    let deriv = ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd) + du * (vec2f(vb - va, vc - va) + u.yx * kk);
+    return vec3f(value, deriv);
+}
+// source: skills/shader-art-coding/glsl/noise.glsl simplexNoiseD (shader-skills 2e3d0b30, MIT gokayfem; after Gustavson, Perlin and Neyret; psrdnoise code not used)
+// Simplex noise with analytic gradient. `rotation` (radians) spins every lattice gradient, so animating it gives flow noise
+// that churns in place. Returns (value, d/dx, d/dy), |value| <= 1.
+fn snoise_d(p: vec2f, rotation: f32, seed: u32) -> vec3f {
+    let skew = 0.36602540378; let unskew = 0.21132486541;
+    let cell = floor(p + (p.x + p.y) * skew);
+    let d0 = p - cell + (cell.x + cell.y) * unskew;
+    var o = vec2f(0.0, 1.0);
+    if (d0.x > d0.y) { o = vec2f(1.0, 0.0); }
+    var corners = array<vec2f, 3>(cell, cell + o, cell + vec2f(1.0));
+    var offsets = array<vec2f, 3>(d0, d0 - o + unskew, d0 - vec2f(1.0) + 2.0 * unskew);
+    let spin = rot2(rotation);
+    var sum = vec3f(0.0);
+    for (var n: i32 = 0; n < 3; n++) {
+        let d = offsets[n];
+        let w = max(0.5 - dot(d, d), 0.0);
+        let g = spin * grad2(vec2i(corners[n]), seed);
+        let gd = dot(g, d);
+        let w3 = w * w * w;
+        sum += vec3f(w3 * w * gd, w3 * w * g - 8.0 * w3 * gd * d);
+    }
+    return 99.2 * sum;
+}
+// source: skills/shader-art-coding/glsl/noise.glsl erodedFbm (shader-skills 2e3d0b30, MIT gokayfem; after Quilez, iquilezles.org/articles/morenoise)
+// Each octave is damped by the slope accumulated so far, so detail settles in valleys. `erosion` scales the damping (1 = source).
+fn eroded_fbm(pin: vec2f, oct: i32, erosion: f32, seed: u32) -> f32 {
+    var p = pin; var h = 0.0; var amp = 0.5; var slope = vec2f(0.0);
+    let m = mat2x2f(0.8, 0.6, -0.6, 0.8);
+    for (var i: i32 = 0; i < 12; i++) {
+        if (i >= oct) { break; }
+        let n = pnoise_d(p, seed);
+        slope += n.yz;
+        h += amp * n.x / (1.0 + erosion * dot(slope, slope));
+        amp *= 0.5; p = 2.0 * (m * p);
+    }
+    return 2.0 * h;
+}
+// source: skills/shader-art-coding/glsl/noise.glsl voronoiBorder (shader-skills 2e3d0b30, MIT gokayfem; after Quilez, iquilezles.org/articles/voronoilines)
+// Exact distance to Voronoi cell borders in two passes: nearest point, then nearest bisector. Returns (border distance, vector to the nearest point).
+// Feature points use the table's mix(0.5, hash, jitter) convention so jitter 0 gives a square grid.
+fn vborder(p: vec2f, jitter: f32, seed: u32) -> vec3f {
+    let ip = vec2i(floor(p)); let fp = fract(p);
+    var mg = vec2i(0); var mr = vec2f(0.0); var md = 8.0;
+    for (var y: i32 = -1; y <= 1; y++) {
+        for (var x: i32 = -1; x <= 1; x++) {
+            let g = vec2i(x, y);
+            let r = vec2f(g) + mix(vec2f(0.5), h22(ip + g, seed), jitter) - fp;
+            let d = dot(r, r);
+            if (d < md) { md = d; mr = r; mg = g; }
+        }
+    }
+    md = 8.0;
+    for (var y: i32 = -2; y <= 2; y++) {
+        for (var x: i32 = -2; x <= 2; x++) {
+            let g = mg + vec2i(x, y);
+            let r = vec2f(g) + mix(vec2f(0.5), h22(ip + g, seed), jitter) - fp;
+            let dr = mr - r;
+            if (dot(dr, dr) > 0.00001) { md = min(md, dot(0.5 * (mr + r), normalize(r - mr))); }
+        }
+    }
+    return vec3f(md, mr);
+}
+// source: skills/shader-art-coding/glsl/pattern.glsl triangleWave (shader-skills 2e3d0b30, MIT gokayfem; after Quilez, iquilezles.org/articles/checkerfiltering)
+fn tri_wave(x: vec2f) -> vec2f { return 1.0 - 2.0 * abs(fract(x * 0.5) - 0.5); }
+// source: skills/shader-art-coding/glsl/pattern.glsl filteredChecker (shader-skills 2e3d0b30, MIT gokayfem; after Quilez). Box-filtered unit checker; w is the pixel footprint in p.
+fn filtered_checker(p: vec2f, wf: vec2f) -> f32 {
+    let w = max(wf, vec2f(0.0001));
+    let i = (tri_wave(p + 0.5 * w) - tri_wave(p - 0.5 * w)) / w;
+    return 0.5 - 0.5 * i.x * i.y;
+}
+// source: skills/shader-art-coding/glsl/pattern.glsl filteredGrid (shader-skills 2e3d0b30, MIT gokayfem; after Quilez). Box-filtered grid lines, line width 1/n of a cell; 1 on lines.
+fn filtered_grid(p: vec2f, wf: vec2f, n: f32) -> f32 {
+    let w = max(wf, vec2f(0.0001));
+    let a = p + 0.5 * w; let b = p - 0.5 * w;
+    let i = (floor(a) + min(fract(a) * n, vec2f(1.0)) - floor(b) - min(fract(b) * n, vec2f(1.0))) / (n * w);
+    return 1.0 - (1.0 - i.x) * (1.0 - i.y);
+}
+// source: skills/shader-art-coding/glsl/pattern.glsl filteredStripes (shader-skills 2e3d0b30, MIT gokayfem; after Quilez). Box-filtered stripes along x, period 1, duty 0.5.
+fn filtered_stripes(x: f32, wf: f32) -> f32 {
+    let w = max(wf, 0.0001);
+    let a = x + 0.5 * w; let b = x - 0.5 * w;
+    let ia = floor(a) * 0.5 + max(fract(a) - 0.5, 0.0);
+    let ib = floor(b) * 0.5 + max(fract(b) - 0.5, 0.0);
+    return (ia - ib) / w;
 }
 
 // ───────────────────────────────────────────────────────────── distance fields (Quilez)
@@ -658,6 +775,87 @@ fn n_flow_lines(p: vec2f, t: f32, k: vec4f) -> f32 {
     return 0.5 + 0.5 * sin(dot(p, vec2f(cos(a), sin(a))) * mix(20.0, 120.0, k.y) + v * mix(0.0, 40.0, k.z));
 }
 
+// ───────────────────────────────────────────────────────────── shader-skills cells
+// source: skills/shader-art-coding/glsl/noise.glsl simplexNoiseD (shader-skills 2e3d0b30, MIT gokayfem; after Gustavson, Perlin and Neyret)
+// Flow noise: simplex layers whose gradients rotate over time, so the pattern churns in place instead of sliding.
+fn n_flow_noise(p: vec2f, t: f32, k: vec4f) -> f32 {
+    var q = p * mix(1.0, 8.0, k.x) + vec2f(t * 0.2 * k.w, 0.0);
+    let rate = mix(0.0, 3.0, k.y); let layers = i32(mix(1.0, 4.0, k.z));
+    var s = 0.0; var a = 1.0; var nrm = 0.0;
+    for (var i: i32 = 0; i < 3; i++) {
+        if (i >= layers) { break; }
+        s += a * snoise_d(q, t * rate * (1.0 + 0.5 * f32(i)) + 1.7 * f32(i), 401u + u32(i)).x;
+        nrm += a; a *= 0.5; q = q * 2.03 + vec2f(5.2, 1.3);
+    }
+    return 0.5 + 0.5 * s / nrm;
+}
+// source: skills/shader-art-coding/glsl/noise.glsl gradientNoiseD, valueNoiseD, quinticFadeDeriv (shader-skills 2e3d0b30, MIT gokayfem; after Quilez)
+// The analytic derivative of lattice noise, drawn as a lit relief: n = (-relief * grad, 1), shaded by a light that orbits slowly.
+fn n_noise_derivs(p: vec2f, t: f32, k: vec4f) -> f32 {
+    let q = p * mix(1.0, 8.0, k.x);
+    var n = pnoise_d(q, 411u);
+    if (k.y < 0.5) { n = vnoise_d(q, 413u); n.x -= 0.5; }
+    let relief = mix(0.3, 4.0, k.w);
+    let nrm = normalize(vec3f(-relief * n.y, -relief * n.z, 1.0));
+    let ang = k.z * TAU + t * 0.4;
+    let lit = dot(nrm, normalize(vec3f(cos(ang), sin(ang), 0.9)));
+    return clamp(0.5 + 1.4 * (lit - 0.65) + 0.3 * n.x, 0.0, 1.0);
+}
+// source: skills/shader-art-coding/glsl/noise.glsl erodedFbm (shader-skills 2e3d0b30, MIT gokayfem; after Quilez)
+fn n_eroded_fbm(p: vec2f, t: f32, k: vec4f) -> f32 {
+    let e = eroded_fbm(p * mix(0.5, 4.0, k.x) + vec2f(t * 0.2 * k.w, 0.0), i32(mix(1.0, 9.0, k.y)), mix(0.0, 3.0, k.z), 421u);
+    return clamp(0.4 + 0.9 * e, 0.0, 1.0);
+}
+// source: skills/shader-art-coding/glsl/noise.glsl hybridTerrainHeight (shader-skills 2e3d0b30, MIT gokayfem; an artistic composition by gokayfem)
+// Broad fbm, warped ridged detail and cellular breakup, drawn as hypsometric bands: stepped heights with a dark line at each band edge.
+// Uses the table's own fbm (rotated pnoise octaves) and ridged for the GLSL fbm and ridgedFbm.
+fn n_hybrid_terrain(p: vec2f, t: f32, k: vec4f) -> f32 {
+    let oct = i32(mix(1.0, 7.0, k.y));
+    let pp = p * mix(0.5, 3.0, k.x) + vec2f(t * 0.1 * k.w, 0.0);
+    let wp = vec2f(fbm(pp * 0.35, oct, 2.01, 0.5, 431u), fbm(pp * 0.35 + vec2f(19.1, -7.3), oct, 2.01, 0.5, 433u));
+    let q = pp + 0.8 * wp;
+    let broad = 0.5 + 0.5 * fbm(q * 0.45, oct, 2.01, 0.5, 437u);
+    let ridges = ridged(q * 1.7, oct, 2.01, 0.5, 2.0, 439u);
+    let cells = 1.0 - clamp(worley(q * 2.5, 0.75, 0, 443u).x, 0.0, 1.0);
+    let cw = mix(0.0, 0.3, k.w); let rw = (1.0 - cw) * mix(0.15, 0.85, k.z);
+    let h = clamp(((1.0 - cw - rw) * broad + rw * ridges + cw * cells - 0.15) * 1.6, 0.0, 1.0);
+    let bands = 9.0; let fr = fract(h * bands);
+    return (floor(h * bands) + 0.5) / bands * (0.7 + 0.3 * smoothstep(0.0, 0.1, fr));
+}
+// source: skills/shader-art-coding/glsl/noise.glsl voronoiBorder (shader-skills 2e3d0b30, MIT gokayfem; after Quilez)
+// Constant-width lines along cell borders; a true distance, unlike worley_edge's F2-F1.
+fn n_voronoi_border(p: vec2f, t: f32, k: vec4f) -> f32 {
+    let b = vborder(p * mix(1.0, 8.0, k.x) + t * 0.3 * k.w, k.y, 451u);
+    return 0.15 + 0.85 * smoothstep(0.0, mix(0.01, 0.25, k.z), b.x);
+}
+// source: skills/shader-art-coding/glsl/pattern.glsl filteredChecker, filteredGrid, filteredStripes, triangleWave (shader-skills 2e3d0b30, MIT gokayfem; after Quilez)
+// A perspective floor split down a vertical line: naive point-sampled pattern on the left, box-filtered pattern on the right.
+// Footprints come from dpdx/dpdy, taken before any branch.
+fn n_filtered_checker(p: vec2f, t: f32, k: vec4f) -> f32 {
+    let hz = mix(0.3, 1.3, k.x);
+    let s = max(p.y + hz, 0.001);
+    let q = vec2f(p.x, 1.0) / s * mix(1.0, 6.0, k.y) + vec2f(0.0, t * 0.5);
+    let w = abs(dpdx(q)) + abs(dpdy(q));
+    var v = 0.08;
+    if (p.y + hz > 0.001) {
+        let kind = i32(k.z * 2.99);
+        var naive = 0.0; var filt = 0.0;
+        if (kind == 0) {
+            naive = abs(fract((floor(q.x) + floor(q.y)) * 0.5) * 2.0);
+            filt = filtered_checker(q, w);
+        } else if (kind == 1) {
+            naive = step(0.1, min(fract(q.x), fract(q.y)));
+            filt = 1.0 - filtered_grid(q, w, 10.0);
+        } else {
+            naive = step(0.5, fract(q.x));
+            filt = filtered_stripes(q.x, w.x);
+        }
+        v = select(naive, filt, p.x > mix(-1.5, 1.5, k.w));
+        v = mix(0.08, v, smoothstep(0.0, 0.03, p.y + hz));
+    }
+    return mix(0.5, v, smoothstep(0.0, 0.012, abs(p.x - mix(-1.5, 1.5, k.w))));
+}
+
 struct NoiseU {
     size: vec2f, time: f32, pixelScale: f32,
     ink: vec4f, tone: vec4f, cream: vec4f,
@@ -1006,4 +1204,28 @@ fn domain(fp: vec2f) -> vec2f {
 
 @fragment fn fs_flow_lines(@builtin(position) fp: vec4f) -> @location(0) vec4f {
     return present(n_flow_lines(domain(fp.xy), u.time, u.k));
+}
+
+@fragment fn fs_flow_noise(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+    return present(n_flow_noise(domain(fp.xy), u.time, u.k));
+}
+
+@fragment fn fs_noise_derivs(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+    return present(n_noise_derivs(domain(fp.xy), u.time, u.k));
+}
+
+@fragment fn fs_eroded_fbm(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+    return present(n_eroded_fbm(domain(fp.xy), u.time, u.k));
+}
+
+@fragment fn fs_hybrid_terrain(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+    return present(n_hybrid_terrain(domain(fp.xy), u.time, u.k));
+}
+
+@fragment fn fs_voronoi_border(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+    return present(n_voronoi_border(domain(fp.xy), u.time, u.k));
+}
+
+@fragment fn fs_filtered_checker(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+    return present(n_filtered_checker(domain(fp.xy), u.time, u.k));
 }
