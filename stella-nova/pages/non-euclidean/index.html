@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Non-Euclidean Worlds — Stella Nova · davesgames.io</title>
+<meta name="description" content="Walk through impossible spaces in WebGPU: rooms bigger inside than out, endless halls, Penrose stairs, scale gates, a portal gun and a shuffle of premade impossible worlds.">
+<!--
+  NON-EUCLIDEAN WORLDS  ·  page shell
+  A first-person playground of impossible spaces. Rooms sit far apart in real
+  space and one-sided portals with affine maps join them; a WebGPU fragment
+  shader ray traces through the portals (trace.wgsl). The idea comes from
+  CodeParade's NonEuclidean engine (github.com/HackerPoet/NonEuclidean, MIT),
+  which renders portals by recursive rasterising. No code is taken from it:
+  this page traces rays instead, and every space here is our own design.
+  Files: world.js (maths, portals, builder), spaces.js (premades, shuffle,
+  labyrinth), trace.js (CPU tracer), physics.js (walker, objects),
+  render.js + trace.wgsl (GPU), main.js (UI, tools), saver.js (snSaver).
+-->
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="First-person view of an impossible space. Click to look with the mouse; WASD to walk."></canvas>
+<div id="cross" aria-hidden="true"></div>
+
+<div id="nogpu" role="alert" hidden>
+  <h1>WebGPU is needed</h1>
+  <p id="nogpu-msg">This page ray traces through portals on the GPU and needs WebGPU: Chrome or Edge 113+, or Safari 18+, over http(s).</p>
+</div>
+<div id="loading"><span>building space…</span></div>
+
+<header id="hud">
+  <div class="title"><b>Non-Euclidean Worlds</b> <span id="h-name"></span></div>
+  <div id="h-blurb"></div>
+  <div id="h-stats"><span id="h-scale">you ×1</span> · <span id="h-cross">0 portals crossed</span> · <span id="h-tool">hand</span></div>
+  <button id="b-why" type="button" aria-expanded="false">How is this possible?</button>
+  <p id="h-why" hidden></p>
+</header>
+<div id="toast" aria-live="polite"></div>
+<div id="stick" hidden><i></i></div>
+
+<div id="dock">
+  <button id="b-spaces" type="button" aria-expanded="false" aria-controls="panel">Spaces</button>
+  <button id="b-shuffle" type="button" title="A random impossible space (N)">Shuffle</button>
+  <button id="b-tool" type="button" title="Hand, portal gun or build (1 2 3)">Hand</button>
+  <button id="b-alt" type="button" class="touch-only">Use</button>
+  <button id="b-jump" type="button" class="touch-only">Jump</button>
+  <button id="b-more" type="button" aria-expanded="false" aria-controls="panel">Settings</button>
+</div>
+
+<aside id="panel" hidden>
+  <section id="sec-spaces">
+    <div class="cap">Impossible spaces</div>
+    <div id="space-list" class="grid"></div>
+    <div class="row"><button id="b-shuffle2" type="button">Shuffle a space</button><button id="b-reroll" type="button">Re-roll this one</button><span id="seed" class="dim"></span></div>
+  </section>
+  <section id="sec-tools">
+    <div class="cap">Portal gun</div>
+    <label>blue size <input id="s-blue" type="range" min="0.4" max="3" step="0.05" value="1"><output id="o-blue"></output></label>
+    <label>orange size <input id="s-orange" type="range" min="0.4" max="3" step="0.05" value="1"><output id="o-orange"></output></label>
+    <label>twist <select id="s-twist"><option value="0">none</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
+    <label>shape <select id="s-shape"><option value="1">oval</option><option value="0">rectangle</option></select></label>
+    <div class="row"><button id="b-clear-portals" type="button">Clear my portals</button></div>
+    <div class="cap">Build</div>
+    <div class="row seg" id="items">
+      <button type="button" data-item="crate" class="on">crate</button><button type="button" data-item="ball">ball</button>
+      <button type="button" data-item="block">block</button><button type="button" data-item="pillar">pillar</button>
+      <button type="button" data-item="ramp">ramp</button><button type="button" data-item="lamp">lamp</button>
+    </div>
+    <div class="row"><button id="b-clear-build" type="button">Clear what I built</button></div>
+  </section>
+  <section id="sec-settings">
+    <div class="cap">View and movement</div>
+    <label>quality <input id="s-quality" type="range" min="0.3" max="1" step="0.05" value="0.75"><output id="o-quality"></output></label>
+    <label>portal depth <input id="s-hops" type="range" min="1" max="40" step="1" value="16"><output id="o-hops"></output></label>
+    <label>field of view <input id="s-fov" type="range" min="50" max="110" step="1" value="75"><output id="o-fov"></output></label>
+    <label>look speed <input id="s-sens" type="range" min="0.3" max="3" step="0.05" value="1"><output id="o-sens"></output></label>
+    <label>gravity <select id="s-gravity"><option value="space">as the space says</option><option value="world">world down</option><option value="portal">follows portals</option></select></label>
+    <div class="row seg">
+      <button id="t-ao" type="button" class="on">soft shadows</button>
+      <button id="t-seams" type="button">show seams</button>
+      <button id="t-hoptint" type="button">tint each pass</button>
+      <button id="t-fly" type="button">fly</button>
+    </div>
+    <p class="hint">Mouse: click the view to look, WASD or arrows to walk, Shift to run, Space to jump (fly: Space up, C down), Esc to free the mouse.
+      Tools: 1 hand (click grab or drop, right-click throw), 2 portal gun (left blue, right orange), 3 build (left place, right remove).
+      N shuffles, R returns to the start. Touch: left thumb walks, right thumb looks, tap to use the tool.</p>
+    <p class="credit-line">Inspired by <a href="https://github.com/HackerPoet/NonEuclidean" target="_blank" rel="noopener">NonEuclidean</a> by CodeParade (HackerPoet), MIT.
+      That engine draws portals by recursive rasterising; this page ray traces through them on the GPU. The code and spaces here are our own.</p>
+  </section>
+</aside>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,270 @@
+// ============================================================================
+//  NON-EUCLIDEAN WORLDS  ·  tests.mjs - node checks (no browser, no GPU)
+// ----------------------------------------------------------------------------
+//  Run: NODE_PATH=<dir>/node_modules node tests.mjs   (jsdom 24 for part 9)
+//  1 markup: guard order, wishlist, [hidden] rule, credit link
+//  2 portal maths: link inverse, front-to-front map, scale, twist, mirror
+//  3 every space x 6 seeds: finite, all portals linked, hw/hh ratio kept,
+//    spawn clear of solids, sizes inside budget
+//  4 walks: pocket hut door, endless hall loop, droste shrink, pillar rooms
+//    count, penrose drop, quarter-turn gravity, three-corners closure
+//  5 CPU trace through portals   6 portal-gun host skip (walk into a wall)
+//  7 bodies fall and cross a portal with scale   8 WGSL: struct sizes, naga
+//  9 no-WebGPU boot shows #nogpu   10 saver plan + steer
+//  Prints "N passed, M failed".
+// ============================================================================
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as Wm from './world.js';
+import { SPACES, buildSpace, shuffleSpace } from './spaces.js';
+import { trace, castPoint } from './trace.js';
+import { Player, Body, stepBodies, pushOut } from './physics.js';
+import { makePlan, steer } from './saver.js';
+
+const DIR = path.dirname(fileURLToPath(import.meta.url));
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
+const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
+const vnear = (a, b, e = 1e-6) => a.every((v, i) => near(v, b[i], e));
+const read = f => fs.readFileSync(path.join(DIR, f), 'utf8');
+const { link, mirror, m4mul, m4p, m4d, I4, World, space, PF } = Wm;
+
+// 1 ---------------------------------------------------------------- markup
+{
+  const html = read('index.html'), css = read('style.css');
+  ok(html.indexOf('gpu-guard.js') < html.indexOf('wishlist.js') && html.indexOf('wishlist.js') < html.indexOf('main.js'), 'guard then wishlist then main');
+  ok(/\[hidden\]\s*\{\s*display:\s*none\s*!important/.test(css), '[hidden] rule');
+  ok(html.includes('https://github.com/HackerPoet/NonEuclidean'), 'credit link to the idea');
+  for (const id of ['view', 'nogpu', 'loading', 'dock', 'panel', 'space-list', 'b-shuffle', 'b-tool', 's-blue', 's-orange', 's-twist', 's-hops', 'items'])
+    ok(html.includes(`id="${id}"`), 'element #' + id);
+  ok(!/Liquid Glass|KaTeX/.test(html), 'no banned names');
+}
+
+// 2 ---------------------------------------------------------------- portal maths
+{
+  const W = new World('t', 't'), S = space(W);
+  const a = S.portal([0, 1, 5], [0, 0, -1], 2, 3), b = S.portal([100, 2, 0], [1, 0, 0], 4, 6);
+  link(a, b);
+  ok(vnear(m4mul(a.M, b.M), I4(), 1e-9), 'b.M is the inverse of a.M');
+  ok(near(a.s, 2) && near(b.s, 0.5), 'scale = size ratio');
+  ok(vnear(m4p(a.M, a.c), b.c, 1e-9), 'centre maps to centre');
+  ok(vnear(Wm.norm(m4d(a.M, Wm.mulv(a.n, -1))), b.n, 1e-9), 'into a = out of b front');
+  ok(vnear(m4p(a.M, Wm.add(a.c, Wm.mulv(a.r, 1))), Wm.add(b.c, Wm.mulv(b.r, -2)), 1e-9), 'right edge maps mirrored and scaled');
+  ok(near(Wm.m4scale(a.M), 2, 1e-9), 'm4scale');
+  const c = S.portal([0, 0, 0], [0, 0, 1], 2, 2), d = S.portal([50, 0, 0], [0, 0, -1], 2, 2);
+  link(c, d, { twist: Math.PI / 2 });
+  const upOut = Wm.norm(m4d(c.M, [0, 1, 0]));
+  ok(near(Math.abs(Wm.dot(upOut, [0, 1, 0])), 0, 1e-9) && near(Wm.len(upOut), 1, 1e-9), 'twist 90 turns up sideways');
+  const m = S.portal([0, 0, 0], [0, 0, 1], 2, 2); mirror(m);
+  ok(vnear(m4d(m.M, [0.3, 0.2, -1]), [0.3, 0.2, 1], 1e-9), 'mirror reflects depth only');
+  ok(m.flags & PF.MIRROR, 'mirror flag');
+}
+
+// 3 ---------------------------------------------------------------- spaces
+const SEEDS = [1, 2, 3, 7, 99, 12345];
+for (const [key] of SPACES) for (const seed of SEEDS) {
+  const W = buildSpace(key, seed), tag = `${key}#${seed}`;
+  ok(W.prims.length > 0 && W.prims.length < 400, tag + ' prim budget ' + W.prims.length);
+  ok(W.portals.length < 48, tag + ' portal budget');
+  ok(W.prims.every(p => [...p.c, ...p.h, ...p.rot].every(Number.isFinite) && p.h.every(v => v >= 0)), tag + ' finite prims');
+  ok(W.portals.every(p => p.dest >= 0 && !(p.flags & PF.UNLINKED)), tag + ' all portals linked');
+  ok(W.portals.every(p => p.M.every(Number.isFinite)), tag + ' finite maps');
+  ok(W.portals.every(p => { if (p.dest === p.id) return true; const q = W.portals[p.dest]; return near(q.hw / p.hw, q.hh / p.hh, 1e-6); }), tag + ' portal pairs keep aspect');
+  ok(W.mats.length < 64 && W.lights.length <= 24, tag + ' mats/lights budget');
+  const P = new Player(W.spawn), sc = { prims: W.prims, portals: W.portals, gravity: W.gravity };
+  const hits = [0.3, 0.75, 1.3].map(off => W.prims.filter(p => pushOut(p, Wm.sub(P.eye, [0, off * P.s, 0]), 0.2 * P.s)).length);
+  ok(hits.every(n => n === 0), tag + ' spawn clear ' + hits);
+  // standing still for 2 s keeps you on the ground near the spawn
+  for (let i = 0; i < 120; i++) P.step(sc, {}, 1 / 60);
+  ok(P.grounded || W.gravity === 'portal', tag + ' grounded at spawn');
+  ok(Wm.len(Wm.sub(P.feet(), W.spawn.p)) < 0.6 * W.spawn.s, tag + ' stays at spawn');
+}
+ok(new Set(SEEDS.map(s => buildSpace('labyrinth', s).portals.length)).size > 1, 'labyrinth varies by seed');
+ok(JSON.stringify(buildSpace('labyrinth', 5).prims.map(p => p.c)) === JSON.stringify(buildSpace('labyrinth', 5).prims.map(p => p.c)), 'labyrinth is seeded');
+{
+  const seen = new Set(); for (let i = 0; i < 60; i++) seen.add(shuffleSpace(i * 7919).key);
+  ok(seen.size >= 9 && !seen.has('portal-yard'), 'shuffle covers the spaces ' + seen.size);
+}
+
+// 4 ---------------------------------------------------------------- walks
+function walk(W, P, secs, inp = { fwd: 1 }, each) {
+  const sc = { prims: W.prims, portals: W.portals, gravity: W.gravity };
+  let n = 0; P.onPortal = () => n++;
+  for (let i = 0; i < secs * 60; i++) { P.step(sc, typeof inp === 'function' ? inp(i) : inp, 1 / 60); if (each) each(P, i); }
+  return n;
+}
+const slotOf = P => Math.round(P.eye[0] / 400);
+{
+  const W = buildSpace('pocket-hut', 3), P = new Player(W.spawn);
+  const n = walk(W, P, 4);
+  ok(n === 1 && slotOf(P) === 1, `pocket hut: walked into the hall (portals ${n}, slot ${slotOf(P)})`);
+  ok(P.eye[2] > 400 * 0 + 1 && P.eye[1] > 1 && P.eye[1] < 2.2, 'pocket hut: on the hall floor');
+}
+{
+  const W = buildSpace('endless-hall', 4), P = new Player(W.spawn);
+  const z0 = W.portals[0].c[2];
+  const n = walk(W, P, 20);
+  ok(n >= 2, 'endless hall: looped ' + n + ' times');
+  ok(P.eye[2] > 0 && P.eye[2] < z0 + 0.01 && Math.abs(P.eye[0]) < 3, 'endless hall: still inside the hall');
+}
+{
+  const W = buildSpace('droste-room', 8), P = new Player(W.spawn);
+  const k = W.portals[1].hw / W.portals[0].hw;
+  const n = walk(W, P, 6);
+  ok(n === 1 && near(P.s, k, 1e-9), `droste: one pass shrinks you to ${k.toFixed(3)} (s ${P.s.toFixed(3)})`);
+  const n2 = walk(W, P, 4, { fwd: -1 });
+  ok(n2 === 1 && near(P.s, 1, 1e-9), 'droste: back out the small door grows you back');
+}
+{
+  const W = buildSpace('pillar-rooms', 2), k = W.portals.length / 2, P = new Player(W.spawn);
+  // spawn (4, 0, -4) facing +z: walk north across the seam
+  const n = walk(W, P, 2);
+  ok(n === 1 && slotOf(P) === 1 % k, `pillar rooms: north across the seam -> room ${slotOf(P)} of ${k}`);
+  const n2 = walk(W, P, 2, { fwd: -1 });
+  ok(n2 === 1 && slotOf(P) === 0, 'pillar rooms: back south -> room 0');
+}
+{
+  const W = buildSpace('penrose-stairs', 5), top = W.portals[0], bot = W.portals[1];
+  const P = new Player({ p: [top.c[0], top.c[1] - top.hh, top.c[2] + 2], yaw: Math.PI, s: 1 });
+  const y0 = P.eye[1];
+  const n = walk(W, P, 1.5);
+  ok(n === 1 && near(P.eye[1], y0 - (top.c[1] - bot.c[1]), 0.3), `penrose: the last flight drops you ${(top.c[1] - bot.c[1]).toFixed(2)} m unseen`);
+  // walk the whole square: 4 flights, turning left at each corner (counter-clockwise from above is +x, +z, -x, -z)
+  const W2 = buildSpace('penrose-stairs', 5), Q = new Player(W2.spawn);
+  const sc = { prims: W2.prims, portals: W2.portals, gravity: 'world' }, ys = [];
+  let crossed = 0; Q.onPortal = () => crossed++;
+  const corners = [[8, -8], [8, 8], [-8, 8], [-8, -8]];
+  for (const [cx, cz] of corners) {
+    for (let i = 0; i < 60 * 8; i++) {
+      const to = Wm.norm([cx - Q.eye[0], 0, cz - Q.eye[2]]);
+      Q.F = to;
+      Q.step(sc, { fwd: 1 }, 1 / 60);
+      if (Math.hypot(cx - Q.eye[0], cz - Q.eye[2]) < 0.6) break;
+    }
+    ys.push(+Q.feet()[1].toFixed(2));
+  }
+  ok(crossed === 1 && near(ys[3], 0, 0.05) && ys[0] > 0.5 && ys[1] > ys[0] && ys[2] > ys[1], 'penrose: up, up, up, and home at y 0: ' + ys);
+}
+{
+  const W = buildSpace('quarter-turn', 6), P = new Player(W.spawn);
+  const twist = W.portals[0].twist;
+  const laps = walk(W, P, 6);
+  const expect = Math.cos(twist * laps);
+  ok(near(Wm.dot(P.U, [0, 1, 0]), expect, 1e-6), `quarter turn: up turned ${laps} x ${(twist * 180 / Math.PI).toFixed(0)} deg (U ${P.U.map(v => v.toFixed(2))})`);
+  ok(P.grounded, 'quarter turn: standing on the new floor');
+}
+{
+  // three corners: walk each leg, turn right, walk into the end portal; n legs bring you home
+  for (const seed of SEEDS) {
+    const W = buildSpace('three-corners', seed), n = W.portals.length / 2, P = new Player(W.spawn);
+    const sc = { prims: W.prims, portals: W.portals, gravity: 'world' };
+    let crossed = 0, turns = 0; P.onPortal = () => crossed++;
+    for (let leg = 0; leg < n; leg++) {
+      const o = slotOf(P) * 400, c0 = crossed;
+      for (const [tx, tz, untilCross] of [[o, 11.5, false], [o - 20, 11.5, true]]) {
+        for (let i = 0; i < 60 * 8; i++) {
+          if (untilCross ? crossed > c0 : Math.hypot(tx - P.eye[0], tz - P.eye[2]) < 0.4) break;
+          P.F = Wm.norm([tx - P.eye[0], 0, tz - P.eye[2]]);
+          P.step(sc, { fwd: 1 }, 1 / 60);
+        }
+        if (!untilCross) turns++;
+      }
+    }
+    ok(crossed === n && slotOf(P) === 0 && turns === n && near(P.F[2], 1, 0.05), `three corners (n ${n}): ${n} right turns and home, slot ${slotOf(P)}`);
+  }
+}
+
+// 5 ---------------------------------------------------------------- CPU trace
+{
+  const W = buildSpace('endless-hall', 4), P = new Player(W.spawn);
+  const sc = { prims: W.prims, portals: W.portals };
+  const r = trace(sc, P.eye, [0, 0, 1], { maxHops: 8 });
+  ok(r.path.length >= 1, 'trace down the hall goes through the end portal (' + r.kind + ', hops ' + r.hops + ')');
+  const W2 = buildSpace('droste-room', 8), P2 = new Player(W2.spawn);
+  const r2 = trace({ prims: W2.prims, portals: W2.portals }, P2.eye, [0, 0, 1], { maxHops: 6 });
+  ok(r2.hops === 6 && r2.kind === 'hops', 'droste: a ray down the middle never lands (' + r2.kind + ' ' + r2.hops + ')');
+  const cp = castPoint(sc, P.eye, [0, 0, 1], 100, 0);
+  ok(cp.blocked === false && Wm.len(Wm.sub(m4p(cp.M, P.eye), P.eye)) > 1, 'castPoint carries through portals');
+}
+
+// 6 ---------------------------------------------------------------- portal on a wall
+{
+  const W = new World('w', 'w'), S = space(W), m = W.mat([0.5, 0.5, 0.5]);
+  S.slab([-10, -0.4, -10], [10, 0, 10], m);
+  const wall = S.slab([-10, 0, 5], [10, 4, 5.4], m);
+  S.slab([-10, 0, -5.4], [10, 4, -5], m);
+  const a = S.portal([0, 1.1, 4.996], [0, 0, -1], 1.3, 2.2); a.host = wall.id;
+  const b = S.portal([4, 1.1, -4.996], [0, 0, 1], 1.3, 2.2); b.host = W.prims.length - 1;
+  link(a, b);
+  const P = new Player({ p: [0, 0, 2], yaw: 0, s: 1 });
+  const n = walk(W, P, 1.2);
+  ok(n === 1 && P.eye[2] > -5 && P.eye[2] < 0 && Math.abs(P.eye[0] - 4) < 0.5, `walk into a wall portal comes out of the other (z ${P.eye[2].toFixed(2)})`);
+  a.off = true;
+  const Q = new Player({ p: [0, 0, 2], yaw: 0, s: 1 });
+  walk(W, Q, 3);
+  ok(Q.eye[2] < 5 - 0.29, 'with the portal off the wall stops you');
+}
+
+// 7 ---------------------------------------------------------------- bodies
+{
+  const W = buildSpace('droste-room', 8), sc = { prims: W.prims, portals: W.portals };
+  const b = new Body('ball', [0, 3, 6], 0.3, 0, 1);
+  for (let i = 0; i < 180; i++) stepBodies([b], sc, 1 / 60);
+  ok(near(b.c[1], 0.3, 0.03), 'ball comes to rest on the floor (y ' + b.c[1].toFixed(3) + ')');
+  const far = W.portals[0];
+  const c = new Body('box', [far.c[0], 0.4, far.c[2] - 1], 0.3, 0, 1); c.vel = [0, 0, 6];
+  for (let i = 0; i < 60; i++) stepBodies([c], sc, 1 / 60);
+  ok(near(c.s, W.portals[0].s, 1e-9), 'crate through the far door shrinks with the map');
+}
+
+// 8 ---------------------------------------------------------------- WGSL
+{
+  const src = read('trace.wgsl');
+  const size = name => { const m = src.match(new RegExp('struct ' + name + ' \\{([^}]*)\\}')); return m ? (m[1].match(/vec4[fu]/g) || []).length * 4 : -1; };
+  ok(size('Prim') === Wm.FLOATS_PRIM, 'Prim layout ' + size('Prim'));
+  ok(size('Mat') === Wm.FLOATS_MAT, 'Mat layout');
+  ok(size('Portal') === Wm.FLOATS_PORTAL, 'Portal layout');
+  ok(size('Light') === Wm.FLOATS_LIGHT, 'Light layout');
+  ok(size('Uni') * 4 === 192, 'uniform block 192 bytes');
+  ok(!/[^(]\b\w+\s*&&[^()]*\|\|/.test(src), 'no unparenthesised && || mix (Tint)');
+  const naga = path.join(process.env.HOME, '.cargo/bin/naga');
+  if (fs.existsSync(naga)) {
+    let out = ''; try { out = execFileSync(naga, [path.join(DIR, 'trace.wgsl')], { encoding: 'utf8' }); } catch (e) { out = String(e.stdout || e); }
+    ok(/Validation successful/.test(out), 'naga validates trace.wgsl');
+  } else console.log('skip: naga not found');
+  const flags = src.match(/const PF_(\w+) = (\d+)u/g).map(s => s.match(/PF_(\w+) = (\d+)/).slice(1));
+  ok(flags.every(([k, v]) => Wm.PF[k] === +v), 'portal flags match world.js');
+}
+
+// 9 ---------------------------------------------------------------- no-WebGPU boot
+try {
+  const require = createRequire(import.meta.url);
+  const { JSDOM } = require('jsdom');
+  const dom = new JSDOM(read('index.html').replace(/<script[^>]*src="[^"]*"[^>]*><\/script>/g, ''), { url: 'http://localhost/pages/non-euclidean/', pretendToBeVisual: true });
+  const g = globalThis, w = dom.window;
+  for (const k of ['window', 'document', 'navigator', 'location', 'history', 'HTMLElement', 'matchMedia', 'requestAnimationFrame', 'cancelAnimationFrame', 'addEventListener', 'innerWidth', 'innerHeight', 'URLSearchParams'])
+    try { Object.defineProperty(g, k, { value: k === 'matchMedia' ? (() => ({ matches: false })) : (typeof w[k] === 'function' && !/^[A-Z]/.test(k) ? w[k].bind(w) : w[k]), configurable: true, writable: true }); } catch (e) { /* read-only */ }
+  g.fetch = async () => ({ text: async () => read('trace.wgsl') });
+  let err = null;
+  try { await import(pathToFileURL(path.join(DIR, 'main.js')).href + '?t=' + Date.now()); await new Promise(r => setTimeout(r, 50)); } catch (e) { err = e; }
+  ok(!err, 'main.js imports without WebGPU ' + (err ? err.stack : ''));
+  ok(w.document.getElementById('nogpu').hidden === false, '#nogpu is shown without WebGPU');
+  ok(w.document.querySelectorAll('#space-list button').length === SPACES.length, 'space list built');
+  ok(w.document.getElementById('h-name').textContent.includes('Pocket Hut'), 'default space named in the HUD');
+  ok(typeof w.snSaver === 'object' || typeof g.window.snSaver === 'object', 'snSaver installed');
+} catch (e) { if (/Cannot find module 'jsdom'/.test(e.message)) console.log('skip 9: set NODE_PATH to a jsdom install'); else { fail++; console.log('FAIL 9 ' + e.stack); } }
+
+// 10 --------------------------------------------------------------- saver
+{
+  const a = makePlan(42, 20), b = makePlan(42, 20);
+  ok(JSON.stringify(a) === JSON.stringify(b), 'saver plan is seeded');
+  ok(a.every((s, i) => i === 0 || s.key !== a[i - 1].key), 'no space twice in a row');
+  ok(a.every(s => s.dur >= 10 && s.dur <= 18.5), 'shot lengths 10-18 s');
+  ok(steer([5, 5, 0.5, 9, 9]) > 0 && steer([9, 9, 0.5, 5, 5]) < 0, 'steer turns to the open side');
+}
+
+console.log(`${pass} passed, ${fail} failed`);
+process.exitCode = fail ? 1 : 0;
