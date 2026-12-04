@@ -295,7 +295,7 @@ const BLURBS = {
   orbs: 'Soft volumetric presence orbs.',
   voxel: 'Fly through an endless voxel world.',
   'sdf-solids': '78 signed-distance solids, glass to gold.',
-  studies: '23 raymarched terrain, material and sky studies in WGSL.',
+  studies: '24 raymarched terrain, material and sky studies in WGSL, one with a progressive radiosity gather.',
   'liquid-metal': 'Chrome blobs that melt and merge.',
   'sdf-lab': 'Model with distance fields, Forge style.',
   explosion: 'The game’s explosion effects.',
