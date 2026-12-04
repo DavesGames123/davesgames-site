@@ -241,6 +241,7 @@ peerWidget();
 const LAZY = [
   ['.sid-root', './sections/set-identities.js'],
   ['.ws', './sections/weights-symmetry.js'],
+  ['.gp-root', './sections/gurth-puzzles.js'],
 ];
 function lazyMount(sel, mod) {
   const root = document.querySelector(sel);

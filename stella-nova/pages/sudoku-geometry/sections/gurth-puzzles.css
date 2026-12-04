@@ -1,0 +1,46 @@
+/* ============================================================================
+   SUDOKU GEOMETRY  ·  sections/gurth-puzzles.css
+   ----------------------------------------------------------------------------
+   Styles for sections/gurth-puzzles.html. Phone first: the grid, then the
+   stepper, text, TeX and legend in one column; from 760 px the grid and the
+   controls sit side by side. Every class starts with gp-. Colours come from
+   lib/sci.css (--m1 to --m6) with the same values as fallbacks.
+   ========================================================================== */
+.gp-root{display:block}
+.gp-sec{margin-top:40px}
+.gp-h2{font-family:var(--sci-serif,serif);font-weight:500;font-size:1.45rem;color:#f1f0f8;margin:0 0 12px;padding-top:8px;border-top:1px solid rgba(160,175,255,0.10)}
+.gp-h3{font-family:var(--sci-serif,serif);font-weight:500;font-size:1.15rem;color:#e8e7f2;margin:18px 0 8px}
+.gp-p{margin:10px 0;color:#cfd4df;max-width:760px}
+.gp-tex{margin:10px 0;padding:4px 0;min-height:28px;overflow-x:auto;overflow-y:hidden;max-width:100%}
+.gp-m6{color:var(--m6,#a8a4ff)}
+
+.gp-fig{display:grid;grid-template-columns:1fr;gap:12px;margin:16px 0;padding:10px;background:#10131c;border:1px solid rgba(170,165,255,0.24);border-radius:12px}
+.gp-board{position:relative;width:100%;max-width:520px;margin:0 auto;aspect-ratio:1/1}
+.gp-cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.gp-side{display:flex;flex-direction:column;gap:10px;min-width:0}
+
+.gp-ctrl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.gp-btn{border:1px solid rgba(170,165,255,0.24);background:rgba(20,24,36,0.9);color:#e4e7f0;border-radius:8px;padding:8px 14px;min-height:44px;min-width:96px;font-family:inherit;font-size:0.9rem;cursor:pointer;touch-action:manipulation}
+.gp-btn:hover:not(:disabled){border-color:#a9b8ff;color:#fff}
+.gp-btn:focus-visible{outline:2px solid #a9b8ff;outline-offset:2px}
+.gp-btn:disabled{opacity:0.4;cursor:default}
+.gp-count{font-size:0.82rem;color:#8b92a2}
+.gp-text{margin:0;font-size:0.92rem;line-height:1.5;color:#d6dae6;min-height:4.5em}
+.gp-steptex{font-size:0.95em}
+
+.gp-legend{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:0.84rem;color:#cfd4df}
+.gp-pair,.gp-set{display:inline-flex;align-items:center;gap:6px}
+.gp-sw{display:inline-block;width:16px;height:16px;border-radius:4px;border:1px solid rgba(230,235,255,0.35);flex:none}
+.gp-pairs .gp-sw{border-color:transparent}
+.gp-pair-t{font-family:var(--sci-mono,monospace);font-size:0.86rem}
+
+.gp-deduce{margin:6px 0 10px 18px;font-size:0.92rem;color:#cfd4df;max-width:760px}
+.gp-deduce li{margin:4px 0}
+.gp-after{font-size:0.92rem}
+.gp-proof{margin-top:10px}
+.gp-proof .gp-tex{margin:8px 0}
+
+@media (min-width:760px){
+  .gp-fig{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;padding:16px}
+  .gp-board{max-width:none}
+}
