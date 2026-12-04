@@ -20,7 +20,8 @@
 //    lamp      a desk lamp with the warm spot light that makes the shadows
 //    props     keyboard, cans, paper balls, a pen cup, a pen, sticky notes
 //              (props.js)
-//    lights    hemisphere fill, the lamp spot, a soft front fill, and the
+//    lights    LOOK holds the numbers: a faint hemisphere ambient, the lamp
+//              spot, two warm ceiling cans that wash the wall, and the
 //              screen glow (a point light that view3d.js tints each frame)
 //
 //  frameFor(mode, aspect, fov) -> { pos, target }: a camera that fits the
@@ -37,7 +38,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { makeCanvas, canvasTex, noise2, rng } from './tex.js';
+import { makeCanvas, canvasTex, dataTex, noise2, rng } from './tex.js';
 import { buildProps } from './props.js';
 
 export const DIM = {
@@ -47,6 +48,24 @@ export const DIM = {
   console: { x: -54, z: 15, w: 30, h: 7, d: 20 },
   rack: { x: 52, z: 25, cols: 5, rows: 4, dx: 8.4, dy: 5.5, dz: 4.4, lean: -0.1 },
   cart: { w: 7.6, h: 9, t: 1.5, sink: 4 },
+};
+
+// The look of the room in one place (view3d.js and the tests read it).
+// A dim room: low ambient, three warm practical lights (the desk lamp and
+// two ceiling cans that wash the wall), and the screen as the main light.
+// r160 lights are physical: a diffuse surface gets intensity / pi, and a
+// light with decay 2 falls with the square of the distance in cm.
+export const LOOK = {
+  exposure: 0.95,
+  env: 0.05,            // envMapIntensity of matt materials
+  envMetal: 0.22,       // of metal and the can lids
+  hemi: 0.36,
+  lamp: 3.4,
+  can: 24000,
+  glowBase: 200,        // the screen light: base + gain * mean luminance
+  glowGain: 1000,
+  glowDecay: 2,
+  glowDist: 220,
 };
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0, ...o });
@@ -98,12 +117,31 @@ function woodTexture() {
   return cv;
 }
 
+// Painted plaster: slow mottling (sines with whole periods, so it tiles),
+// fine grain, a few darker trowel streaks. Built from pixels, no canvas.
 function wallTexture() {
-  const W = 512, H = 512, cv = makeCanvas(W, H), g = cv.getContext('2d'), r = rng(23);
-  g.fillStyle = '#34464f'; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(255,255,255,${r() * 0.035})`; g.fillRect(r() * W, r() * H, 2, 2); }
-  for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(0,0,0,${r() * 0.05})`; g.fillRect(r() * W, r() * H, 2, 2); }
-  return cv;
+  const W = 512, H = 512, n = noise2(23), r = rng(29), T = Math.PI * 2;
+  const ph = [r() * T, r() * T, r() * T, r() * T];
+  return dataTex(THREE, W, H, (x, y) => {
+    const u = x / W, v = y / H;
+    const m = 0.5 + 0.2 * Math.sin(T * (u + 2 * v) + ph[0]) + 0.15 * Math.sin(T * (2 * u - v) + ph[1]) + 0.1 * Math.sin(T * (3 * u + v) + ph[2]);
+    const grain = n(u * 64, v * 64) - 0.5, streak = n(u * 64 * 0.5 + 9, v * 64 * 3) - 0.5;
+    const k = 0.9 + 0.2 * m + 0.07 * grain + 0.06 * streak;
+    return [Math.min(255, 104 * k), Math.min(255, 108 * k), Math.min(255, 100 * k)];
+  }, { repeat: [3, 2] });
+}
+
+// Dark oak boards along x: a tint for each board, streaky grain, a dark seam.
+function floorTexture() {
+  const W = 512, H = 512, n = noise2(41), r = rng(43), B = 16, bh = H / B;
+  const tint = Array.from({ length: B }, () => 0.78 + r() * 0.4), off = Array.from({ length: B }, () => Math.floor(r() * 64));
+  return dataTex(THREE, W, H, (x, y) => {
+    const b = Math.floor(y / bh), fy = y - b * bh;
+    const g = n((x / W) * 64 + off[b], y * 0.5 + b * 7) - 0.5, g2 = n((x / W) * 64 * 0.5 + off[b], b * 11 + fy * 0.3) - 0.5;
+    const seam = fy < 1.2 ? 0.35 : 1;
+    const k = tint[b] * (1 + 0.28 * g + 0.2 * g2) * seam;
+    return [Math.min(255, 52 * k), Math.min(255, 38 * k), Math.min(255, 28 * k)];
+  }, { repeat: [2, 1.2] });
 }
 
 // An original pixel poster in the four default WASM-4 colours: a rocket.
@@ -144,12 +182,12 @@ function labelText(text, w, h, o = {}) {
 function buildDesk(root) {
   const D = DIM.desk, w = D.x1 - D.x0, d = D.z1 - D.z0;
   const wood = canvasTex(THREE, woodTexture());
-  const top = new THREE.Mesh(new RoundedBoxGeometry(w, D.th, d, 2, 0.8), std(0xffffff, { map: wood, roughness: 0.55 }));
+  const top = new THREE.Mesh(new RoundedBoxGeometry(w, D.th, d, 2, 0.8), std(0xaaa299, { map: wood, roughness: 0.78 }));
   top.position.set((D.x0 + D.x1) / 2, -D.th / 2, (D.z0 + D.z1) / 2);
   top.name = 'deskTop';
   top.receiveShadow = true; top.castShadow = true;
   root.add(top);
-  const dark = std(0x4a2f1d, { roughness: 0.7 });
+  const dark = std(0x3a2a20, { roughness: 0.85 });
   // legs at the right, a drawer unit at the left
   for (const z of [D.z0 + 6, D.z1 - 6]) {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(5, D.legH, 5), dark);
@@ -157,7 +195,7 @@ function buildDesk(root) {
   }
   const unit = new THREE.Mesh(new THREE.BoxGeometry(44, D.legH, d - 8), dark);
   unit.position.set(D.x0 + 26, -D.th - D.legH / 2, (D.z0 + D.z1) / 2 - 2); root.add(unit);
-  const drawerM = std(0x6b4429, { roughness: 0.6 }), knobM = std(0xc9b58a, { metalness: 0.6, roughness: 0.35 });
+  const drawerM = std(0x56392a, { roughness: 0.8 }), knobM = std(0xa89a78, { metalness: 0.6, roughness: 0.5 });
   for (let i = 0; i < 3; i++) {
     const dr = new THREE.Mesh(new THREE.BoxGeometry(40, 20, 1.2), drawerM);
     dr.position.set(D.x0 + 26, -D.th - 12 - i * 22.5, D.z1 - 5.4); root.add(dr);
@@ -165,11 +203,11 @@ function buildDesk(root) {
     kb.position.set(D.x0 + 26, -D.th - 12 - i * 22.5, D.z1 - 4.1); root.add(kb);
   }
   // wall, skirting, floor
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(520, 300), std(0xffffff, { map: canvasTex(THREE, wallTexture(), { repeat: [6, 3.5] }), roughness: 0.92 }));
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(520, 300), std(0xffffff, { map: wallTexture(), roughness: 1 }));
   wall.position.set(0, 60, DIM.wallZ); wall.receiveShadow = true; wall.name = 'wall'; root.add(wall);
-  const skirt = new THREE.Mesh(new THREE.BoxGeometry(520, 10, 1.5), std(0xd9d2c4));
+  const skirt = new THREE.Mesh(new THREE.BoxGeometry(520, 10, 1.5), std(0x8d887e, { roughness: 0.9 }));
   skirt.position.set(0, -D.th - D.legH + 5, DIM.wallZ + 0.75); root.add(skirt);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(520, 300), std(0x2a211b, { roughness: 0.85 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(520, 300), std(0xffffff, { map: floorTexture(), roughness: 0.8 }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(0, -D.th - D.legH, 60); floor.receiveShadow = true; root.add(floor);
   // poster on the wall, right of the TV
   const pst = new THREE.Mesh(new THREE.PlaneGeometry(32, 40), new THREE.MeshStandardMaterial({ map: canvasTex(THREE, posterTexture()), roughness: 0.8 }));
@@ -182,7 +220,7 @@ function buildDesk(root) {
 // ----------------------------------------------------------------------- TV
 function buildTV(root) {
   const T = DIM.tv, g = new THREE.Group(); g.name = 'tv';
-  const cream = std(0xd9cdb4, { roughness: 0.5 }), cream2 = std(0xe6dcc8, { roughness: 0.45 });
+  const cream = std(0xc2b79d, { roughness: 0.72 }), cream2 = std(0xcfc4aa, { roughness: 0.68 });
   const cy = T.y0 + T.h / 2;
   // front shell: rounded rect with the square screen hole, bevelled
   const bv = 0.6, depth = 4;
@@ -222,14 +260,14 @@ function buildTV(root) {
   }
   const brand = new THREE.Mesh(new THREE.PlaneGeometry(13, 2.4), decal(canvasTex(THREE, labelText('TUBE · 160', 256, 48, { color: '#6b5f4c', font: 'bold 30px ui-sans-serif, system-ui, sans-serif' })), { transparent: true }));
   brand.position.set(0, 6.8, T.zFront + 0.04); g.add(brand);
-  const knobM = std(0x3b2f25, { roughness: 0.4 }), capM = std(0xb7ab92, { metalness: 0.5, roughness: 0.3 });
+  const knobM = std(0x3b2f25, { roughness: 0.6 }), capM = std(0x9d927c, { metalness: 0.5, roughness: 0.5 });
   for (const [x, r] of [[17, 1.9], [24.5, 1.5]]) {
     const k = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.08, 1.6, 24), knobM);
     k.rotation.x = Math.PI / 2; k.position.set(x, 7, T.zFront + 0.75); g.add(k);
     const c = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.45, r * 0.45, 0.3, 16), capM);
     c.rotation.x = Math.PI / 2; c.position.set(x, 7, T.zFront + 1.6); g.add(c);
   }
-  const led = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 8), new THREE.MeshStandardMaterial({ color: 0x113311, emissive: 0x33ff66, emissiveIntensity: 1.6 }));
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 8), new THREE.MeshStandardMaterial({ color: 0x113311, emissive: 0x33ff66, emissiveIntensity: 0.9 }));
   led.position.set(11.2, 7, T.zFront + 0.15); led.name = 'tvLed'; g.add(led);
   // feet
   const foot = std(0x2a2620);
@@ -241,7 +279,7 @@ function buildTV(root) {
   const top = cy + 1 + 21;
   const base = new THREE.Mesh(new THREE.SphereGeometry(3.4, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), std(0x2a2620, { roughness: 0.4 }));
   base.position.set(4, top, -24); g.add(base);
-  const rodM = std(0xcfd3d6, { metalness: 0.9, roughness: 0.25 });
+  const rodM = std(0xb8bcc0, { metalness: 0.8, roughness: 0.45 });
   for (const s of [-1, 1]) {
     const L = 30, rod = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, L, 8), rodM);
     const dir = new THREE.Vector3(s * 0.55, 1, -0.25).normalize();
@@ -259,10 +297,10 @@ function buildTV(root) {
 function buildConsole(root) {
   const C = DIM.console, g = new THREE.Group(); g.name = 'console';
   g.position.set(C.x, 0, C.z);
-  const body = new THREE.Mesh(new RoundedBoxGeometry(C.w, C.h, C.d, 3, 1.6), std(0xe8e3d8, { roughness: 0.45 }));
+  const body = new THREE.Mesh(new RoundedBoxGeometry(C.w, C.h, C.d, 3, 1.6), std(0xcdc7b9, { roughness: 0.66 }));
   body.position.y = C.h / 2; g.add(body);
   // slot housing on top, a black opening
-  const hous = new THREE.Mesh(new RoundedBoxGeometry(12.6, 1.6, 4.6, 2, 0.6), std(0x3a3640, { roughness: 0.5 }));
+  const hous = new THREE.Mesh(new RoundedBoxGeometry(12.6, 1.6, 4.6, 2, 0.6), std(0x34323a, { roughness: 0.65 }));
   hous.position.set(0, C.h + 0.6, -1); g.add(hous);
   const open = new THREE.Mesh(new THREE.PlaneGeometry(DIM.cart.w + 0.8, DIM.cart.t + 0.6), new THREE.MeshBasicMaterial({ color: 0x050505, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   open.rotation.x = -Math.PI / 2; open.position.set(0, C.h + 1.4 + 0.04, -1); g.add(open);
@@ -276,13 +314,13 @@ function buildConsole(root) {
   name.position.set(-6.4, C.h * 0.3, C.d / 2 + 0.04); g.add(name);
   // buttons (pick targets) and LED
   const btn = (x, color, kind) => {
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 1.2, 20), std(color, { roughness: 0.35 }));
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 1.2, 20), std(color, { roughness: 0.55 }));
     b.rotation.x = Math.PI / 2; b.position.set(x, C.h * 0.45, C.d / 2 + 0.3);
     b.userData.pick = { type: 'button', kind }; b.name = 'btn-' + kind; g.add(b);
     return b;
   };
   const bPower = btn(7, 0xc7473b, 'power'), bReset = btn(11.2, 0x8a8577, 'reset');
-  const led = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff3322, emissiveIntensity: 2 }));
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff3322, emissiveIntensity: 1.1 }));
   led.position.set(3.2, C.h * 0.62, C.d / 2 + 0.12); g.add(led);
   // a cable from the back to the TV
   const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(C.x + 8, 1, C.z - C.d / 2), new THREE.Vector3(C.x + 10, 0.6, C.z - C.d / 2 - 12), new THREE.Vector3(-26, 0.6, -20), new THREE.Vector3(-26, 8, -30)]);
@@ -301,7 +339,7 @@ function buildRack(root) {
   for (let r = 0; r < R.rows; r++) { const h = 1.2 + r * R.dy; sh.lineTo(r * R.dz, h); sh.lineTo((r + 1) * R.dz, h); }
   sh.lineTo(R.rows * R.dz, 0); sh.lineTo(0, 0);
   const geo = new THREE.ExtrudeGeometry(sh, { depth: W, bevelEnabled: false });
-  const rack = new THREE.Mesh(geo, std(0x5b3c5e, { roughness: 0.5 }));
+  const rack = new THREE.Mesh(geo, std(0x4d463f, { roughness: 0.82 }));
   rack.rotation.y = Math.PI / 2;
   rack.position.set(R.x - W / 2, 0, R.z + R.dz / 2);
   rack.name = 'rack'; root.add(shadow(rack));
@@ -316,7 +354,7 @@ function buildRack(root) {
 // --------------------------------------------------------------------- lamp
 function buildLamp(root) {
   const g = new THREE.Group(); g.name = 'lamp';
-  const metal = std(0x2c5d54, { roughness: 0.35, metalness: 0.3 }), chrome = std(0xd0d0d0, { metalness: 0.9, roughness: 0.25 });
+  const metal = std(0x2b4a43, { roughness: 0.55, metalness: 0.25 }), chrome = std(0xa8aaac, { metalness: 0.8, roughness: 0.45 });
   const bx = -74, bz = -36;
   const base = new THREE.Mesh(new THREE.CylinderGeometry(6, 6.6, 1.8, 28), metal); base.position.set(bx, 0.9, bz); g.add(base);
   const j1 = new THREE.Vector3(bx, 1.8, bz), j2 = new THREE.Vector3(bx + 6, 36, bz + 6), j3 = new THREE.Vector3(bx + 26, 44, bz + 22);
@@ -328,15 +366,15 @@ function buildLamp(root) {
   arm(j1, j2); arm(j2, j3);
   for (const j of [j2, j3]) { const s = new THREE.Mesh(new THREE.SphereGeometry(1.2, 12, 8), metal); s.position.copy(j); g.add(s); }
   const aim = new THREE.Vector3(-34, 0, 10);
-  const head = new THREE.Mesh(new THREE.ConeGeometry(6, 9, 28, 1, true), new THREE.MeshStandardMaterial({ color: 0x2c5d54, roughness: 0.35, metalness: 0.3, side: THREE.DoubleSide }));
+  const head = new THREE.Mesh(new THREE.ConeGeometry(6, 9, 28, 1, true), new THREE.MeshStandardMaterial({ color: 0x2b4a43, roughness: 0.55, metalness: 0.25, side: THREE.DoubleSide }));
   const hd = aim.clone().sub(j3).normalize();
   head.position.copy(j3).addScaledVector(hd, 3.5);
   head.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), hd); g.add(head);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(2.2, 16, 10), new THREE.MeshStandardMaterial({ color: 0xfff1d0, emissive: 0xffd9a0, emissiveIntensity: 2.2 }));
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(2.2, 16, 10), new THREE.MeshStandardMaterial({ color: 0xfff1d0, emissive: 0xffc888, emissiveIntensity: 1.3 }));
   bulb.position.copy(j3).addScaledVector(hd, 6); g.add(bulb);
   shadow(g); bulb.castShadow = false; head.castShadow = true;
   root.add(g);
-  const spot = new THREE.SpotLight(0xffd3a0, 7, 0, 0.78, 0.55, 0);
+  const spot = new THREE.SpotLight(0xffc48a, LOOK.lamp, 0, 0.78, 0.7, 0);
   spot.position.copy(j3).addScaledVector(hd, 6.5);
   spot.target.position.copy(aim);
   spot.castShadow = true;
@@ -355,7 +393,7 @@ export const KEYPOINTS = {
 
 export function buildRoom() {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x10161b);
+  scene.background = new THREE.Color(0x07090a);
   const root = new THREE.Group(); scene.add(root);
   const desk = buildDesk(root);
   const tv = buildTV(root);
@@ -363,14 +401,20 @@ export function buildRoom() {
   const rack = buildRack(root);
   const lamp = buildLamp(root);
   const props = buildProps(root);
-  // r160 lights are physical: a diffuse surface gets intensity / pi
-  const hemi = new THREE.HemisphereLight(0xa8b8d8, 0x3a2a1e, 1.3);
-  const fill = new THREE.DirectionalLight(0xdfe6ff, 1.3);
-  fill.position.set(60, 120, 160);
-  const glow = new THREE.PointLight(0x9fe0b0, 0, 130, 0);
+  // a dim room: a faint cool ambient, two warm ceiling cans that wash the
+  // wall (no shadows; they fall off with distance), the lamp, and the
+  // screen light, which view3d.js tints and scales each frame
+  const hemi = new THREE.HemisphereLight(0x8d9bb5, 0x2a1f18, LOOK.hemi);
+  const cans = [[-62, 56], [66, 62]].map(([x, y]) => {
+    const c = new THREE.SpotLight(0xffc68c, LOOK.can, 340, 0.85, 0.95, 2);
+    c.position.set(x * 0.8, 170, -4); c.target.position.set(x, y, DIM.wallZ);
+    scene.add(c, c.target);
+    return c;
+  });
+  const glow = new THREE.PointLight(0x9fe0b0, 0, LOOK.glowDist, LOOK.glowDecay);
   glow.position.set(0, DIM.tv.holeY, DIM.tv.zFront + 14);
-  scene.add(hemi, fill, glow);
-  return { scene, root, desk, tv, con, rack, lamp, props, lights: { hemi, fill, glow, spot: lamp.spot } };
+  scene.add(hemi, glow);
+  return { scene, root, desk, tv, con, rack, lamp, props, lights: { hemi, cans, glow, spot: lamp.spot } };
 }
 
 // ------------------------------------------------------------------ framing

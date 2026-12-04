@@ -404,6 +404,13 @@ async function sceneTest() {
   const kx = R.props.keyboard.keys.get('KeyX');
   ok(kx.position.y < kx.userData.rest - 0.4, 'scene: a pressed key goes down');
   ok(props.capStyle('ArrowLeft').bg !== props.capStyle('KeyQ').bg && props.capStyle('KeyX').bg === props.capStyle('KeyZ').bg, 'scene: game keys have their own colours');
+  // a calm room: dim ambient, an exposure below 1, a screen light that falls off
+  const LK = room.LOOK;
+  ok(LK && LK.exposure <= 1 && LK.hemi <= 0.4 && LK.env <= 0.1, `scene: dim look (exposure ${LK.exposure}, ambient ${LK.hemi}, env ${LK.env})`);
+  ok(R.lights.hemi.intensity === LK.hemi && R.lights.glow.decay === 2 && R.lights.glow.distance > 0 && R.lights.cans.length === 2 && R.lights.cans.every(c => !c.castShadow && c.decay === 2), 'scene: the screen and the ceiling cans fall off with distance');
+  ok(!R.scene.children.some(o => o.isDirectionalLight), 'scene: no flat directional fill light');
+  const wallM = R.scene.getObjectByName('wall').material;
+  ok(wallM.map && wallM.map.image && wallM.map.image.data.length > 0 && wallM.roughness >= 0.9, 'scene: the wall is matt with a pixel texture');
   const src = read('props.js').toString() + read('room.js').toString();
   ok(!/coca|pepsi|sprite|fanta|dr\.? ?pepper|mountain dew|red ?bull|monster/i.test(src), 'scene: no drink brand names');
   for (const aspect of [16 / 9, 4 / 3, 1, 9 / 19.5]) {
