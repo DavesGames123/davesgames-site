@@ -24,7 +24,8 @@
 //    body ........ mahogany apron with a brass bead, four turned legs on a
 //                  plinth frame, a dark rug on a plank floor (room hint)
 //    light ....... a three-shade lamp; three spots (one casts shadows on
-//                  a phone), PCF shadows, a shadow camera fitted to the
+//                  a phone), PCSS soft shadows on a desktop (PCF on a phone;
+//                  V.setShadows switches or turns them off), a shadow camera fitted to the
 //                  table (focus), a small bias; a contact shadow (an
 //                  ambient occlusion disc, function contactShadows) under
 //                  each ball touches its contact point
@@ -47,6 +48,7 @@
 //    V.setBalls(list)      list: [{ n, x, y, q, drop: { p, hx, hy } }]
 //    V.setCue({ x, y, phi, a, b, back, alpha }, S)   or null
 //    V.setOverlay({ aim, ghost, arrows: [{ from, vec, m }] })
+//    V.setShadows({ mode: 'pcss' | 'pcf' | 'off', size })  V.shadow {mode,size}
 //    V.camMode(mode) 'auto' | 'broadcast' | 'behind' | 'overhead' | 'free'
 //    V.focus({ phase, cx, cy, phi })   V.update(dt)   V.onUserOrbit
 //    V.table, V.contact, V.arrows, V.cuePose   (read by the tests)
@@ -313,6 +315,77 @@ export function buildTableGroup(T, mats, phone) {
   return grp;
 }
 
+
+// ── soft lamp shadows: PCSS (percentage-closer soft shadows) ────────────────
+// Why PCSS and not VSMShadowMap: on r160 VSM light-bleeds where casters
+// overlap (a ball over a rail), shows acne on lit curved receivers and needs
+// a blur pass per spot, so it costs more on the desktop than it gives. PCSS
+// is one patched branch of the stock getShadow: a blocker search, a penumbra
+// width from (receiver - blocker) / blocker, then a rotated Vogel-disc filter
+// of that width. The gap under a ball is about zero at contact, so the edge
+// is sharp there and widens away from it. It patches the PCFSoftShadowMap
+// branch only; the stock PCFShadowMap (the phone path) is not touched.
+const PCSS_NEAR = 0.55, PCSS_FAR = 1.35;
+const PCSS_BRANCH = `
+			float pcssLin( float d ) { return ${PCSS_NEAR.toFixed(3)} * ${PCSS_FAR.toFixed(3)} / ( ${PCSS_FAR.toFixed(3)} - d * ${(PCSS_FAR - PCSS_NEAR).toFixed(3)} ); }
+			float pcssNoise = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.2831853;
+			float pcssZr = pcssLin( shadowCoord.z );
+			float pcssSum = 0.0, pcssN = 0.0;
+			for ( int i = 0; i < 12; i ++ ) {
+				float r = sqrt( ( float( i ) + 0.5 ) / 12.0 ), a = float( i ) * 2.39996323 + pcssNoise;
+				vec2 o = vec2( cos( a ), sin( a ) ) * r * 0.012;
+				float dd = unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy + o ) );
+				if ( dd < shadowCoord.z ) { pcssSum += pcssLin( dd ); pcssN += 1.0; }
+			}
+			if ( pcssN < 0.5 ) {
+				shadow = 1.0;
+			} else {
+				float zb = pcssSum / pcssN;
+				float w = clamp( ( pcssZr - zb ) / zb * 0.04, 0.0006, 0.012 );
+				float lit = 0.0;
+				for ( int i = 0; i < 20; i ++ ) {
+					float r = sqrt( ( float( i ) + 0.5 ) / 20.0 ), a = float( i ) * 2.39996323 + pcssNoise;
+					lit += texture2DCompare( shadowMap, shadowCoord.xy + vec2( cos( a ), sin( a ) ) * r * w, shadowCoord.z );
+				}
+				shadow = lit / 20.0;
+			}
+`;
+let chunkOrig = null;
+function patchPCSS() {
+  if (chunkOrig !== null) return true;
+  const C = THREE.ShaderChunk, src = C.shadowmap_pars_fragment;
+  const a = src.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )');
+  const b = src.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )', a);
+  if (!src || a < 0 || b < 0) return false;            // a different three: keep the stock PCF_SOFT
+  chunkOrig = src;
+  C.shadowmap_pars_fragment = src.slice(0, a) + '#elif defined( SHADOWMAP_TYPE_PCF_SOFT )' + PCSS_BRANCH + '\t\t' + src.slice(b);
+  return true;
+}
+function unpatchPCSS() { if (chunkOrig !== null) { THREE.ShaderChunk.shadowmap_pars_fragment = chunkOrig; chunkOrig = null; } }
+
+// Which lights cast, at what map size: one place, so a quality switch can call it.
+//   mode 'pcss' (soft, desktop default) | 'pcf' (the stock filter, phone default) | 'off'
+//   size  the shadow map side in pixels (the lights that cast keep their cameras)
+function applyShadowSettings(renderer, scene, lights, phone, { mode, size } = {}) {
+  mode = mode || (phone ? 'pcf' : 'pcss');
+  if (mode === 'pcss' && !patchPCSS()) mode = 'pcf';
+  const ms = size || (phone ? 1024 : 2048);
+  renderer.shadowMap.enabled = mode !== 'off';
+  renderer.shadowMap.type = mode === 'pcss' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  lights.forEach((L, k) => {
+    const wants = mode !== 'off' && (!phone || k === 1);
+    if (L.castShadow !== wants) L.castShadow = wants;
+    if (wants && L.shadow.mapSize.x !== ms) {
+      L.shadow.mapSize.set(ms, ms);
+      if (L.shadow.map) { L.shadow.map.dispose(); L.shadow.map = null; }
+    }
+    if (!wants && L.shadow.map) { L.shadow.map.dispose(); L.shadow.map = null; }
+  });
+  // the program key holds the shadow type and the shadow count: rebuild
+  scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+  return { mode, size: ms };
+}
+
 // A three-shade billiard lamp: a dark metal bar, three cone shades with warm
 // bulbs, a spot light under each. Shadows: the shadow camera fits the table
 // (focus), PCF with a small radius (the bulb size), a small bias.
@@ -334,12 +407,12 @@ function buildLamp(scene, phone) {
     const shadow = !phone || k === 1;
     L.castShadow = shadow;
     if (shadow) {
-      const ms = phone ? 1024 : 2048;
+      const ms = phone ? 1024 : 2048;          // applyShadowSettings sets these again
       L.shadow.mapSize.set(ms, ms);
       // the shadow camera covers the table, not the room: three lights share
       // it on a desktop (0.8 of the cone each), one light on a phone (all of it)
       L.shadow.focus = phone ? 1 : 0.8;
-      L.shadow.camera.near = 0.55; L.shadow.camera.far = 1.35;
+      L.shadow.camera.near = PCSS_NEAR; L.shadow.camera.far = PCSS_FAR;
       L.shadow.bias = -0.00012; L.shadow.normalBias = 0.0006;
       L.shadow.radius = phone ? 2 : 3;
     }
@@ -432,7 +505,7 @@ export function createScene(canvas, T, { phone = false } = {}) {
   } catch (e) { return null; }
   if (!renderer.getContext()) return null;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;      // PCF takes shadow.radius (PCFSoft does not)
+  renderer.shadowMap.type = THREE.PCFShadowMap;      // the phone path; applyShadowSettings below picks PCSS on a desktop
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.85;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -645,6 +718,14 @@ export function createScene(canvas, T, { phone = false } = {}) {
     if (!ray.ray.intersectPlane(plane, hit)) return null;
     return { x: hit.x, y: -hit.z };
   };
-  V.dispose = () => { if (envTex) envTex.dispose(); renderer.dispose(); };
+  // shadow settings for a quality switch (unit 3): V.setShadows({ mode: 'pcss' | 'pcf' | 'off', size })
+  V.shadow = { mode: 'pcf', size: 0 };
+  V.setShadows = o => { V.shadow = applyShadowSettings(renderer, scene, lights, phone, o); return V.shadow; };
+  V.setShadows();
+  V.dispose = () => {
+    for (const L of lights) if (L.shadow && L.shadow.map) { L.shadow.map.dispose(); L.shadow.map = null; }
+    unpatchPCSS();
+    if (envTex) envTex.dispose(); renderer.dispose();
+  };
   return V;
 }
