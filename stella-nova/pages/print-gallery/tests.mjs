@@ -153,7 +153,7 @@ section('shader');
   const miss = listed.filter(n => !decl.has(n) && n !== 'uTime');
   ok(!miss.length, `every uniform the wrapper sets is declared (${listed.length})` + (miss.length ? ': ' + miss.join(',') : ''));
   ok(!/texture2D|gl_FragColor|varying |attribute /.test(FRAG), 'no GLSL ES 1.00 forms');
-  ok(FRAG.includes('uL * 0.25') && FRAG.includes('mod(kf, 4.0)'), 'the shader uses q = r^(1/4) and four ring kinds, like engine.js');
+  ok(FRAG.includes('uL * 0.25') && !FRAG.includes('mod(kf, 4.0)'), 'the shader uses q = r^(1/4), like engine.js, and one texture for every ring kind');
   ok(FRAG.includes('-uT * uL / TAU'), 'the shader uses alpha = 1 - i t L/(2 pi), like engine.js');
   const g = spawnSync('glslangValidator', ['--version'], { encoding: 'utf8' });
   if (g.error) console.log('  skip glslangValidator not installed');
@@ -165,6 +165,78 @@ section('shader');
     ok(r1.status === 0 && r2.status === 0, 'glslangValidator accepts the fragment and vertex shaders' + (r1.status ? ': ' + r1.stdout.slice(0, 300) : ''));
     fs.rmSync(d, { recursive: true, force: true });
   }
+}
+
+// ---- texture ---------------------------------------------------------------------------------
+section('texture');
+{
+  const fs = await import('node:fs');
+  const tp = path.join(HERE, 'img/gallery.jpg');
+  ok(fs.existsSync(tp), 'texture file exists: img/gallery.jpg');
+  const jb = fs.readFileSync(tp);
+  ok(jb.length < 400 * 1024, `texture is under 400 KB (${(jb.length / 1024).toFixed(0)} KB)`);
+  let comps = 0, w = 0, h = 0;                                   // the JPEG SOF marker: components, size
+  for (let i = 2; i + 9 < jb.length;) {
+    if (jb[i] !== 0xff) { i++; continue; }
+    const m = jb[i + 1], len = jb.readUInt16BE(i + 2);
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) { h = jb.readUInt16BE(i + 5); w = jb.readUInt16BE(i + 7); comps = jb[i + 9]; break; }
+    i += 2 + len;
+  }
+  ok(comps === 1 && w === 2048 && h === 2048, `texture is greyscale (1 JPEG component), ${w} x ${h}`);
+
+  // the CPU path samples the texture: a synthetic ramp g(x) = x, 256 wide
+  const ramp = new Uint8Array(256 * 256); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) ramp[y * 256 + x] = x;
+  E.setTexture(ramp, 256, 256);
+  // pixel (x, y) maps to p = ring(z); recompute the expectation from the same engine map
+  const P = { t: 0.4, r: E.R_ESCHER, s: 0.1, scale: 90 }, W = 64, H = 48, img = new Uint8ClampedArray(W * H * 4);
+  E.paintRows(img, W, H, 0, H, P);
+  let bad = 0, n = 0, maxd = 0;
+  for (let y = 4; y < H; y += 5) for (let x = 3; x < W; x += 7) {
+    const d = E.twisted([(x + 0.5 - W / 2) / P.scale, (H / 2 - y - 0.5) / P.scale], P.t, P.r, P.s), c = Math.max(Math.abs(d.p[0]), Math.abs(d.p[1]));
+    if (c > 0.97 || c < 0.27) continue;                          // the dark frame lines are drawn on top
+    const u = d.p[0] * 0.5 + 0.5, want = Math.min(255, Math.max(0, u * 256 - 0.5)), got = img[(y * W + x) * 4];
+    n++; maxd = Math.max(maxd, Math.abs(got - want)); if (Math.abs(got - want) > 6 || got !== img[(y * W + x) * 4 + 1]) bad++;   // 6: the mip blend at a coarse pixel
+  }
+  ok(n > 20 && bad === 0, `CPU path samples the texture: ${n} pixels equal the ramp value at uv.x = p.x/2 + 0.5 (max diff ${maxd.toFixed(1)} grey levels)`);
+  // exact values at a fine pixel size: uv (0.25, 0.75) of a ramp is x = 0.25 * 256 - 0.5
+  ok(near(E.sampleTexture([-0.5, -0.5], 0), 0.25 * 256 - 0.5, 1e-6), 'sampleTexture([-0.5, -0.5]) = ramp value at uv (0.25, 0.75), top-down');
+  const col = new Uint8Array(256 * 256); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) col[y * 256 + x] = y;
+  E.setTexture(col, 256, 256);
+  ok(near(E.sampleTexture([0, 0.5], 0), 0.25 * 256 - 0.5, 1e-6) && near(E.sampleTexture([0, 1.2], 0), 0, 1e-6), 'the image is top-down (p.y = +0.5 is row 0.25) and the edge clamps');
+
+  // the real texture, decoded by ImageMagick to raw grey bytes
+  const r = spawnSync('magick', [tp, '-depth', '8', 'gray:-'], { maxBuffer: 1 << 28 });
+  if (r.error || r.status !== 0) console.log('  skip magick not available: real texture decode');
+  else {
+    const g = new Uint8Array(r.stdout);
+    ok(g.length === 2048 * 2048, `magick decodes ${g.length} grey bytes`);
+    E.setTexture(g, 2048, 2048);
+    let s = 0, mn = 255, mx = 0; for (let i = 0; i < g.length; i += 97) { s += g[i]; mn = Math.min(mn, g[i]); mx = Math.max(mx, g[i]); }
+    ok(mx - mn > 150, `the real texture has contrast (grey ${mn} to ${mx})`);
+    const W2 = 80, H2 = 50, im2 = new Uint8ClampedArray(W2 * H2 * 4), P2 = { t: 0, r: E.R_ESCHER, s: 0, scale: 40 };
+    E.paintRows(im2, W2, H2, 0, H2, P2);
+    let m2 = 0, n2 = 0;
+    for (let y = 2; y < H2; y += 6) for (let x = 2; x < W2; x += 6) {
+      const d = E.twisted([(x + 0.5 - W2 / 2) / P2.scale, (H2 / 2 - y - 0.5) / P2.scale], 0, E.R_ESCHER, 0), c = Math.max(Math.abs(d.p[0]), Math.abs(d.p[1]));
+      if (c > 0.97 || c < 0.27) continue;
+      const wp = Math.hypot(d.p[0], d.p[1]) / (Math.hypot((x + 0.5 - W2 / 2) / P2.scale, (H2 / 2 - y - 0.5) / P2.scale) * P2.scale);
+      const want = E.sampleTexture(d.p, wp); n2++; m2 = Math.max(m2, Math.abs(im2[(y * W2 + x) * 4] - want));
+    }
+    ok(n2 > 10 && m2 <= 0.51, `paintRows with the real texture equals sampleTexture (${n2} pixels, max diff ${m2.toFixed(2)})`);
+    // seamless recursion: the picture inside the hole is the picture at 1/4 scale (the same grey at p and at p/4 + the centre of the hole)
+    const a = E.sampleTexture([0.5, 0.3], 0), b = E.sampleTexture([0.5 / 4, 0.3 / 4], 0);
+    ok(Math.abs(a - b) < 60, `the hole holds a 1/4 copy of the picture (grey ${a.toFixed(0)} vs ${b.toFixed(0)} at 1/4 scale)`);
+  }
+  E.setTexture(new Uint8Array([200]), 1, 1);                     // leave a plain texture for the page groups
+
+  const sh = fs.readFileSync(path.join(HERE, 'shader.js'), 'utf8'), sv = fs.readFileSync(path.join(HERE, 'saver.js'), 'utf8');
+  ok(/uniform sampler2D uTex/.test(FRAG) && /textureLod\(uTex/.test(FRAG) && FRAG.includes('0.5 * uPhotoK + 0.5'), 'shader.js samples uTex with textureLod at uv = p/2 + 1/2');
+  ok(/texImage2D/.test(sh) && /generateMipmap/.test(sh) && /LINEAR_MIPMAP_LINEAR/.test(sh) && /CLAMP_TO_EDGE/.test(sh) && /loadTexture\(\)/.test(sh), 'shader.js uploads the texture: texImage2D, generateMipmap, LINEAR_MIPMAP_LINEAR, CLAMP_TO_EDGE');
+  ok(!/ringB|ringH|ringP|ringG|const RING/.test(sh + fs.readFileSync(path.join(HERE, 'engine.js'), 'utf8') + sv), 'the procedural ring painters are gone');
+  ok(/E\.paintRows/.test(sv) && /new Gl\(canvas\)/.test(sv), 'saver.js uses the Gl texture path and the CPU paintRows (same texture)');
+
+  const cr = fs.readFileSync(path.join(HERE, 'CREDITS.md'), 'utf8');
+  ok(/https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test(cr) && /Anders Beer Wilse/.test(cr) && /No known copyright restrictions|public domain|CC0|CC BY/i.test(cr), 'CREDITS.md names the source URL, the author and a licence');
 }
 
 // ---- page -------------------------------------------------------------------------------------
