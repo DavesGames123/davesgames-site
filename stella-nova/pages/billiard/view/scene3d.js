@@ -32,6 +32,9 @@
 //                  fingerprints and smudges (artwork/ball-smudge-rough.jpg,
 //                  ambientCG Fingerprints 003 and Surface Imperfections
 //                  003), offset per ball so no two look the same
+//    reflections . a PMREM of a small procedural room (buildEnvironment):
+//                  balls (phenolic clearcoat) and rails reflect the lamp;
+//                  the felt has no envMap and envMapIntensity 0
 //    cue ......... core/cue.js cuePose: lifted over the rail and the
 //                  balls, the tip on the ball face, a bridge under it
 //    overlays .... the aim line, the ghost ball, and the arrows of v and a,
@@ -393,6 +396,35 @@ function contactShadows(scene, R) {
   return out;
 }
 
+// The room the balls and rails reflect: a small procedural scene (a ceiling, four
+// dark walls, three emissive lamp shades over the table, a dim window) turned
+// into a PMREM cube by PMREMGenerator.fromScene. The generator and the temp
+// scene are disposed here; only the texture stays (V.dispose frees it).
+// Phone: a 64 px cube (desktop 128 px), built once. null if the build fails.
+function buildEnvironment(renderer, phone) {
+  let gen = null;
+  const room = new THREE.Scene(), disposables = [];
+  try {
+    const mk = (geo, mat) => { disposables.push(geo, mat); return new THREE.Mesh(geo, mat); };
+    const shell = mk(new THREE.BoxGeometry(8, 3.2, 8), new THREE.MeshBasicMaterial({ color: 0x2a211b, side: THREE.BackSide }));
+    shell.position.y = 1.0; room.add(shell);
+    const ceil = mk(new THREE.PlaneGeometry(8, 8), new THREE.MeshBasicMaterial({ color: 0x4a4038 }));
+    ceil.rotation.x = Math.PI / 2; ceil.position.y = 2.5; room.add(ceil);
+    const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.9, 0.72).multiplyScalar(14) });
+    disposables.push(lampMat);
+    for (const x of [-0.55, 0, 0.55]) {            // the three shades of buildLamp, seen from below
+      const g = new THREE.CircleGeometry(0.17, 24); disposables.push(g);
+      const d = new THREE.Mesh(g, lampMat); d.rotation.x = Math.PI / 2; d.position.set(x, 1.0, 0); room.add(d);
+    }
+    const win = mk(new THREE.PlaneGeometry(1.6, 1.0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 0.7, 1).multiplyScalar(1.4) }));
+    win.position.set(-3.9, 1.3, -0.5); win.rotation.y = Math.PI / 2; room.add(win);
+    gen = new THREE.PMREMGenerator(renderer);
+    const rt = gen.fromScene(room, 0.02, 0.1, 30, phone ? 64 : 128);
+    return rt.texture;
+  } catch (e) { return null; }
+  finally { if (gen) gen.dispose(); for (const d of disposables) d.dispose(); room.clear(); }
+}
+
 export function createScene(canvas, T, { phone = false } = {}) {
   let renderer;
   try {
@@ -414,6 +446,7 @@ export function createScene(canvas, T, { phone = false } = {}) {
   controls.minDistance = 0.5; controls.maxDistance = 6.5; controls.maxPolarAngle = 1.42;
   controls.target.set(0, 0, 0);
 
+  const envTex = buildEnvironment(renderer, phone);   // null: no reflections, the page still draws
   const loader = new THREE.TextureLoader();
   const tex = (base, f, srgb = true, rep = [1, 1]) => {
     try {
@@ -428,7 +461,7 @@ export function createScene(canvas, T, { phone = false } = {}) {
   const FELT = 1 / 0.3;
   const feltMap = tex(ART, 'felt-color.jpg', true, [FELT, FELT]), feltN = tex(ART, 'felt-normal.jpg', false, [FELT, FELT]);
   const feltMaterial = (color) => new THREE.MeshPhysicalMaterial({
-    color, map: feltMap, normalMap: feltN, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.94,
+    color, envMap: null, envMapIntensity: 0, map: feltMap, normalMap: feltN, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.94,
     sheen: 0.35, sheenRoughness: 0.75, sheenColor: new THREE.Color(0x2a6e4c), anisotropy: 0.2, anisotropyRotation: 0,
   });
   const rose = (rep) => new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: tex(TEX, 'rosewood-color.jpg', true, rep), normalMap: tex(TEX, 'rosewood-normal.jpg', false, rep), roughnessMap: tex(TEX, 'rosewood-rough.jpg', false, rep), roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.08 });
@@ -452,6 +485,8 @@ export function createScene(canvas, T, { phone = false } = {}) {
     maple: new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex(TEX, 'maple-color.jpg', true, [6, 0.2]), roughness: 0.4 }),
     ebony: new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex(TEX, 'ebony-color.jpg', true, [4, 0.2]), roughness: 0.35 }),
   };
+  // the room reflects in the rails, the pearl, the brass and the leather; never in the felt
+  if (envTex) for (const [k, i] of [['wood', 0.9], ['apron', 0.5], ['leather', 0.4], ['pearl', 0.8], ['brass', 0.7]]) { mats[k].envMap = envTex; mats[k].envMapIntensity = i; }
   const table = buildTableGroup(T, mats, phone);
   scene.add(table);
   const { lights, body: lampBody } = buildLamp(scene, phone);
@@ -467,7 +502,7 @@ export function createScene(canvas, T, { phone = false } = {}) {
     const map = ballTexture(n);
     const rough = smudge ? smudge.clone() : null;
     if (rough) { rough.offset.set(rng(), rng()); rough.needsUpdate = true; }
-    const mat = new THREE.MeshPhysicalMaterial({ color: map ? 0xffffff : ballColor(n), map, roughness: 0.32, roughnessMap: rough, clearcoat: 1, clearcoatRoughness: 0.16, clearcoatRoughnessMap: rough });
+    const mat = new THREE.MeshPhysicalMaterial({ color: map ? 0xffffff : ballColor(n), map, roughness: 0.28, roughnessMap: rough, clearcoat: 1, clearcoatRoughness: 0.07, clearcoatRoughnessMap: rough, envMap: envTex, envMapIntensity: 1.3 });   // phenolic resin: a sharp lamp highlight
     const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; m.visible = false; m.name = 'ball-' + n;
     scene.add(m); balls.push(m);
   }
@@ -610,6 +645,6 @@ export function createScene(canvas, T, { phone = false } = {}) {
     if (!ray.ray.intersectPlane(plane, hit)) return null;
     return { x: hit.x, y: -hit.z };
   };
-  V.dispose = () => { renderer.dispose(); };
+  V.dispose = () => { if (envTex) envTex.dispose(); renderer.dispose(); };
   return V;
 }

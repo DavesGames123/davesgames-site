@@ -138,6 +138,19 @@ ok(cueN > 50 && cueWorst >= 0, 'cue: the 3D cue (core/cue.js pose) clears every 
     'shadows: the shadow cameras cover the whole cloth; texel and bias are about 1 mm at the bed; the contact disc covers the gap the bias leaves under the ball',
     `${casters.length} casters, ${covered}/${total} cloth points, texel ${(texel * 1000).toFixed(2)} mm, bias ${biasMm.toFixed(2)} mm + normal bias ${nbMm.toFixed(2)} mm, gap radius ${(gapR * 1000).toFixed(1)} mm, disc radius ${(discR * 1000).toFixed(1)} mm`);
 }
+// ── the environment ──────────────────────────────────────────────────────────
+{
+  const mats = new Map(); V.scene.traverse(o => { if (o.isMesh && o.material && !Array.isArray(o.material)) mats.set(o.material, o); });
+  const ball = V.scene.getObjectByName('ball-3').material;
+  const feltMats = [...mats.keys()].filter(m => m.map && /felt-color/.test(m.map.userData.url || ''));
+  const rails = [...mats.keys()].filter(m => m.map && /rosewood-color/.test(m.map.userData.url || ''));
+  const envOf = m => m.envMap || V.scene.environment;
+  ok(!!ball.envMap && ball.clearcoat === 1 && ball.clearcoatRoughness <= 0.1, 'environment: balls have a PMREM envMap and a sharp clearcoat', `clearcoatRoughness ${ball.clearcoatRoughness}, envMap ${ball.envMap && ball.envMap.isTexture}`);
+  ok(rails.length >= 1 && rails.every(m => envOf(m) && m.clearcoat === 1), 'environment: the rail clearcoat reflects the room', `${rails.length} rail materials`);
+  ok(feltMats.length >= 1 && feltMats.every(m => !m.envMap && m.envMapIntensity === 0 && !V.scene.environment), 'environment: the felt has no envMap and envMapIntensity 0', `${feltMats.length} felt materials`);
+  ok(ball.envMap === rails[0].envMap, 'environment: balls and rails share one PMREM texture (the generator and temp room are disposed)');
+}
+
 // ── the look ────────────────────────────────────────────────────────────────
 {
   const cloth = V.table.getObjectByName('cloth').material, ball = V.balls[3].material;
