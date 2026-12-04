@@ -342,7 +342,20 @@ function shapeToStarter(s, tone) {
   if (s.t === 'circle') return { tone, type: 'circle', cx: s.cx, cy: s.cy, r: s.r };
   return { tone, type: 'path', d: shapeD(s) };
 }
-export function exportStyleJson(params, icons) {
+const DEFAULT_CONTEXT = {
+  font: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", radius: 10, brand: '#3D4FE0', onBrand: '#FFFFFF',
+  surface: '#FFFFFF', sidebar: '#F4F5F8', text: '#1B1F27', border: '#E3E6EC',
+  surfaceDark: '#12151C', sidebarDark: '#181C25', textDark: '#E6E8EE', borderDark: '#2A303C',
+};
+// style.context: the design tokens of the mock interface the style is sampled on. Brand follows the editor colour.
+function buildContext(p, base) {
+  const brand = p.style === 'glossy' ? (p.palette[0] || p.tone1) : p.tone1;
+  const ctx = { ...DEFAULT_CONTEXT, ...(base || {}) };
+  if (HEX.test(brand)) ctx.brand = brand.slice(0, 7);
+  return ctx;
+}
+
+export function exportStyleJson(params, icons, context) {
   const p = { ...defaultParams(params && params.style), ...(params || {}) };
   const tones = TONES[p.style];
   const paint = PAINT[p.style] || 'fill';
@@ -363,6 +376,7 @@ export function exportStyleJson(params, icons) {
   style.palette = { light: mk('light'), dark: mk('dark') };
   style.sizes = p.style === 'glossy' ? [48, 64, 96] : [16, 20, 24];
   style.darkMode = 'class';
+  style.context = buildContext(p, context);
   const out = {
     name: p.style === 'handdrawn' ? 'hand-drawn' : p.style,
     package: { name: `@forge/${p.style}` },

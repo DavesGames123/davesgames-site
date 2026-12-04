@@ -226,7 +226,7 @@ export function buildExport(kind) {
     case 'single': return { filename: ic.name + '.svg', mime: 'image/svg+xml', text: asText(exportSingle(ic, p)) };
     case 'sprite': return { filename: 'sprite.svg', mime: 'image/svg+xml', text: asText(exportSprite(icons, p)) };
     case 'css': return { filename: 'icons.css', mime: 'text/css', text: asText(exportCss(icons, p)) };
-    case 'json': return { filename: 'icon-style.json', mime: 'application/json', text: asText(exportStyleJson(p, icons)) };
+    case 'json': return { filename: 'icon-style.json', mime: 'application/json', text: asText(exportStyleJson(p, icons, ((state.starters[state.style] || {}).style || {}).context)) };
     case 'react': return { filename: 'Icon.jsx', mime: 'text/javascript', text: asText(exportReact(icons, p)) };
   }
   return null;
