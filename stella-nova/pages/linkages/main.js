@@ -118,7 +118,7 @@ const ABOUT = {
   hoeckens: [
     ['The ratios', 'Ground 2, crank 1, coupler half AB 2.5, rocker 2.5, and P at 5 along the coupler: 2 : 1 : 2.5 : 2.5, as given by METU OCW (Example 4.9) and Wikipedia ("Chebyshev lambda linkage"). K. Hoecken, 1926, is cited by Wikipedia; we did not read it.'],
     ['How straight', 'Computed here: for 238° of the crank (66% of the turn) P is within 1.0% of the longest link, 5 units, of a line 187 mm long. The whole turn, with the return loop, is 14.8% off a line.'],
-    ['A walking foot', 'P is straight on its way along the ground and lifts on the way back, so the lambda form is used for the foot of a walking machine.'],
+    ['A stepping path', 'P runs straight along the bottom of its path and lifts on the way back: the shape of a stepping foot.'],
   ],
   slidercrank: [
     ['The stroke', 'The slider moves 2r from one end to the other, whatever the rod length: 80 mm for a 40 mm crank. The ends are the two dead points, where crank and rod are in line.'],
