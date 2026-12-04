@@ -128,7 +128,7 @@ A port is a page that runs or translates code that we did not write.
 ## Page table
 
 <!-- PAGES:BEGIN (written by tools/nav-sync.js; do not edit by hand) -->
-249 registered pages in 6 regions and 26 constellations.
+251 registered pages in 6 regions and 26 constellations.
 Columns: Home = how the home page uses the page (shown; search only for the EXCLUDED ports; directory only).
 Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb = thumbs/list.js names the key.
 
@@ -258,6 +258,8 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `sudoku-geometry` | Sudoku Geometry | Mathematics > Geometry & Tensors | MATH | The Phistomefel ring and the set theory under every sudoku. |  | shown | hook, tier 3, default | yes |
 | `print-gallery` | Escher's Print Gallery | Mathematics > Geometry & Tensors | MATH | The conformal twist in Escher's Print Gallery, live on the GPU. |  | shown | hook, tier 3, default | yes |
 | `non-euclidean` | Non-Euclidean Worlds | Mathematics > Geometry & Tensors | GPU | Walk through impossible spaces joined by portals, and build your own. |  | shown | hook, tier 3, default | yes |
+| `non-euclidean-v2` | Non-Euclidean Worlds II | Mathematics > Geometry & Tensors | GPU | Walk generated impossible estates in four themes, with doors that turn, scale and mirror. |  | shown | no | no |
+| `non-euclidean-maths` | How the Portal Engine Works | Mathematics > Geometry & Tensors | MATH | The maths of the portal engine: frames, the map M, ray hops, holonomy and volume mismatch. |  | shown | no | no |
 | `chordlab` | ChordLab | Sound & Vibration > Music | MIC | Sing or play: it names the chord live. |  | shown | generic, tier 5 | yes |
 | `string-lab` | String Lab | Sound & Vibration > Music | 3D | Pluck, strum and bow a guitar and a violin in slow motion and see the harmonic ratios. |  | shown | hook, tier 3, default | yes |
 | `alto-sax` | Alto Saxophone | Sound & Vibration > Music | 3D | Every key, rod, spring and pad of an alto sax in 3D: press a key or pick a note and watch the linkages move. |  | shown | hook, tier 4, default | yes |
@@ -355,7 +357,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `liquid-metal` (pages/liquid-metal-table) | Liquid Metal Table | Shader Tables > Surfaces | WGSL | Chrome blobs that melt and merge. |  | shown | hook, tier 2, default | yes |
 | `refraction-table` | Refraction Table | Shader Tables > Surfaces | WGSL | Glass panels that bend, split and frost the light. | optics after quick-liquid (MIT) | search only | no | yes |
 | `studies` (pages/studies-table) | Shader Studies | Shader Tables > Surfaces | WGSL | 24 raymarched terrain, material and sky studies in WGSL, one with a progressive radiosity gather. |  | shown | no | yes |
-| `shader-worlds` | Shader Worlds | Shader Tables > Surfaces | WGSL |  |  | shown | no | no |
+| `shader-worlds` | Shader Worlds | Shader Tables > Surfaces | WGSL | Swim an abyssal kelp garden: a WebGPU world in WGSL. |  | shown | no | yes |
 | `explosion` | Explosion | Game Effects > Weapons & Engines |  | The game’s explosion effects. |  | shown | hook, tier 2, default | yes |
 | `flare` | Engine Propulsion Effects | Game Effects > Weapons & Engines |  | Engine plumes and thruster flares. |  | shown | hook, tier 2, default | yes |
 | `beam` (pages/beam-table) | Beam & Decal Table | Game Effects > Weapons & Engines | WGSL | Lasers, beams and decals. |  | shown | hook, tier 3, default | yes |

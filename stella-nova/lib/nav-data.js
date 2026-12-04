@@ -257,7 +257,9 @@ w.SN_NAV = [
       ["tensor-calculus", "Tensor Calculus", "3D"],
       ["sudoku-geometry", "Sudoku Geometry", "MATH"],
       ["print-gallery", "Escher's Print Gallery", "MATH"],
-      ["non-euclidean", "Non-Euclidean Worlds", "GPU"]
+      ["non-euclidean", "Non-Euclidean Worlds", "GPU"],
+      ["non-euclidean-v2", "Non-Euclidean Worlds II", "GPU"],
+      ["non-euclidean-maths", "How the Portal Engine Works", "MATH"]
     ] }
   ] },
   { id: "sound", label: "Sound & Vibration", short: "Sound", icon: "♪", color: "#ff8ac2", color2: "#ffb478", groups: [
