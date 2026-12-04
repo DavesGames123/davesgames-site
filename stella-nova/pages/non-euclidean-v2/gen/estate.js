@@ -6,7 +6,8 @@
 //  tree of joins (tree: true) plus 2-4 extra edges and 0-1 loop, each join
 //  placing its doors on free wall spans (a door has a 2.8 m clear zone in
 //  front), 3 room shells with v1 space().room, huts and trapdoors, 4 links,
-//  5 furnishers (libraries last: they take the prim budget that is left),
+//  5 furnishers (libraries last), then the fill pass (gen/fill.js) in each
+//  room with a self-balancing share of the prim budget (LIMITS.content),
 //  6 settleFaces + settle2, 7 gates. A failed gate retries with a derived
 //  seed (up to 8); meta.attempts is the number of tries used.
 //
@@ -20,9 +21,12 @@ import { THEMES } from './themes.js';
 import { JOINS, holonomies } from './joins.js';
 import { SPEC, FURNISH } from './furnish.js';
 import { coplanarPairs2, settle2 } from './zfight.js';
+import { fillRoom } from './fill.js';
 
 export const THEME_KEYS = Object.keys(THEMES);
-export const LIMITS = { prims: 6000, lights: 40, attempts: 8 };
+export const LIMITS = { prims: 6000, lights: 40, attempts: 8, content: 5750 };
+// prim budget weights: a library takes 3.5 shares (shelves and books), every other room 1
+const SHARE = R => (R.furn === 'library' ? 3.5 : 1);
 const ZD = 2.8;
 const WALLS = 'nsew';
 
@@ -200,7 +204,7 @@ export function clearAt(W, room, feet, margin = 0) {
   return true;
 }
 
-function construct(P, theme, nLibs) {
+function construct(P, theme) {
   const { T, r, rooms, edges, N, seed } = P;
   const W = new World('estate-' + theme, T.name);
   W.key = 'estate-' + theme; W.gravity = 'world'; W.seed = seed;
@@ -250,9 +254,10 @@ function construct(P, theme, nLibs) {
     e.B = e.ceil ? e.ceil.p : e.db.p;
     J.link(e.A, e.B);
   }
-  // furnish: libraries last
+  // furnish: libraries last. Each room gets a share of the prims left (LIMITS.content less what is built),
+  // so the budget balances itself; the furnisher spends first, the fill pass gets the rest (at least 60).
   const perRoom = Math.max(1, Math.floor(LIMITS.lights / N));
-  let libsLeft = nLibs;
+  let shares = rooms.reduce((s, R) => s + SHARE(R), 0);
   const order = [...rooms.filter(R => R.furn !== 'library'), ...rooms.filter(R => R.furn === 'library')];
   for (const R of order) {
     cur = R.i;
@@ -260,9 +265,15 @@ function construct(P, theme, nLibs) {
     let lights = 0;
     const inZone = (p, shaftOnly) => zones.some(z => (!shaftOnly || z.shaft) && p[0] > z.lo[0] && p[0] < z.hi[0] && p[1] > z.lo[1] && p[1] < z.hi[1] && p[2] > z.lo[2] && p[2] < z.hi[2]);
     const ctx = {
-      W, S, r: rng((seed * 2654435761 + R.i * 40503 + 17) >>> 0), M, room: R, zones, theme: T,
-      free: (lo, hi) => !zones.some(z => overlap({ lo, hi }, z)),
-      take: (lo, hi) => { zones.push({ lo, hi }); },
+      W, S, r: rng((seed * 2654435761 + R.i * 40503 + 17) >>> 0), M, room: R, zones, theme: T, themeKey: theme,
+      stats: { tried: 0, placed: 0, door: 0, obj: 0, take: 0 },
+      free(lo, hi) {
+        this.stats.tried++;
+        const z = zones.find(q => overlap({ lo, hi }, q));
+        if (z) this.stats[z.kind || 'take']++;
+        return !z;
+      },
+      take(lo, hi) { zones.push({ lo, hi, kind: 'take' }); this.stats.placed++; },
       lamp(p) {
         if (inZone(p)) return false;
         S.sphere([p[0], p[1] + 0.05, p[2]], 0.12, M.lamp, { pflags: 2 });
@@ -270,10 +281,16 @@ function construct(P, theme, nLibs) {
         return true;
       },
     };
-    if (R.furn === 'library') { ctx.cap = Math.max(0, (5500 - W.prims.length) / libsLeft - 300); libsLeft--; }
+    const budget = Math.max(0, LIMITS.content - W.prims.length) * SHARE(R) / shares;
+    shares -= SHARE(R);
+    if (R.furn === 'library') ctx.cap = budget * 0.85;
+    const p0 = W.prims.length;
     FURNISH[R.furn](ctx);
+    const furnPrims = W.prims.length - p0;
     for (let t = 0; t < 30 && !lights; t++) ctx.lamp([r.range(-R.w / 3, R.w / 3), R.h - 0.5, r.range(-R.d / 3, R.d / 3)]);
     if (!lights) { S.sphere([0, R.h - 0.45, 0], 0.12, M.lamp, { pflags: 2 }); W.lights.push({ p: S.at([0, R.h - 0.45, 0]), color: T.lamp.slice(), range: 18, radius: 0.15 }); }
+    const fill = fillRoom(ctx, Math.max(60, budget - furnPrims));
+    R.furnStats = { ...ctx.stats, prims: furnPrims, fillPrims: W.prims.length - p0 - furnPrims, fill, budget: Math.round(budget) };
   }
   cur = -1;
   delete W.addPrim; delete W.addPortal;
@@ -318,12 +335,11 @@ export function generateEstate({ theme = 'monastery', seed = 1, rooms } = {}) {
     const s = k === 0 ? seed : (Math.imul(seed + 1, 0x9e3779b1) + k * 0x85ebca6b) >>> 0;
     const P = build(theme, s, rooms);
     if (P.fail) { last = P.fail; continue; }
-    const nLibs = P.rooms.filter(R => R.furn === 'library').length;
-    const { W, spawnOk } = construct(P, theme, nLibs);
+    const { W, spawnOk } = construct(P, theme);
     settle2(W);
     const meta = {
       theme, seed, attempts: k + 1, spawnRoom: 0,
-      rooms: P.rooms.map(R => ({ i: R.i, furn: R.furn, centre: R.centre, w: R.w, d: R.d, h: R.h, hm: R.hm, open: R.open })),
+      rooms: P.rooms.map(R => ({ i: R.i, furn: R.furn, centre: R.centre, w: R.w, d: R.d, h: R.h, hm: R.hm, open: R.open, stats: R.furnStats })),
       edges: P.edges.map(e => ({ a: e.a, b: e.b, join: e.join, A: e.A, B: e.B })),
     };
     meta.holonomies = holonomies({ rooms: meta.rooms, edges: meta.edges });
