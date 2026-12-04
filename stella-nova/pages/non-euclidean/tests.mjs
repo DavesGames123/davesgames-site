@@ -5,7 +5,7 @@
 //  1 markup: guard order, wishlist, [hidden] rule, credit link
 //  2 portal maths: link inverse, front-to-front map, scale, twist, mirror
 //  3 every space x 6 seeds: finite, all portals linked, hw/hh ratio kept,
-//    spawn clear of solids, sizes inside budget
+//    spawn clear of solids, sizes inside budget   3b slot islands for ray culling
 //  4 walks: pocket hut door, endless hall loop, droste shrink, pillar rooms
 //    count, penrose drop, quarter-turn gravity, three-corners closure
 //  5 CPU trace through portals   6 portal-gun host skip (walk into a wall)
@@ -88,6 +88,23 @@ ok(JSON.stringify(buildSpace('labyrinth', 5).prims.map(p => p.c)) === JSON.strin
   const seen = new Set(); for (let i = 0; i < 60; i++) seen.add(shuffleSpace(i * 7919).key);
   ok(seen.size >= 9 && !seen.has('portal-yard'), 'shuffle covers the spaces ' + seen.size);
 }
+
+// 3b --------------------------------------------------------------- slot islands (ray culling, labyrinth lag 2026-12-03)
+for (const [key] of SPACES) {
+  const W = buildSpace(key, 7), T = Wm.slotTable(W.prims), tag = 'slots ' + key;
+  const box = k => ({ lo: [...T.slots.slice(k * 8, k * 8 + 3)], hi: [...T.slots.slice(k * 8 + 4, k * 8 + 7)], a: T.slots[k * 8 + 3], n: T.slots[k * 8 + 7] });
+  ok(T.order.length === W.prims.length && new Set(T.order).size === W.prims.length, tag + ' order is a permutation');
+  let covered = 0, inside = true, disjoint = true;
+  for (let k = 0; k < T.n; k++) {
+    const B = box(k); covered += B.n;
+    for (const id of T.order.slice(B.a, B.a + B.n)) { const [lo, hi] = Wm.primBounds(W.prims[id]); if (lo.some((v, i) => v < B.lo[i]) || hi.some((v, i) => v > B.hi[i])) inside = false; }
+    for (let j = k + 1; j < T.n; j++) { const C = box(j); if (B.lo.every((v, i) => v <= C.hi[i]) && C.lo.every((v, i) => v <= B.hi[i])) disjoint = false; }
+  }
+  ok(covered === W.prims.filter(p => !p.ghost).length, tag + ' every live prim in one island');
+  ok(inside, tag + ' island boxes hold their prims');
+  ok(disjoint, tag + ' island boxes do not overlap');
+}
+ok(Wm.slotTable(buildSpace('labyrinth', 7).prims).n >= 4, 'labyrinth splits into one island per room');
 
 // 4 ---------------------------------------------------------------- walks
 function walk(W, P, secs, inp = { fwd: 1 }, each) {

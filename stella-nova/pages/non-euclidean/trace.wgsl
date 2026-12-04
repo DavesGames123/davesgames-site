@@ -10,7 +10,7 @@
 //  Layouts match packPrims / packMats / packPortals / packLights in world.js.
 //
 //  grep -n targets: struct Prim  fn hitBox  fn hitSphere  fn hitPortal
-//    fn nearest  fn pattern  fn shade  fn fs  PF_
+//    fn nearest  fn nearestS  fn anyHitS  fn slotEnter  fn pattern  fn shade  fn fs  PF_
 // ============================================================================
 
 struct Uni {
@@ -20,18 +20,20 @@ struct Uni {
   sunDir: vec4f, sunCol: vec4f,                      // sunDir.w = intensity
   skyTop: vec4f, skyHor: vec4f,                      // skyHor.w = fog density
   fogCol: vec4f,                                     // w = ambient
-  extra: vec4f,                                      // x = show seams, y = hop tint
+  extra: vec4f,                                      // x = show seams, y = hop tint, z = static prims, w = slots
 };
 struct Prim { c: vec4f, h: vec4f, r0: vec4f, r1: vec4f, r2: vec4f };   // c.w kind, h.w mat, r0.w ps, r1.w flags
 struct Mat { col: vec4f, p: vec4f };                                  // col.w pattern; p = emit, gloss, cell
 struct Portal { c: vec4f, r: vec4f, u: vec4f, n: vec4f, m0: vec4f, m1: vec4f, m2: vec4f, m3: vec4f, tint: vec4f };
 struct Light { p: vec4f, col: vec4f };
+struct Slot { lo: vec4f, hi: vec4f };                                // lo.w first prim, hi.w count; statics packed in island order
 
 @group(0) @binding(0) var<uniform> U: Uni;
 @group(0) @binding(1) var<storage, read> prims: array<Prim>;
 @group(0) @binding(2) var<storage, read> mats: array<Mat>;
 @group(0) @binding(3) var<storage, read> portals: array<Portal>;
 @group(0) @binding(4) var<storage, read> lights: array<Light>;
+@group(0) @binding(5) var<storage, read> slots: array<Slot>;
 
 const EPS = 1e-4;
 const BIG = 1e9;
@@ -101,6 +103,59 @@ fn nearest(o: vec3f, d: vec3f, tmax: f32, skip: u32) -> Hit {
     if (h.t < best.t) { best = h; best.id = i32(i); }
   }
   return best;
+}
+
+// ---- slot culling (two levels): slotTable in world.js groups the statics into
+// islands whose boxes do not overlap. A ray tests an island's prims only if it
+// enters the island box before its best hit. Exact. Dynamic prims (index >=
+// extra.z) are always tested.
+fn slotEnter(S: Slot, o: vec3f, inv: vec3f) -> f32 {
+  let t1 = (S.lo.xyz - o) * inv; let t2 = (S.hi.xyz - o) * inv;
+  let tn = min(t1, t2); let tf = max(t1, t2);
+  let a = max(max(tn.x, tn.y), max(tn.z, 0.0)); let b = min(tf.x, min(tf.y, tf.z));
+  return select(BIG, a, a <= b);
+}
+fn safeInv(d: vec3f) -> vec3f { return 1.0 / select(d, vec3f(1e-12), abs(d) < vec3f(1e-12)); }
+fn nearestS(o: vec3f, d: vec3f, tmax: f32, skip: u32) -> Hit {
+  var best: Hit; best.t = tmax; best.id = -1;
+  let inv = safeInv(d);
+  for (var k = 0u; k < u32(U.extra.w); k++) {
+    let S = slots[k];
+    if (slotEnter(S, o, inv) >= best.t) { continue; }
+    let a = u32(S.lo.w); let n = u32(S.hi.w);
+    for (var i = a; i < a + n; i++) {
+      let p = prims[i];
+      if ((u32(p.r1.w) & skip) != 0u) { continue; }
+      let h = hitPrim(p, o, d);
+      if (h.t < best.t) { best = h; best.id = i32(i); }
+    }
+  }
+  for (var i = u32(U.extra.z); i < U.counts.x; i++) {
+    let p = prims[i];
+    if ((u32(p.r1.w) & skip) != 0u) { continue; }
+    let h = hitPrim(p, o, d);
+    if (h.t < best.t) { best = h; best.id = i32(i); }
+  }
+  return best;
+}
+fn anyHitS(o: vec3f, d: vec3f, tmax: f32) -> bool {
+  let inv = safeInv(d);
+  for (var k = 0u; k < u32(U.extra.w); k++) {
+    let S = slots[k];
+    if (slotEnter(S, o, inv) >= tmax) { continue; }
+    let a = u32(S.lo.w); let n = u32(S.hi.w);
+    for (var i = a; i < a + n; i++) {
+      let p = prims[i];
+      if ((u32(p.r1.w) & (PRIM_AVATAR | PRIM_NOSHADOW)) != 0u) { continue; }
+      if (hitPrim(p, o, d).t < tmax) { return true; }
+    }
+  }
+  for (var i = u32(U.extra.z); i < U.counts.x; i++) {
+    let p = prims[i];
+    if ((u32(p.r1.w) & (PRIM_AVATAR | PRIM_NOSHADOW)) != 0u) { continue; }
+    if (hitPrim(p, o, d).t < tmax) { return true; }
+  }
+  return false;
 }
 
 fn anyHit(o: vec3f, d: vec3f, tmax: f32) -> bool {
@@ -204,10 +259,10 @@ fn shade(h: Hit, o: vec3f, d: vec3f, sacc: f32, dist: f32) -> vec3f {
     let t2 = cross(n, t1);
     let L = 0.55 * sacc;
     var occ = 0.0;
-    if (anyHit(p, normalize(n + t1 * 0.9), L)) { occ += 1.0; }
-    if (anyHit(p, normalize(n - t1 * 0.9), L)) { occ += 1.0; }
-    if (anyHit(p, normalize(n + t2 * 0.9), L)) { occ += 1.0; }
-    if (anyHit(p, normalize(n - t2 * 0.9), L)) { occ += 1.0; }
+    if (anyHitS(p, normalize(n + t1 * 0.9), L)) { occ += 1.0; }
+    if (anyHitS(p, normalize(n - t1 * 0.9), L)) { occ += 1.0; }
+    if (anyHitS(p, normalize(n + t2 * 0.9), L)) { occ += 1.0; }
+    if (anyHitS(p, normalize(n - t2 * 0.9), L)) { occ += 1.0; }
     ao = 1.0 - 0.13 * occ;
   }
   var col = base * U.fogCol.w * hemi * ao;
@@ -219,7 +274,7 @@ fn shade(h: Hit, o: vec3f, d: vec3f, sacc: f32, dist: f32) -> vec3f {
     let l = ld / dl;
     let ndl = dot(n, l);
     if (ndl <= 0.0) { continue; }
-    if (anyHit(p, l, dl)) { continue; }
+    if (anyHitS(p, l, dl)) { continue; }
     let x = dl / Lt.p.w;
     let w = pow(max(0.0, 1.0 - x * x), 2.0);
     let fall = w / (1.0 + 6.0 * x * x);
@@ -230,7 +285,7 @@ fn shade(h: Hit, o: vec3f, d: vec3f, sacc: f32, dist: f32) -> vec3f {
   if (U.sunDir.w > 0.0) {
     let ndl = dot(n, U.sunDir.xyz);
     if (ndl > 0.0) {
-      if (!anyHit(p, U.sunDir.xyz, 1e4)) { col += base * U.sunCol.xyz * U.sunDir.w * ndl; }
+      if (!anyHitS(p, U.sunDir.xyz, 1e4)) { col += base * U.sunCol.xyz * U.sunDir.w * ndl; }
     }
   }
   return col;
@@ -250,8 +305,11 @@ fn shade(h: Hit, o: vec3f, d: vec3f, sacc: f32, dist: f32) -> vec3f {
   for (var hop = 0u; hop <= U.counts.w; hop++) {
     var skip = 0u;
     if (hop == 0u) { skip = PRIM_AVATAR; }
-    let h = nearest(o, d, BIG, skip);
-    let ph = nearestPortal(o, d, h.t);
+    // portal first, then prims up to it: a ray through a doorway stays inside its island box
+    let ph0 = nearestPortal(o, d, BIG);
+    let h = nearestS(o, d, ph0.t, skip);
+    var ph = ph0;
+    if (h.id >= 0) { ph.id = -1; }
     if (ph.id >= 0) {
       let P = portals[u32(ph.id)];
       let fl = u32(P.n.w);
