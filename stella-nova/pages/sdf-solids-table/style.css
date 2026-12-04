@@ -122,6 +122,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .f-tonemap{--fam:rgba(255,160,120,0.12);--fam-bg:rgba(255,160,120,0.06)}
 .f-quantize{--fam:rgba(200,160,255,0.12);--fam-bg:rgba(200,160,255,0.06)}
 .f-effects{--fam:rgba(120,230,200,0.12);--fam-bg:rgba(120,230,200,0.06)}
+.credits{padding:4px 20px 10px;font-size:0.56rem;line-height:1.6;letter-spacing:0.08em;color:var(--text-dim)}
+.credits a{color:inherit}
 
 /* ── solid families (appended by build.mjs) ────────────────────────────── */
 .f-glass{--fam:rgba(150,215,255,0.15);--fam-bg:rgba(150,215,255,0.06)}
