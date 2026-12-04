@@ -18,6 +18,7 @@
 //
 //  grep -n targets: export function link  export function mirror
 //    export function space  room(  export function packWorld  FLOATS_
+//    export function slotTable (islands for ray culling)  primBounds
 // ============================================================================
 
 // --------------------------------------------------------------- vectors
@@ -253,4 +254,50 @@ export function packLights(lights) {
   const a = new Float32Array(Math.max(1, lights.length) * FLOATS_LIGHT);
   lights.forEach((l, i) => a.set([l.p[0], l.p[1], l.p[2], l.range, l.color[0], l.color[1], l.color[2], 0], i * FLOATS_LIGHT));
   return a;
+}
+
+// --------------------------------------------------------------- slots (ray culling)
+// slotTable(prims) groups the static prims into islands whose boxes do not
+// overlap. The shader tests an island's prims only if the ray enters the
+// island box before its best hit so far. This is exact, not an approximation.
+// Ghost prims (size 0) go in no island. Returns { slots: Float32Array (8
+// floats each: min.xyz, start, max.xyz, count), order: prim ids in island
+// order (ghosts last), n }. The renderer packs a GPU copy of the statics in
+// that order, so each island is one contiguous range. GPU prim ids are not
+// JS prim ids.
+export const FLOATS_SLOT = 8;
+export function primBounds(p) {
+  if (p.kind === 1) return [sub(p.c, p.h), add(p.c, p.h)];
+  const R = p.rot, e = [0, 1, 2].map(i => Math.abs(R[i]) * p.h[0] + Math.abs(R[3 + i]) * p.h[1] + Math.abs(R[6 + i]) * p.h[2]);
+  return [sub(p.c, e), add(p.c, e)];
+}
+export function slotTable(prims, margin = 0.05) {
+  const live = [], bb = [];
+  prims.forEach((p, i) => { if (!p.ghost && (p.h[0] > 0 || p.h[1] > 0 || p.h[2] > 0)) { live.push(i); bb.push(primBounds(p)); } });
+  // islands: start one per prim, merge any two whose boxes (plus margin) overlap, until stable
+  let isl = live.map((id, k) => ({ ids: [id], lo: bb[k][0].map(v => v - margin), hi: bb[k][1].map(v => v + margin) }));
+  const touch = (a, b) => a.lo.every((v, i) => v <= b.hi[i]) && b.lo.every((v, i) => v <= a.hi[i]);
+  for (let again = true; again;) {
+    again = false;
+    isl.sort((a, b) => a.lo[0] - b.lo[0]);
+    const out = [];
+    for (const s of isl) {
+      let merged = false;
+      for (const o of out) if (touch(o, s)) {
+        o.ids.push(...s.ids); o.lo = o.lo.map((v, i) => Math.min(v, s.lo[i])); o.hi = o.hi.map((v, i) => Math.max(v, s.hi[i]));
+        merged = again = true; break;
+      }
+      if (!merged) out.push(s);
+    }
+    isl = out;
+  }
+  const slots = new Float32Array(Math.max(1, isl.length) * FLOATS_SLOT), order = [];
+  isl.forEach((s, k) => {
+    s.ids.sort((a, b) => a - b);
+    slots.set([...s.lo, order.length, ...s.hi, s.ids.length], k * FLOATS_SLOT);
+    order.push(...s.ids);
+  });
+  const inIsland = new Set(order);
+  prims.forEach((p, i) => { if (!inIsland.has(i)) order.push(i); });
+  return { slots, order, n: isl.length };
 }
