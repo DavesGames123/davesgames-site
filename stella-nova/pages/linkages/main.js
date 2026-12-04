@@ -29,6 +29,7 @@ import { build } from './scene.js';
 import { createStage } from './stage.js';
 import { createCards, esc } from './cards.js';
 import { partsFor, GROUP_COLOR } from './parts.js';
+import { fitDist as fitDistFor } from './layers.js';
 import { createTour } from '../../lib/mech-tour.js';
 import { createExplodeBar } from '../../lib/explode-bar.js';
 
@@ -85,8 +86,8 @@ async function swapTo(id) {
 
 // ── panel content ───────────────────────────────────────────────────────────
 const INFO = {
-  fourbar: { title: 'Four-bar linkage', kind: 'Crank-rocker · coupler curve', lede: 'Four bars and four pins: the frame, a crank that turns all the way round, a coupler and a rocker that swings. A point fixed on the coupler draws a closed curve, the coupler curve. Machines use these curves for film claws, pumps and pick-and-place arms.' },
-  peaucellier: { title: 'Peaucellier–Lipkin linkage', kind: 'Exact straight line · 1864', lede: 'Seven bars and only pin joints, and the point P moves on a true straight line. Watt had found only near-straight lines. The trick is an inversion: the long links and the rhombus keep OC · OP fixed, and that maps the circle of C onto a straight line.' },
+  fourbar: { title: 'Four-bar linkage (crank-rocker)', kind: 'Crank-rocker · coupler curve', lede: 'Four bars and four pins: the frame, a crank that turns all the way round, a coupler and a rocker that swings. This is a Grashof crank-rocker. A point fixed on the coupler draws a closed curve, the coupler curve. Machines use these curves for film claws, pumps and pick-and-place arms.' },
+  peaucellier: { title: 'Peaucellier–Lipkin linkage', kind: 'Exact straight line · 1864', lede: 'Seven bars and only pin joints, and the point P moves on a true straight line. Watt had found only near-straight lines. The trick is an inversion: the long links and the rhombus keep OC · OP fixed, and that maps the circle of C onto a straight line. The input arm is not a full crank: it rocks about \u00b175\u00b0 at the fixed pivot O1, and P runs up and back down its line.' },
   jansen: { title: 'Jansen walking leg', kind: 'Theo Jansen · Strandbeest', lede: 'One leg of a Strandbeest. A crank turns at a steady speed, and eleven bars turn that into a step: the foot runs flat along the ground, lifts, and swings back over it. Jansen found the bar lengths with an evolutionary search on a computer.' },
 };
 const ABOUT = {
@@ -132,13 +133,13 @@ const VIEWS = {
   three: { az: 24, el: 14, explode: 0, k: 1, at: null },
   close: { az: 34, el: 18, explode: 0, k: 0.55, at: 'trace' },
   front: { az: 0, el: 0, explode: 0, k: 0.95, at: null },
-  side: { az: 62, el: 10, explode: 0, k: 0.9, at: null },
+  side: { az: 62, el: 10, explode: 0, k: 1.25, at: null },
   exploded: { az: 40, el: 18, explode: 1, k: 1.3, at: null },
 };
+// layers.js fitDist: the whole backboard in view at the canvas aspect
 function fitDist(k) {
-  const c = $('view'), a = c.clientWidth / Math.max(1, c.clientHeight);
-  const wide = a < 1.1 ? 1 + 0.9 * (1.1 - a) * Math.min(1, k) : 1;
-  return S.cur.sc.box.R * 3.3 * k * wide;
+  const c = $('view');
+  return fitDistFor(S.cur.sc.box, c.clientWidth / Math.max(1, c.clientHeight), k);
 }
 function setView(name, soft) {
   if (!S.cur) return;
