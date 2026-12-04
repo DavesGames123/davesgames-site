@@ -26,6 +26,8 @@
      main.js     the four widgets, the TeX readouts, the saver hook
      style.css   the article, the widgets, the phone layout
      tests.mjs   node tests of engine.js and of the page links
+     sections/weights-symmetry.js|.html|.css   linear algebra of weights, the symmetry group (HTML inlined below)
+     tests-weights-symmetry.mjs   node tests of that section
      sections/set-identities.js|.html|.css   seven set identities (HTML inlined below; main.js mounts the figures lazily)
      tests-set-identities.mjs   node tests of that section
 
@@ -47,6 +49,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="../../lib/sci.css">
 <link rel="stylesheet" href="sections/set-identities.css">
+<link rel="stylesheet" href="sections/weights-symmetry.css">
 </head>
 <body>
 <script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
@@ -303,6 +306,135 @@
   <p>The digit 1 is among the edge cells and not among the corner cells. (Example 6 gave a fourth failure: the ring on a layout where the centre is not a region.)</p>
   <div class="sid-fig" data-fig="counter"></div>
 </section>
+</div>
+
+<!-- weights-symmetry.html: fragment for sections/weights-symmetry.js. Five sections, one example each. -->
+<div class="ws">
+
+<section id="ws-weights" class="ws-sec" data-mathjax-lazy>
+  <h2>Weightings with negative weights</h2>
+  <p>The weighted house theorem takes any integer λ(<i>H</i>) on each of the 27 houses: positive, zero or negative. Here it is as linear algebra. The <em>incidence vector</em> of a house is a vector in ℝ<sup>81</sup> with a 1 in each of its nine cells. The cell weights are a combination of these 27 vectors.</p>
+  <div class="sci-eq small" data-tex="\mathbf 1_H(c)=[c\in H],\qquad w_\lambda=\sum_{H\in\mathcal H}\lambda(H)\,\mathbf 1_H=M\lambda,\qquad M\in\{0,1\}^{81\times 27}"></div>
+  <p>For a solved grid <i>x</i> and a digit <i>d</i>, let <b>e</b><sub><i>d</i></sub> be the indicator vector of the cells holding <i>d</i>. The tally of <i>d</i> is an inner product, and the rule of sudoku says ⟨1<sub><i>H</i></sub>, <b>e</b><sub><i>d</i></sub>⟩ = μ<sub><i>H</i></sub>(<i>d</i>) = 1:</p>
+  <div class="sci-eq small" data-tex="\sum_{c}w_\lambda(c)\,[x(c)=d]=\langle w_\lambda,\mathbf e_d\rangle=\sum_{H}\lambda(H)\,\langle\mathbf 1_H,\mathbf e_d\rangle=\sum_H\lambda(H)\,\mu_H(d)=\sum_H\lambda(H).\qquad\blacksquare"></div>
+  <p>No step looks at the sign of λ(<i>H</i>). A negative weight puts a cell in <span class="m2"><i>X</i><sup>−</sup></span>, and the sum <i>s</i> of λ may be negative, in which case the negative side holds each digit |<i>s</i>| times more. The number <i>s</i> depends only on <i>w</i>: every house has nine cells, so</p>
+  <div class="sci-eq small" data-tex="\sum_{c}w_\lambda(c)=\sum_H\lambda(H)\,|H|=9\sum_H\lambda(H),\qquad\text{so}\quad s=\tfrac19\sum_c w_\lambda(c)."></div>
+  <p>Pick a weighting below. Green cells have <i>w</i> &gt; 0, orange cells <i>w</i> &lt; 0, a deeper tone means |<i>w</i>| &gt; 1 (badge). The labels in the margin are λ: <span class="m1">rows</span>, <span class="m4">columns</span>, <span class="m5">boxes</span>.</p>
+
+  <div class="ws-demo">
+    <div class="ws-board"><canvas data-ws="gal-cv" aria-label="A grid coloured by the cell weights of the chosen weighting"></canvas></div>
+    <div class="ws-side">
+      <div class="ws-seg" data-ws="gal-seg" aria-label="Weighting"></div>
+      <div class="ws-eq" data-ws="gal-tex" data-dyn></div>
+      <div class="ws-eq" data-ws="gal-id" data-dyn></div>
+      <p class="ws-hint" data-ws="gal-note"></p>
+      <div class="ws-lists" data-ws="gal-lists"></div>
+      <div class="ws-btns"><button data-ws="gal-new" class="acc">New grid</button></div>
+    </div>
+  </div>
+</section>
+
+<section id="ws-span" class="ws-sec" data-mathjax-lazy>
+  <h2>The 27 house vectors, their span and their relations</h2>
+  <p>Let 𝒱 be the span of the 27 vectors 1<sub><i>H</i></sub> in ℝ<sup>81</sup>. Every cell-weight vector <i>w</i><sub>λ</sub> is in 𝒱, and the theorem says that every <i>w</i> in 𝒱 has a constant tally. A <em>relation</em> is a coefficient vector λ ∈ ℝ<sup>27</sup> with <i>M</i>λ = 0. The relations form the kernel of the 81 × 27 matrix <i>M</i>. Exact integer elimination (checked in the test file) gives:</p>
+  <div class="sci-eq small" data-tex="\dim\mathcal V=\operatorname{rank}M=21,\qquad \mathcal N=\ker M=\{\lambda\in\mathbb R^{27}:M\lambda=0\},\qquad \dim\mathcal N=27-\operatorname{rank}M=6"></div>
+  <p>The number 6 counts independent <em>relations among the 27 vectors</em> (the dimension of 𝒩 in the space of coefficients ℝ<sup>27</sup>). It does not count cells, digits or identities.</p>
+  <p><b>Six relations, found by hand.</b> The three rows of a band cover the same 27 cells as the three boxes of that band, and the same holds for columns and stacks. As vectors, with <i>p</i>, <i>q</i> ∈ {0, 1, 2}:</p>
+  <div class="sci-eq small" data-tex="\sum_{k=1}^{3}\class{m1}{R_{3p+k}}=\sum_{k=1}^{3}\class{m5}{B_{3p+k}},\qquad \sum_{k=1}^{3}\class{m4}{C_{3q+k}}=\sum_{k=0}^{2}\class{m5}{B_{q+3k+1}}"></div>
+  <p>They are independent: the <i>p</i>-th band relation is the only one containing the row R<sub>3<i>p</i>+1</sub>, and the <i>q</i>-th stack relation is the only one containing C<sub>3<i>q</i>+1</sub>. So the nullity is at least 6, and the rank at most 21. The elimination gives rank exactly 21, so the nullity is exactly 6 and these six relations are a basis of 𝒩 (rank plus nullity is 27). Every relation has coefficient sum 0, since each side has three houses. So <i>s</i> = Σλ is a function of <i>w</i>, as shown above.</p>
+  <p><b>Consequences.</b> Adding the three band relations gives Σ rows = Σ boxes; adding the three stack relations gives Σ columns = Σ boxes. All three sums are the all-ones vector, because each cell lies in exactly one row, one column and one box. Dropping R<sub>1</sub>, R<sub>4</sub>, R<sub>7</sub>, C<sub>1</sub>, C<sub>4</sub>, C<sub>7</sub> leaves 21 vectors that are independent and span 𝒱 (checked in the test), so every identity of this kind is a combination of those 21. Whether 𝒱 holds <em>every</em> identity that is true in all grids is not claimed here.</p>
+
+  <div class="ws-demo">
+    <div class="ws-board"><canvas data-ws="rel-cv" aria-label="A grid with the houses of one relation labelled"></canvas></div>
+    <div class="ws-side">
+      <div class="ws-seg" data-ws="rel-seg" aria-label="Relation"></div>
+      <div class="ws-eq" data-ws="rel-tex" data-dyn></div>
+      <div class="ws-eq" data-ws="rel-tex2" data-dyn></div>
+      <p class="ws-hint" data-ws="rel-note"></p>
+      <p class="ws-hint">Margin labels: +1 for a house on the left of the equation, −1 for a house on the right. The green cells are the cells both sides cover.</p>
+    </div>
+  </div>
+</section>
+
+<section id="ws-group" class="ws-sec" data-mathjax-lazy>
+  <h2>The symmetry group of sudoku</h2>
+  <p>A move is a permutation of the 81 cells that sends every house to a house. Then it sends solved grids to solved grids. These generate the group <i>G</i>:</p>
+  <ul class="ws-list">
+    <li>permute the three rows of one band, or the three columns of one stack (3! ways for each of 3 bands and 3 stacks);</li>
+    <li>swap two bands, or two stacks, with their rows and columns (3! each);</li>
+    <li>transpose.</li>
+  </ul>
+  <p>Each one maps rows to rows, columns to columns and boxes to boxes, except that the transpose swaps rows with columns. Let <i>W</i> be the 6 · 6³ = 1296 row permutations that keep each row inside its band, up to the order of the bands. A pair (σ, τ) ∈ <i>W</i> × <i>W</i> moves the cell (<i>r</i>, <i>c</i>) to (σ<i>r</i>, τ<i>c</i>); the two parts act on different coordinates and commute. The transpose swaps the two parts. So</p>
+  <div class="sci-eq small" data-tex="|G_{\triangle}|=\underbrace{2}_{\text{transpose}}\cdot\bigl(\underbrace{3!}_{\text{bands}}\cdot\underbrace{(3!)^3}_{\text{rows in bands}}\bigr)\bigl(\underbrace{3!}_{\text{stacks}}\cdot\underbrace{(3!)^3}_{\text{columns in stacks}}\bigr)=2\cdot 6^{8}=3\,359\,232"></div>
+  <p>A relabelling of the digits by a permutation π ∈ S<sub>9</sub> commutes with all position moves and keeps every house a bijection onto <i>D</i>. It adds a factor 9! and gives the group counted earlier on the page:</p>
+  <div class="sci-eq small" data-tex="|G|=9!\cdot|G_{\triangle}|=362\,880\cdot 3\,359\,232=1\,218\,998\,108\,160"></div>
+  <p>The test file confirms the order a second way: it builds 23 generators (9 row swaps, 9 column swaps, 2 band swaps, 2 stack swaps, the transpose) as permutations of the 81 cells and runs Schreier–Sims, which gives 3 359 232 as well. It also enumerates all 2 · 1296² pairs directly.</p>
+  <p>Try the generators. The tint shows the band each cell had at the start (<span class="ws-b1">band 1</span>, <span class="ws-b2">band 2</span>, <span class="ws-b3">band 3</span>); the digits move with the cells.</p>
+
+  <div class="ws-demo">
+    <div class="ws-board"><canvas data-ws="grp-cv" aria-label="A solved grid moved by symmetry generators"></canvas></div>
+    <div class="ws-side">
+      <div class="ws-btns small" data-ws="grp-moves">
+        <button data-k="rows">Swap rows</button><button data-k="cols">Swap columns</button><button data-k="bands">Swap bands</button><button data-k="stacks">Swap stacks</button><button data-k="transpose">Transpose</button><button data-k="reset" class="acc">New grid</button>
+      </div>
+      <p class="ws-hint" data-ws="grp-info"></p>
+    </div>
+  </div>
+</section>
+
+<section id="ws-orbit" class="ws-sec" data-mathjax-lazy>
+  <h2>How the group acts on identities</h2>
+  <p>A move <i>g</i> sends a house <i>H</i> to the house <i>g</i>(<i>H</i>), so it sends the vector 1<sub><i>H</i></sub> to 1<sub><i>g</i>(<i>H</i>)</sub>. On a weighting it acts by (<i>g</i>·λ)(<i>g</i>(<i>H</i>)) = λ(<i>H</i>). Then <i>w</i><sub><i>g</i>·λ</sub> is the weight vector of λ with every cell moved by <i>g</i>:</p>
+  <div class="sci-eq small" data-tex="w_{g\cdot\lambda}=\sum_H\lambda(H)\,\mathbf 1_{g(H)}=g\cdot w_\lambda,\qquad (g\cdot w)(g(c))=w(c)"></div>
+  <p>So the image of an identity is again a vector in 𝒱, and the weighted house theorem applies to it with the same <i>s</i> = Σλ. The image of the ring and corners under <i>g</i> is the pair <i>g</i>(𝓡) ≡ <i>g</i>(𝓚), again an equivalence in every grid. The orbit of the ring is the set of images under all of <i>G</i><sub>△</sub>. By the orbit–stabiliser theorem its size is |<i>G</i><sub>△</sub>| divided by the order of the stabiliser.</p>
+  <p><b>The stabiliser of the ring.</b> The weight of a cell depends on its row type and its column type. Rows split into {1, 2}, {3} | {4, 5, 6} | {7}, {8, 9}: the cells of rows 1, 2, 8, 9 are corner-type, rows 3 and 7 are ring-type, rows 4 to 6 are alike. A row move keeps the weights when it keeps this pattern: inside bands 1 and 3 the two corner rows may swap (2 · 2), the three middle rows permute freely (6), and bands 1 and 3 may swap, which turns each pattern over (2). That gives 2 · 2 · 6 · 2 = 48 row moves, and 48 column moves, and the transpose doubles it:</p>
+  <div class="sci-eq small" data-tex="|\operatorname{Stab}|=2\cdot 48\cdot 48=4\,608,\qquad |\text{orbit}|=\frac{3\,359\,232}{4\,608}=729"></div>
+  <p>The test counts the stabiliser by running through all 3 359 232 moves, builds the orbit by search, and checks that orbit times stabiliser is |<i>G</i><sub>△</sub>|. Relabelling does not move cell weights, so under the full group <i>G</i> the orbit stays 729 and the stabiliser grows by the factor 9!.</p>
+  <p>The particular weighting λ of the ring has an orbit of 1 458 weightings, twice as many, with stabiliser order 2 304: the transpose sends λ to a different weighting with the same cell weights, and the two differ by a relation of the previous section.</p>
+
+  <div class="ws-demo">
+    <div class="ws-board"><canvas data-ws="orb-cv" aria-label="The ring and the corners moved by group elements"></canvas></div>
+    <div class="ws-side">
+      <div class="ws-btns small" data-ws="orb-moves">
+        <button data-k="rows">Swap rows</button><button data-k="cols">Swap columns</button><button data-k="bands">Swap bands</button><button data-k="stacks">Swap stacks</button><button data-k="transpose">Transpose</button><button data-k="any" class="acc">Random element</button><button data-k="reset">Reset</button>
+      </div>
+      <div class="ws-eq" data-ws="orb-tex" data-dyn></div>
+      <div class="ws-lists" data-ws="orb-lists"></div>
+      <p class="ws-hint" data-ws="orb-seen"></p>
+      <div class="ws-btns"><button data-ws="orb-new">New grid</button></div>
+    </div>
+  </div>
+
+  <h3>Other identities</h3>
+  <p>The same count for the presets of the builder (green and orange as before):</p>
+  <table class="ws-table">
+    <thead><tr><th>Weighting</th><th>Orbit</th><th>Stabiliser</th></tr></thead>
+    <tbody>
+      <tr data-orbit="ring"><td>Phistomefel ring</td><td>729</td><td>4 608</td></tr>
+      <tr data-orbit="bars"><td>Bars</td><td>1 458</td><td>2 304</td></tr>
+      <tr data-orbit="rowbox"><td>Row meets box</td><td>54</td><td>62 208</td></tr>
+      <tr data-orbit="rect"><td>Rows against columns</td><td>2 916</td><td>1 152</td></tr>
+      <tr data-orbit="cross"><td>Cross</td><td>9</td><td>373 248</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="ws-relabel" class="ws-sec" data-mathjax-lazy>
+  <h2>Relabelling the digits</h2>
+  <p>Relabelling replaces <i>x</i> by π ∘ <i>x</i>. A cell holds π(<i>d</i>) exactly when it held <i>d</i>, so the indicator vector of π(<i>d</i>) in the new grid is <b>e</b><sub><i>d</i></sub> of the old grid. Every tally is only renamed, and the identity survives:</p>
+  <div class="sci-eq small" data-tex="[\pi(x(c))=\pi(d)]=[x(c)=d]\quad\Longrightarrow\quad \langle w_\lambda,\mathbf e^{\pi x}_{\pi(d)}\rangle=\langle w_\lambda,\mathbf e^{x}_{d}\rangle=\sum_H\lambda(H)"></div>
+  <p>In particular 𝓡 ≡ 𝓚 in π ∘ <i>x</i> whenever it holds in <i>x</i>. Press Relabel: the digits change, the lists below hold the same digits on both sides.</p>
+
+  <div class="ws-demo">
+    <div class="ws-board"><canvas data-ws="lab-cv" aria-label="A grid whose digits are relabelled; the ring and corners are coloured"></canvas></div>
+    <div class="ws-side">
+      <div class="ws-eq" data-ws="lab-tex" data-dyn></div>
+      <div class="ws-lists" data-ws="lab-lists"></div>
+      <div class="ws-btns"><button data-ws="lab-go" class="acc">Relabel</button><button data-ws="lab-new">New grid</button></div>
+    </div>
+  </div>
+</section>
+
 </div>
 
 <section id="s-sources">

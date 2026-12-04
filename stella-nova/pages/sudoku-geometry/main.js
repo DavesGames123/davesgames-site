@@ -240,6 +240,7 @@ peerWidget();
 // after the first paint.
 const LAZY = [
   ['.sid-root', './sections/set-identities.js'],
+  ['.ws', './sections/weights-symmetry.js'],
 ];
 function lazyMount(sel, mod) {
   const root = document.querySelector(sel);
