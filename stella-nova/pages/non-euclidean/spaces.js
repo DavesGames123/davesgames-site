@@ -24,6 +24,7 @@
 //    export function rng  function pal  const B = {  labyrinth(
 // ============================================================================
 import { World, space, link, mirror, rotY, rotZ, norm, sub, mulv, settleFaces } from './world.js';
+import { dressSpace } from './dress.js';
 
 export function rng(seed) {
   let s = (seed >>> 0) || 1;
@@ -483,11 +484,12 @@ export const SPACES = [
 ];
 export const SHUFFLE_KEYS = SPACES.map(s => s[0]).filter(k => k !== 'portal-yard');
 
-export function buildSpace(key, seed = 1, { settle = true } = {}) {
+export function buildSpace(key, seed = 1, { settle = true, dress = false } = {}) {
   const f = B[key] || B['pocket-hut'];
   const W = f(rng(seed));
   W.seed = seed;
   if (settle) settleFaces(W);       // no coplanar faces, so no z-fighting (settle false: tests count the raw faults)
+  if (dress) W.dress = dressSpace(W, rng(seed ^ 0x2f6b1d37));   // Shuffle / Re-roll: props, bodies, extra ways
   return W;
 }
 export function shuffleSpace(seed, avoid = '') {

@@ -16,6 +16,7 @@
 //    function placePortal  function build  function erase  function grab
 //    function bindInput  function bindTouch  function bindPanel  __ne
 //    touchGain (touch look speed)  const hold (Jump, Down)  const release
+//    function toastDress (Shuffle / Re-roll dressing, see dress.js)
 // ============================================================================
 import { link, unlink, PF, PRIM_NOSHADOW, add, sub, mulv, dot, cross, norm, len, m3mul, m4d, m4lin, rotY, rotX, I3 } from './world.js';
 import { SPACES, buildSpace, shuffleSpace } from './spaces.js';
@@ -43,9 +44,9 @@ let uses = 0;
 const touchGain = () => Math.PI / (0.0024 * 0.75 * Math.max(1, innerWidth));
 
 // ---------------------------------------------------------------- spaces
-function loadSpace(key, seed) {
+function loadSpace(key, seed, { dress = false } = {}) {
   if (seed == null) seed = (Math.random() * 2 ** 31) | 0;
-  W = buildSpace(key, seed);
+  W = buildSpace(key, seed, { dress });
   mats.avatar = W.mat([0.85, 0.42, 0.3], 0);
   mats.head = W.mat([0.92, 0.8, 0.7], 0);
   mats.crate = W.mat([0.62, 0.42, 0.24], 4, { cell: 0.5 });
@@ -55,6 +56,7 @@ function loadSpace(key, seed) {
   player = new Player(W.spawn);
   player.onPortal = P => { crossed++; hud(); if (Math.abs(Math.log(P.s)) > 0.01) toast(P.s > 1 ? `grew ×${P.s.toFixed(2)}` : `shrank ×${P.s.toFixed(2)}`); };
   bodies = []; held = null; crossed = 0; gun = { blue: -1, orange: -1 }; built = [];
+  if (W.dress) for (const b of W.dress.bodies) bodies.push(new Body(b.shape, b.c, b.size, b.shape === 'ball' ? mats.ball : mats.crate, 1));
   if (R) R.setWorld(W);
   $('h-name').textContent = '· ' + W.name;
   $('h-blurb').textContent = W.blurb;
@@ -67,7 +69,11 @@ function loadSpace(key, seed) {
   hud();
   return W;
 }
-function shuffle() { const s = shuffleSpace((Math.random() * 2 ** 31) | 0, W ? W.key : ''); loadSpace(s.key, s.seed); toast(W.name); }
+function shuffle() { const s = shuffleSpace((Math.random() * 2 ** 31) | 0, W ? W.key : ''); loadSpace(s.key, s.seed, { dress: true }); toastDress(); }
+function toastDress() {
+  const d = W.dress;
+  toast(d ? `${W.name}: ${d.props} props, ${d.ways.length} new way${d.ways.length === 1 ? '' : 's'}` : W.name);
+}
 const gravityMode = () => opt.gravity === 'space' ? W.gravity : opt.gravity;
 
 function sceneList() {
@@ -332,7 +338,7 @@ function bindPanel() {
     b.addEventListener('click', () => loadSpace(key)); list.appendChild(b);
   }
   $('b-shuffle').addEventListener('click', shuffle); $('b-shuffle2').addEventListener('click', shuffle);
-  $('b-reroll').addEventListener('click', () => loadSpace(W.key));
+  $('b-reroll').addEventListener('click', () => { loadSpace(W.key, undefined, { dress: true }); toastDress(); });
   $('b-why').addEventListener('click', () => { const w = $('h-why'), b = $('b-why'); w.hidden = !w.hidden; b.setAttribute('aria-expanded', String(!w.hidden)); });
   $('b-tool').addEventListener('click', () => setTool(opt.tool === 'hand' ? 'portal' : opt.tool === 'portal' ? 'build' : 'hand'));
   const slider = (id, key, fmt, after) => {

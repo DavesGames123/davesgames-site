@@ -7,6 +7,7 @@
 //  3 every space x 6 seeds: finite, all portals linked, hw/hh ratio kept,
 //    spawn clear of solids, sizes inside budget   3b slot islands for ray culling
 //  3c z-fight: zero coplanar same-facing overlaps after settleFaces
+//  3d Shuffle dressing: props, bodies, extra ways (walked both ways)
 //  4 walks: pocket hut door, endless hall loop, droste shrink, pillar rooms
 //    count, penrose drop, quarter-turn gravity, three-corners closure
 //  5 CPU trace through portals   6 portal-gun host skip (walk into a wall)
@@ -24,6 +25,7 @@ import { SPACES, buildSpace, shuffleSpace } from './spaces.js';
 import { trace, castPoint, portalSpot } from './trace.js';
 import { Player, Body, stepBodies, pushOut } from './physics.js';
 import { makePlan, steer } from './saver.js';
+import { walkThrough } from './dress.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 let pass = 0, fail = 0;
@@ -117,6 +119,30 @@ ok(Wm.slotTable(buildSpace('labyrinth', 7).prims).n >= 4, 'labyrinth splits into
   }
   const W = buildSpace('penrose-stairs', 7), raw2 = Wm.coplanarPairs(buildSpace('penrose-stairs', 7, { settle: false }));
   ok(raw2.some(p => p.A.portal != null || p.B.portal != null), 'checker sees the penrose step face in the portal plane');
+}
+
+// 3d --------------------------------------------------------------- Shuffle dressing (dress.js)
+{
+  let props = 0, ways = 0, walked = 0, tried = 0;
+  for (const [key] of SPACES) for (const seed of [1, 2, 3]) {
+    const W = buildSpace(key, seed, { dress: true }), tag = `dress ${key}#${seed}`, D = W.dress;
+    props += D.props; ways += D.ways.length;
+    ok(Wm.coplanarPairs(W).length === 0, tag + ' no z-fight after dressing');
+    ok(W.portals.every(p => p.dest >= 0 && !(p.flags & PF.UNLINKED)), tag + ' all portals linked');
+    ok(W.lights.length <= 24 && W.mats.length < 64 && W.prims.length < 400, tag + ' budgets');
+    const P0 = new Player(W.spawn), hits = [0.3, 0.75, 1.3].map(off => W.prims.filter(p => pushOut(p, Wm.sub(P0.eye, [0, off * P0.s, 0]), 0.2 * P0.s)).length);
+    ok(hits.every(n => n === 0), tag + ' spawn still clear');
+    ok(D.bodies.every(b => !W.prims.some(p => pushOut(p, b.c, b.size * 0.9))), tag + ' bodies start clear');
+    // walk into each new way from 1.6 m in front: the player crosses it and comes out in front of its partner
+    for (const [ia, ib] of D.ways) for (const [x, y] of [[ia, ib], [ib, ia]]) {
+      const A = W.portals[x], B = W.portals[y]; tried++;
+      // after all props are in: a prop placed later must not block the way
+      if (walkThrough(W, A, B)) walked++; else console.log(`  way ${key}#${seed} ${x}->${y} is blocked`);
+    }
+  }
+  ok(props >= 150, 'Shuffle dressing adds props: ' + props);
+  ok(ways >= 25, 'Shuffle dressing adds extra ways: ' + ways);
+  ok(walked === tried, `every extra way is walkable both ways: ${walked}/${tried}`);
 }
 
 // 4 ---------------------------------------------------------------- walks
