@@ -16,9 +16,9 @@
 //    function placePortal  function build  function erase  function grab
 //    function bindInput  function bindTouch  function bindPanel  __ne
 // ============================================================================
-import { link, unlink, PF, PRIM_NOSHADOW, add, sub, mulv, dot, cross, norm, len, m3tv, m3v, m3mul, m4d, m4lin, rotY, rotX, I3 } from './world.js';
+import { link, unlink, PF, PRIM_NOSHADOW, add, sub, mulv, dot, cross, norm, len, m3mul, m4d, m4lin, rotY, rotX, I3 } from './world.js';
 import { SPACES, buildSpace, shuffleSpace } from './spaces.js';
-import { trace, castPoint } from './trace.js';
+import { trace, castPoint, portalSpot } from './trace.js';
 import { Player, Body, stepBodies } from './physics.js';
 import { createRenderer } from './render.js';
 import { install as installSaver } from './saver.js';
@@ -109,23 +109,10 @@ function placePortal(which) {
   if (len(up) < 1e-4) up = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [0, 0, 1];
   up = norm(up);
   const k = which === 'blue' ? opt.blue : opt.orange;
-  const hw = 0.62 * k * sP, hh = 1.08 * k * sP, rr = cross(up, n);
-  // fit the rectangle on the face in the box's own axes
-  const lp = m3tv(p.rot, sub(r.p, p.c)), nl = m3tv(p.rot, n), ax = [0, 1, 2].reduce((a, i) => Math.abs(nl[i]) > Math.abs(nl[a]) ? i : a, 0);
-  const rl = m3tv(p.rot, rr), ul = m3tv(p.rot, up);
-  for (let i = 0; i < 3; i++) {
-    if (i === ax) continue;
-    const e = Math.abs(rl[i]) * hw + Math.abs(ul[i]) * hh;
-    if (e > p.h[i] + 1e-6) return toast('that face is too small');
-    lp[i] = Math.max(-p.h[i] + e, Math.min(p.h[i] - e, lp[i]));
-    // on a wall, stand the portal on the floor when the floor is near
-    if (Math.abs(dot(n, Uf)) < 0.7 && Math.abs(ul[i]) > 0.7) {
-      const sg = Math.sign(ul[i]), bottom = -sg * p.h[i], hitUp = (lp[i] - bottom) * sg;
-      if (hitUp < 2.6 * sP + e) lp[i] = bottom + sg * (e + 0.02 * sP);
-    }
-  }
-  const c = add(add(p.c, m3v(p.rot, lp)), mulv(n, 0.004 * sP));
-  const fields = { c, r: rr, u: up, n: n.slice(), hw, hh, host: r.prim, tint: which === 'blue' ? [0.3, 0.62, 1] : [1, 0.58, 0.2],
+  const hw = 0.62 * k * sP, hh = 1.08 * k * sP;
+  const spot = portalSpot(S.prims, r, up, hw, hh, sP, Math.abs(dot(n, Uf)) < 0.7);
+  if (spot.fail) return toast(spot.fail);
+  const fields = { c: spot.c, r: spot.r, u: spot.u, n: spot.n, hw, hh, host: r.prim, tint: which === 'blue' ? [0.3, 0.62, 1] : [1, 0.58, 0.2],
     flags: (opt.oval ? PF.ELLIPSE : 0) | PF.RIM | PF.UNLINKED, gun: which, k };
   let P;
   if (gun[which] >= 0) { P = Object.assign(W.portals[gun[which]], fields); P.off = false; }
@@ -379,14 +366,16 @@ function frame(now) {
   const S2 = sceneList(), asp = canvas.clientWidth / Math.max(1, canvas.clientHeight);
   let fov = opt.fov * Math.PI / 180;
   if (asp < 1) fov = 2 * Math.atan(Math.tan(fov / 2) / Math.max(0.45, asp) * 0.8);
-  R.frame({ eye: player.eye, right: player.right, up: player.camUp, fwd: player.camFwd, fov }, S2.dyn,
-    { scale: opt.quality, maxHops: opt.hops, ao: opt.ao, time: now / 1000, seams: opt.seams, hopTint: opt.hopTint });
+  if (R.frame({ eye: player.eye, right: player.right, up: player.camUp, fwd: player.camFwd, fov }, S2.dyn,
+    { scale: opt.quality, maxHops: opt.hops, ao: opt.ao, time: now / 1000, seams: opt.seams, hopTint: opt.hopTint })) handle.frames++;
 }
 
 // ---------------------------------------------------------------- boot
 const handle = {
-  get world() { return W; }, get player() { return player; }, get stopped() { return stopped; }, opt,
+  get world() { return W; }, get player() { return player; }, get stopped() { return stopped; }, opt, frames: 0,
+  get ready() { return !!(R && W); },
   loadSpace, shuffle, setAutopilot(f) { autopilot = f; }, sceneList, trace,
+  setTool, primary, secondary, get bodies() { return bodies; }, get held() { return held; },
 };
 window.__ne = handle;
 installSaver(() => (R && W ? handle : null));

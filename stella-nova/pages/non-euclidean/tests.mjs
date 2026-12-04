@@ -20,7 +20,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as Wm from './world.js';
 import { SPACES, buildSpace, shuffleSpace } from './spaces.js';
-import { trace, castPoint } from './trace.js';
+import { trace, castPoint, portalSpot } from './trace.js';
 import { Player, Body, stepBodies, pushOut } from './physics.js';
 import { makePlan, steer } from './saver.js';
 
@@ -218,6 +218,30 @@ const slotOf = P => Math.round(P.eye[0] / 400);
   const c = new Body('box', [far.c[0], 0.4, far.c[2] - 1], 0.3, 0, 1); c.vel = [0, 0, 6];
   for (let i = 0; i < 60; i++) stepBodies([c], sc, 1 / 60);
   ok(near(c.s, W.portals[0].s, 1e-9), 'crate through the far door shrinks with the map');
+}
+
+// 7b --------------------------------------------------------------- review fixes (headless run 2026-12-03)
+{
+  // a held object is never hit by the carry ray (it pulled itself into the camera)
+  const W = buildSpace('droste-room', 7), P = new Player(W.spawn);
+  const b = new Body('box', Wm.add(P.eye, [0, 0, 1.5]), 0.32, 0, 1); b.held = true;
+  const sc = { prims: W.prims.concat([b.prim()]), portals: W.portals };
+  const cp = castPoint(sc, P.eye, [0, 0, 1], 1.7, 0.35);
+  ok(cp.p[2] - P.eye[2] > 1.6, 'carry ray passes the held crate (z ahead ' + (cp.p[2] - P.eye[2]).toFixed(2) + ')');
+  // portal gun on the yard block next to the stairs slides clear of the steps
+  const Y = buildSpace('portal-yard', 7);
+  const blk = Y.prims.findIndex(p => p.c[2] === 10 && p.h[1] === 1.5);
+  const hitP = [-0.2, 1.4, 8], spot = portalSpot(Y.prims, { prim: blk, p: hitP, n: [0, 0, -1] }, [0, 1, 0], 0.62, 1.08, 1, true);
+  const stairs = Y.prims.filter(p => p.c[2] === 7.25);
+  const clear = !spot.fail && stairs.every(st => spot.c[0] - 0.62 >= st.c[0] + st.h[0] - 1e-6 || spot.c[0] + 0.62 <= st.c[0] - st.h[0] + 1e-6 || spot.c[1] - 1.08 >= st.c[1] + st.h[1] - 1e-6);
+  ok(clear, 'portal slides clear of the stairs (x ' + (spot.c ? spot.c[0].toFixed(2) : spot.fail) + ')');
+  ok(spot.c && Math.abs(spot.c[1] - 1.1) < 0.05, 'wall portal stands on the floor (y ' + (spot.c ? spot.c[1].toFixed(2) : '-') + ')');
+  const P2 = new Player({ p: [spot.c[0], 0, 5], yaw: 0, s: 1 });
+  const a = Y.addPortal({ c: spot.c, r: spot.r, u: spot.u, n: spot.n, hw: 0.62, hh: 1.08, host: blk });
+  const o = Y.addPortal({ c: [19.996, 1.1, 0], r: [0, 0, 1], u: [0, 1, 0], n: [-1, 0, 0], hw: 0.62, hh: 1.08, host: Y.prims.findIndex(p => p.c[0] === 20.5) });
+  link(a, o);
+  const n = walk(Y, P2, 1.5);
+  ok(n === 1 && P2.eye[0] < 19.9 && P2.eye[0] > 15, 'walk into the gun portal on the block, out of the wall (x ' + P2.eye[0].toFixed(2) + ')');
 }
 
 // 8 ---------------------------------------------------------------- WGSL
