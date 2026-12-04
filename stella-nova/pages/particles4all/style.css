@@ -1,0 +1,42 @@
+:root { color-scheme: dark; --ink:#e7edf5; --glass:rgba(14,20,30,.72); --line:rgba(255,255,255,.18); --acc:#4da3ff; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: #0b0f16; color: var(--ink); overflow: hidden;
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; touch-action: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+a { color: #8cc4ff; }
+#nogpu { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 8px; padding: 24px; text-align: center; background: #0b0f16; }
+#nogpu h1 { font-size: 20px; margin: 0; }
+#nogpu p { max-width: 36em; margin: 0; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0f16; z-index: 5; transition: opacity .4s; }
+#loading.gone { opacity: 0; pointer-events: none; }
+#credit { position: fixed; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left));
+  right: 64px; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; background: var(--glass);
+  border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; backdrop-filter: blur(6px); z-index: 3; width: fit-content; max-width: calc(100% - 16px); }
+#status { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 54px); left: max(8px, env(safe-area-inset-left));
+  font-size: 11px; opacity: .75; text-shadow: 0 1px 2px #000; max-width: 92vw; pointer-events: none; }
+#dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(10px, env(safe-area-inset-bottom));
+  display: flex; gap: 6px; background: var(--glass); border: 1px solid var(--line); border-radius: 14px;
+  padding: 6px; backdrop-filter: blur(8px); z-index: 4; max-width: calc(100vw - 12px); }
+button, select { font: inherit; color: var(--ink); background: rgba(255,255,255,.08); border: 1px solid var(--line);
+  border-radius: 9px; padding: 8px 10px; min-height: 40px; cursor: pointer; }
+button.on, button[aria-expanded="true"] { background: var(--acc); color: #04121f; border-color: var(--acc); }
+button:disabled { opacity: .45; }
+#panel { position: fixed; z-index: 4; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(10px);
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); overflow-y: auto; display: grid; gap: 8px; align-content: start;
+  left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); max-height: 52vh; border-radius: 14px 14px 0 0; }
+#panel label { display: grid; grid-template-columns: 8.5em 1fr 4.5em; align-items: center; gap: 8px; }
+#panel output { text-align: right; font-variant-numeric: tabular-nums; opacity: .85; }
+#panel select { grid-column: 2 / 4; }
+#panel input[type=range] { width: 100%; min-height: 28px; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.seg { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.cap { opacity: .7; text-transform: uppercase; font-size: 11px; letter-spacing: .06em; }
+.hint, .credit-line { margin: 0; font-size: 11px; opacity: .8; }
+html.p4-saver #credit, html.p4-saver #dock, html.p4-saver #panel, html.p4-saver #status { display: none !important; }
+@media (orientation: landscape) and (min-width: 700px) {
+  #panel { left: auto; right: 0; top: 0; bottom: 0; width: 340px; max-height: none; border-radius: 0; padding-bottom: 76px; }
+}
+@media (pointer: coarse) { button, select { min-height: 44px; } #credit, #status { font-size: 11px; } #panel { font-size: 13px; } }
+@media (max-width: 420px) { #dock button { padding: 8px 7px; font-size: 12px; } #panel label { grid-template-columns: 7em 1fr 4em; } }

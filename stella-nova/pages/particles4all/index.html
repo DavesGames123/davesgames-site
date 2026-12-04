@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Particles4All Water — Stella Nova · davesgames.io</title>
+<!--
+  PARTICLES4ALL  ·  page shell
+  Runs the Particles4All WebGPU position-based-fluids solver by Ryo Matsuoka
+  (matsuoka-601), MIT. vendor/ is a byte copy of upstream at 58d6fa6d (see
+  vendor/PIN, vendor/LICENSE). Everything else here is ours: driver.js (frame
+  driver, teardown), main.js (UI), saver.js (snSaver hook), style.css.
+  Credit is in #credit and in the settings sheet. Maths page: ../particles4all-maths/
+-->
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Water simulation: drag to push or orbit"></canvas>
+
+<div id="nogpu" role="alert" hidden>
+  <h1>WebGPU is needed</h1>
+  <p id="nogpu-msg">This simulation runs a GPU solver and needs WebGPU: Chrome or Edge 113+, or Safari 18+, over http(s).</p>
+  <p class="credit-line">Solver: <a href="https://github.com/matsuoka-601/Particles4All" target="_blank" rel="noopener">Particles4All</a>
+    by Ryo Matsuoka (matsuoka-601). Live demo: <a href="https://particles4all.netlify.app" target="_blank" rel="noopener">particles4all.netlify.app</a>.</p>
+</div>
+
+<div id="loading"><span id="loadnote">starting the GPU…</span></div>
+
+<div id="credit">
+  <span><b>Particles4All</b> by
+    <a href="https://github.com/matsuoka-601" target="_blank" rel="noopener">Ryo Matsuoka</a>
+    (matsuoka-601), MIT</span>
+  <a href="https://github.com/matsuoka-601/Particles4All" target="_blank" rel="noopener">source</a>
+  <a href="https://particles4all.netlify.app" target="_blank" rel="noopener">demo</a>
+  <a href="../particles4all-maths/">the maths</a>
+</div>
+<div id="status" aria-live="off"></div>
+
+<div id="dock">
+  <button id="b-pour" type="button">Pour water</button>
+  <button id="b-pause" type="button">Pause</button>
+  <button id="b-reset" type="button">Reset</button>
+  <button id="b-mode" type="button" title="What a one-finger drag does">Push</button>
+  <button id="b-more" type="button" aria-expanded="false" aria-controls="panel">Settings</button>
+</div>
+
+<aside id="panel" hidden>
+  <div class="row"><span class="cap">Scene</span>
+    <span class="seg" id="presets">
+      <button type="button" data-preset="small" class="on">small</button>
+      <button type="button" data-preset="medium">medium</button>
+      <button type="button" data-preset="large">large</button>
+      <button type="button" data-preset="extreme">extreme</button>
+    </span></div>
+  <label>particles <input id="s-particles" type="range" min="5000" max="300000" step="5000" value="60000"><output id="o-particles"></output></label>
+  <label>gravity <input id="s-gravity" type="range" min="0" max="20" step="0.1" value="9.81"><output id="o-gravity"></output></label>
+  <label>solver iterations <input id="s-iters" type="range" min="1" max="12" step="1" value="4"><output id="o-iters"></output></label>
+  <label>substeps <input id="s-substeps" type="range" min="1" max="8" step="1" value="4"><output id="o-substeps"></output></label>
+  <label>quality <input id="s-quality" type="range" min="0.25" max="1" step="0.05" value="1"><output id="o-quality"></output></label>
+  <label>solids
+    <select id="s-solids">
+      <option value="preset">preset set</option><option value="none">none</option>
+      <option value="trio">sphere + torus + box</option><option value="sphere">sphere</option>
+      <option value="torus">torus</option><option value="box">box</option>
+    </select></label>
+  <label>drag
+    <select id="s-mode">
+      <option value="push">push the water</option><option value="grab">carry a solid</option>
+      <option value="orbit">orbit the camera</option>
+    </select></label>
+  <label>pour speed <input id="s-pourspeed" type="range" min="0.5" max="8" step="0.1" value="3"><output id="o-pourspeed"></output></label>
+  <p class="hint">Mouse: hover pushes the water, left-drag orbits, wheel zooms. Touch: drag per the setting above, pinch zooms. Space pauses.</p>
+  <p class="credit-line">Solver, renderer and presets: <a href="https://github.com/matsuoka-601/Particles4All" target="_blank" rel="noopener">Particles4All</a>
+    by Ryo Matsuoka (matsuoka-601), MIT licence, pinned at 58d6fa6d.
+    <a href="https://particles4all.netlify.app" target="_blank" rel="noopener">Upstream demo</a>.
+    <a href="../particles4all-maths/">How the maths works</a>.</p>
+</aside>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
