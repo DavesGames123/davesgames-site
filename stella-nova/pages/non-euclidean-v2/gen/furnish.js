@@ -28,19 +28,19 @@ export const SPEC = {
   greenhouse: { w: [10, 14], d: [12, 18], h: [5, 7], open: true, keep: '' },
   courtyard:  { w: [12, 18], d: [12, 18], h: [4, 6], open: true, keep: '' },
   gallery:    { w: [9, 14], d: [12, 20], h: [5, 7], open: false, keep: '' },
-  rooftop:    { w: [14, 20], d: [14, 20], h: [3, 4], open: true, keep: '' },
+  rooftop:    { w: [14, 20], d: [14, 20], h: [4.5, 6.5], open: true, keep: '' },
 };
 
 // ---------------------------------------------------------------- prim helpers
 const box = (S, c, h, mat, rot = null, extra) => S.box(c, h, mat, rot, extra);
-function capsule(S, a, b, rad, mat, extra = {}) {
+export function capsule(S, a, b, rad, mat, extra = {}) {
   const v = sub(b, a), L = len(v);
   if (L < 1e-4) return null;
   return S.world.addPrim(Object.assign({ kind: KIND.CAPSULE, c: S.at(mulv(add(a, b), 0.5)), h: [rad, L / 2, rad].map(x => x * S.scale),
     rot: rotBetween([0, 1, 0], mulv(v, 1 / L)), mat, ps: S.scale }, extra));
 }
-const cylinder = (S, c, r, hh, mat, extra = {}) => S.world.addPrim(Object.assign({ kind: KIND.CYLINDER, c: S.at(c), h: [r, hh, r].map(x => x * S.scale), rot: I3(), mat, ps: S.scale }, extra));
-const wedge = (S, c, h, mat, rot) => S.world.addPrim({ kind: KIND.WEDGE, c: S.at(c), h: h.map(x => x * S.scale), rot, mat, ps: S.scale });
+export const cylinder = (S, c, r, hh, mat, extra = {}) => S.world.addPrim(Object.assign({ kind: KIND.CYLINDER, c: S.at(c), h: [r, hh, r].map(x => x * S.scale), rot: I3(), mat, ps: S.scale }, extra));
+export const wedge = (S, c, h, mat, rot) => S.world.addPrim({ kind: KIND.WEDGE, c: S.at(c), h: h.map(x => x * S.scale), rot, mat, ps: S.scale });
 const sphere = (S, c, r, mat, extra) => S.sphere(c, r, mat, extra);
 
 // ---------------------------------------------------------------- plants (an L-system of capsules)
@@ -99,27 +99,31 @@ function columns(ctx, xs, z0, z1, n, rad) {
   return made;
 }
 
-function shelfUnit(ctx, c, along, out, width, height) {
+// c: a point on the wall face at floor level; along: unit vector along the wall; out: into the room.
+// The back stands 12 mm off the wall. Books are blocks of pattern-5 material (one stripe per spine),
+// so a full shelf costs about three prims per board. ctx.bookP is the chance that a board holds books.
+export function shelfUnit(ctx, c, along, out, width, height) {
   const { S, M, r } = ctx;
-  const rot = rotY(Math.atan2(along[2], along[0]) * -1);
-  const W = (x, y, z) => add(c, add(add(mulv(along, x), [0, y, 0]), mulv(out, z)));
-  const depth = 0.4;
-  S.box(W(0, height / 2, depth / 2 - 0.02), [width / 2, height / 2, 0.02], M.wood, rot);
-  for (const s of [-1, 1]) S.box(W(s * (width / 2 - 0.02), height / 2, depth / 2 + 0.01), [0.02, height / 2, depth / 2 - 0.03], M.wood, rot);
-  const levels = Math.max(3, Math.floor(height / 0.42));
+  const rot = rotY(-Math.atan2(along[2], along[0]));
+  const depth = 0.38, o0 = 0.012;
+  const P = (x, y, z) => add(c, add(add(mulv(along, x), [0, y, 0]), mulv(out, o0 + z)));
+  let n = 0;
+  S.box(P(0, height / 2 - 0.008, 0.02), [width / 2 - 0.03, height / 2 - 0.012, 0.015], M.wood, rot); n++;
+  for (const s of [-1, 1]) { S.box(P(s * (width / 2 - 0.02), height / 2, depth / 2), [0.02, height / 2, depth / 2], M.wood, rot); n++; }
+  const levels = Math.max(3, Math.floor(height / 0.4)), gap = (height - 0.08) / levels;
   for (let k = 0; k < levels; k++) {
-    const y = 0.06 + k * (height - 0.1) / levels;
-    S.box(W(0, y, depth / 2 + 0.01), [width / 2 - 0.045, 0.02, depth / 2 - 0.03], M.wood, rot);
-    // a row of books standing on the board
-    let x = -width / 2 + 0.07;
-    while (x < width / 2 - 0.1) {
-      const bw = 0.025 + r() * 0.03, bh = 0.18 + r() * 0.14, bd = 0.14 + r() * 0.08;
-      if (r() < 0.12 || r() >= ctx.bookP) { x += bw * 2; continue; }
-      if (y + 0.02 + bh > y + (height - 0.1) / levels - 0.03) { x += bw * 2; continue; }
-      S.box(W(x + bw, y + 0.02 + bh / 2 + 0.002, depth - 0.04 - bd / 2 + 0.01), [bw * 0.98, bh / 2, bd / 2], r.pick(M.books), rot);
-      x += bw * 2 + 0.004;
+    const y = 0.05 + k * gap;
+    S.box(P(0, y + 0.0125, 0.2), [width / 2 - 0.035, 0.0125, 0.16], M.wood, rot); n++;
+    if (r() >= (ctx.bookP == null ? 1 : ctx.bookP)) continue;
+    let x = -width / 2 + 0.05 + r() * 0.08;
+    while (x < width / 2 - 0.15) {
+      const bw = Math.min(r.range(0.16, 0.48), width / 2 - 0.05 - x), bh = Math.min(gap - 0.07, r.range(0.19, 0.3)), bd = r.range(0.17, 0.25);
+      if (bw < 0.08) break;
+      S.box(P(x + bw / 2, y + 0.028 + bh / 2, depth - 0.04 - bd / 2), [bw / 2, bh / 2, bd / 2], r.pick(M.books), rot); n++;
+      x += bw + (r() < 0.3 ? r.range(0.03, 0.12) : 0.006);
     }
   }
+  return n;
 }
 
 function table(ctx, c, w, d, h = 0.78) {
@@ -139,30 +143,32 @@ const FURNISH = {
   },
   library(ctx) {
     const { room, r } = ctx;
-    // shelves along all four walls, broken where a zone is
+    // shelves along all four walls, broken where a zone is; p(s) is the wall face point at along position s
     const H = Math.min(room.h - 0.6, 3.2);
     const walls = [
-      { c: z => [z, 0, room.d / 2 - 0.42], along: [1, 0, 0], out: [0, 0, -1], L: room.w },
-      { c: z => [z, 0, -room.d / 2 + 0.42], along: [-1, 0, 0], out: [0, 0, 1], L: room.w },
-      { c: z => [room.w / 2 - 0.42, 0, z], along: [0, 0, -1], out: [-1, 0, 0], L: room.d },
-      { c: z => [-room.w / 2 + 0.42, 0, z], along: [0, 0, 1], out: [1, 0, 0], L: room.d },
+      { p: s => [s, 0, room.d / 2], along: [1, 0, 0], out: [0, 0, -1], L: room.w },
+      { p: s => [s, 0, -room.d / 2], along: [-1, 0, 0], out: [0, 0, 1], L: room.w },
+      { p: s => [room.w / 2, 0, s], along: [0, 0, -1], out: [-1, 0, 0], L: room.d },
+      { p: s => [-room.w / 2, 0, s], along: [0, 0, 1], out: [1, 0, 0], L: room.d },
     ];
-    // the prim budget: ctx.cap books at most (a share of the estate's 6000); thin the rows if the room would need more
-    const est = walls.reduce((s, wl) => s + Math.floor((wl.L - 1) / 1.6), 0) * Math.max(3, Math.floor(H / 0.42)) * 11;
-    ctx.bookP = ctx.cap == null ? 1 : Math.max(0, Math.min(1, ctx.cap / est));
+    // claim the unit spots first, then size the books to the prim budget: ctx.cap prims at most,
+    // a unit costs 3 + levels x (1 board + about 3 book blocks)
+    const unit = 1.2, levels = Math.max(3, Math.floor(H / 0.4)), spots = [];
     for (const wl of walls) {
-      const unit = 1.6, n = Math.floor((wl.L - 1) / unit);
+      const n = Math.floor((wl.L - 1) / unit);
       for (let k = 0; k < n; k++) {
-        const s = -((n - 1) * unit) / 2 + k * unit, c = wl.c(s);
-        const ext = [Math.abs(wl.along[0]) * unit / 2 + 0.45, H, Math.abs(wl.along[2]) * unit / 2 + 0.45];
-        const lo = [c[0] - ext[0], 0, c[2] - ext[2]], hi = [c[0] + ext[0], H, c[2] + ext[2]];
+        const s = -((n - 1) * unit) / 2 + k * unit, c = wl.p(s);
+        // the unit's footprint: half a unit each way along the wall (+2 cm), 0.45 m out from the wall
+        const a = add(c, mulv(wl.along, -unit / 2 - 0.02)), b = add(add(c, mulv(wl.along, unit / 2 + 0.02)), mulv(wl.out, 0.45));
+        const lo = [Math.min(a[0], b[0]), 0, Math.min(a[2], b[2])], hi = [Math.max(a[0], b[0]), H, Math.max(a[2], b[2])];
         if (!ctx.free(lo, hi)) continue;
         ctx.take(lo, hi);
-        // the unit centre sits at the wall: pull it so its back stands 1 cm off the wall
-        shelfUnit(ctx, add(c, mulv(wl.out, -0.2 + 0.01)), wl.along, wl.out, unit - 0.04, H);
+        spots.push([c, wl]);
       }
     }
-    // reading tables with lamps
+    ctx.bookP = ctx.cap == null ? 1 : Math.max(0, Math.min(1, (ctx.cap / Math.max(1, spots.length) - 3 - levels) / (levels * 3)));
+    for (const [c, wl] of spots) shelfUnit(ctx, c, wl.along, wl.out, unit - 0.04, H);
+    // reading tables
     for (let k = 0; k < 2; k++) {
       const c = [r.range(-room.w / 4, room.w / 4), 0, (k ? 1 : -1) * room.d / 5];
       if (!ctx.free([c[0] - 1.2, 0, c[2] - 0.8], [c[0] + 1.2, 1.2, c[2] + 0.8])) continue;
@@ -181,6 +187,8 @@ const FURNISH = {
     const x = room.w / 2 - rw / 2 - 0.05;
     wedge(S, [x, hm / 2, zEdge - L / 2 - 0.002], [rw / 2, hm / 2, L / 2], M.stone, rotY(Math.PI));
     ctx.take([room.w / 2 - rw - 0.6, 0, zEdge - L - 1.5], [room.w / 2, room.h, room.d / 2]);
+    ctx.take([-room.w / 2, 0, zEdge - 0.6], [room.w / 2, room.h, room.d / 2]);
+    ctx.reach = [[x, Math.max(-room.d / 2 + 0.6, zEdge - L - 0.8)]];
     // a rail on the landing edge, open over the ramp
     for (let px = -room.w / 2 + 0.3; px < room.w / 2 - rw - 0.4; px += 0.9) S.box([px, hm + 0.5, zEdge + 0.06], [0.03, 0.5, 0.03], M.metal);
     S.slab([-room.w / 2 + 0.25, hm + 1.0, zEdge + 0.02], [room.w / 2 - rw - 0.35, hm + 1.06, zEdge + 0.1], M.metal);
@@ -192,19 +200,29 @@ const FURNISH = {
   },
   baths(ctx) {
     const { S, M, room, r } = ctx;
-    const pw = room.w * 0.36, pd = room.d * 0.3, rimH = 0.5;
-    if (ctx.free([-pw - 0.8, 0, -pd - 0.8], [pw + 0.8, 1, pd + 0.8])) {
-      ctx.take([-pw - 0.8, 0, -pd - 0.8], [pw + 0.8, 1, pd + 0.8]);
+    const rimH = 0.5;
+    // the pool: the largest size and place (from a short list) that keeps out of the door zones
+    let pool = null;
+    for (const f of [1, 0.82, 0.66, 0.52]) {
+      for (const [fx, fz] of [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12], [0.12, 0.12], [-0.12, -0.12]]) {
+        const pw = room.w * 0.36 * f, pd = room.d * 0.3 * f, ox = room.w * fx, oz = room.d * fz;
+        if (ctx.free([ox - pw - 0.8, 0, oz - pd - 0.8], [ox + pw + 0.8, 1, oz + pd + 0.8])) { pool = { pw, pd, ox, oz }; break; }
+      }
+      if (pool) break;
+    }
+    if (pool) {
+      const { pw, pd, ox, oz } = pool, T = (x, y, z) => [x + ox, y, z + oz];
+      ctx.take(T(-pw - 0.8, 0, -pd - 0.8), T(pw + 0.8, 1, pd + 0.8));
       // rim: four low walls, water inside a little below the rim top
-      S.slab([-pw - 0.3, 0, -pd - 0.3], [pw + 0.3, rimH, -pd], M.trim);
-      S.slab([-pw - 0.3, 0, pd], [pw + 0.3, rimH, pd + 0.3], M.trim);
-      S.slab([-pw - 0.3, 0, -pd + 0.001], [-pw, rimH, pd - 0.001], M.trim);
-      S.slab([pw, 0, -pd + 0.001], [pw + 0.3, rimH, pd - 0.001], M.trim);
-      S.slab([-pw + 0.001, 0, -pd + 0.001], [pw - 0.001, rimH - 0.12, pd - 0.001], M.water);
+      S.slab(T(-pw - 0.3, 0, -pd - 0.3), T(pw + 0.3, rimH, -pd), M.trim);
+      S.slab(T(-pw - 0.3, 0, pd), T(pw + 0.3, rimH, pd + 0.3), M.trim);
+      S.slab(T(-pw - 0.3, 0, -pd + 0.001), T(-pw, rimH, pd - 0.001), M.trim);
+      S.slab(T(pw, 0, -pd + 0.001), T(pw + 0.3, rimH, pd - 0.001), M.trim);
+      S.slab(T(-pw + 0.001, 0, -pd + 0.001), T(pw - 0.001, rimH - 0.12, pd - 0.001), M.water);
       // coral in one corner (a DLA cluster grown in 3D, as capsules)
       const m = createModel({ dim: 3, seed: (r() * 1e9) | 0 });
       m.add([0, 0, 0]); m.grow(70);
-      const base = [-pw + 0.8, rimH - 0.12, -pd + 0.8], sc = 0.06;
+      const base = T(-pw + 0.8, rimH - 0.12, -pd + 0.8), sc = 0.06;
       for (let i = 1; i < m.count; i++) {
         const a = [m.pos[i * 3] * sc, Math.abs(m.pos[i * 3 + 1]) * sc, m.pos[i * 3 + 2] * sc];
         const b = [m.pos[m.parent[i] * 3] * sc, Math.abs(m.pos[m.parent[i] * 3 + 1]) * sc, m.pos[m.parent[i] * 3 + 2] * sc];
@@ -212,8 +230,8 @@ const FURNISH = {
         capsule(S, add(base, b), add(base, a), 0.03, M.accent, { pflags: 2, deco: true });
       }
       // a fountain in the middle
-      cylinder(S, [0, (rimH - 0.12) / 2 + 0.3, 0], 0.25, (rimH - 0.12) / 2 + 0.3 - 0.001, M.stone);
-      sphere(S, [0, rimH + 0.75, 0], 0.32, M.stone);
+      cylinder(S, T(0, (rimH - 0.12) / 2 + 0.3, 0), 0.25, (rimH - 0.12) / 2 + 0.3 - 0.001, M.stone);
+      sphere(S, T(0, rimH + 0.75, 0), 0.32, M.stone);
     }
     columns(ctx, [-room.w / 2 + 1.2, room.w / 2 - 1.2], -room.d / 2 + 1.5, room.d / 2 - 1.5, Math.max(2, Math.round(room.d / 5)), 0.28);
     ctx.lamp([0, room.h - 0.6, -room.d / 4]); ctx.lamp([0, room.h - 0.6, room.d / 4]);
@@ -265,9 +283,9 @@ const FURNISH = {
   },
   gallery(ctx) {
     const { S, M, room, r } = ctx;
-    const nx = 2, nz = Math.max(2, Math.round(room.d / 5));
+    const nx = room.w > 11 ? 3 : 2, nz = Math.max(2, Math.round(room.d / 3.6));
     for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
-      const x = (i - 0.5) * room.w * 0.45, z = -room.d / 2 + room.d * (k + 0.5) / nz;
+      const x = (i - (nx - 1) / 2) * room.w * (nx === 3 ? 0.3 : 0.45), z = -room.d / 2 + room.d * (k + 0.5) / nz;
       const lo = [x - 0.9, 0, z - 0.9], hi = [x + 0.9, 3.4, z + 0.9];
       if (!ctx.free(lo, hi)) continue;
       ctx.take(lo, hi);
@@ -280,17 +298,18 @@ const FURNISH = {
       else { wedge(S, [x, y + 0.35, z], [0.3, 0.35, 0.4], M.accent, rotY(r() * 6.28)); }
     }
     if (ctx.free([-1, 0, -0.5], [1, 1, 0.5])) { ctx.take([-1, 0, -0.5], [1, 1, 0.5]); S.box([0, 0.22, 0], [0.9, 0.22, 0.3], M.wood); }
-    for (let k = 0; k < nz; k++) ctx.lamp([0, room.h - 0.5, -room.d / 2 + room.d * (k + 0.5) / nz]);
+    for (let k = 0; k < Math.min(nz, 4); k++) ctx.lamp([0, room.h - 0.5, -room.d / 2 + room.d * (k + 0.5) / nz]);
   },
   rooftop(ctx) {
     const { S, M, room, r } = ctx;
     // little houses with gable roofs (two wedges back to back) and chimneys
-    for (let k = 0; k < 4; k++) {
+    const want = 3 + Math.floor(room.w * room.d / 70);
+    for (let k = 0, got = 0; k < 24 && got < want; k++) {
       const hw = r.range(1.4, 2.2), hd = r.range(1.4, 2.4), hh = r.range(1.0, 1.8), rh = r.range(0.7, 1.2);
       const x = r.range(-room.w / 2 + hw + 1, room.w / 2 - hw - 1), z = r.range(-room.d / 2 + hd + 1, room.d / 2 - hd - 1);
       const lo = [x - hw - 0.5, 0, z - hd - 0.5], hi = [x + hw + 0.5, hh + rh + 1.2, z + hd + 0.5];
       if (!ctx.free(lo, hi)) continue;
-      ctx.take(lo, hi);
+      ctx.take(lo, hi); got++;
       S.box([x, hh / 2, z], [hw, hh / 2, hd], M.stone);
       // each wedge: full height at its local -z; rotY(-pi/2) and rotY(pi/2) turn the high ends to meet on the ridge
       wedge(S, [x - hw / 2, hh + rh / 2, z], [hd + 0.1, rh / 2, hw / 2 + 0.1], M.alt, rotY(-Math.PI / 2));
@@ -298,11 +317,13 @@ const FURNISH = {
       if (r() < 0.7) S.box([x + hw * 0.4, hh + rh + 0.3, z + hd * 0.3], [0.18, 0.6, 0.18], M.stone);
     }
     // a water tank on legs
-    const tx = room.w / 2 - 2.5, tz = -room.d / 2 + 2.5;
-    if (ctx.free([tx - 1.3, 0, tz - 1.3], [tx + 1.3, 4, tz + 1.3])) {
+    for (const [sx, sz] of r.shuffle([[1, -1], [-1, -1], [1, 1], [-1, 1]])) {
+      const tx = sx * (room.w / 2 - 2.5), tz = sz * (room.d / 2 - 2.5);
+      if (!ctx.free([tx - 1.3, 0, tz - 1.3], [tx + 1.3, 4, tz + 1.3])) continue;
       ctx.take([tx - 1.3, 0, tz - 1.3], [tx + 1.3, 4, tz + 1.3]);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) S.box([tx + sx * 0.7, 0.8, tz + sz * 0.7], [0.06, 0.8, 0.06], M.metal);
       cylinder(S, [tx, 2.3, tz], 1.0, 0.7, M.metal);
+      break;
     }
     ctx.lamp([0, 2.6, 0]);
   },

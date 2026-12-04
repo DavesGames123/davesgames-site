@@ -50,6 +50,7 @@ export function coplanarPairs2(world, minArea = 1e-6) {
   const Q = 1e-3, CELL = 6, nk = n => n.map(v => Math.round(v / Q)).join(',');
   const cells = f => {
     const ext = [0, 1, 2].map(a => Math.abs(f.b1[a]) * f.e1 + Math.abs(f.b2[a]) * f.e2 + 1e-3), out = [];
+    f.lo = [0, 1, 2].map(a => f.c[a] - ext[a]); f.hi = [0, 1, 2].map(a => f.c[a] + ext[a]);
     const lo = [0, 1, 2].map(a => Math.floor((f.c[a] - ext[a]) / CELL)), hi = [0, 1, 2].map(a => Math.floor((f.c[a] + ext[a]) / CELL));
     for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) out.push(x + ',' + y + ',' + z);
     return out;
@@ -68,6 +69,8 @@ export function coplanarPairs2(world, minArea = 1e-6) {
       const B = F[kb];
       if (A.portal != null && B.portal != null) continue;
       if (A.i != null && A.i === B.i) continue;
+      // a box test first: shelf boards and book blocks share planes by the dozen but seldom touch
+      if (A.lo[0] > B.hi[0] || B.lo[0] > A.hi[0] || A.lo[1] > B.hi[1] || B.lo[1] > A.hi[1] || A.lo[2] > B.hi[2] || B.lo[2] > A.hi[2]) continue;
       if (dot(A.n, B.n) < 1 - 1e-6 || Math.abs(A.d - B.d) > planeTol(A.c)) continue;
       const area = quadArea(A, B);
       if (area > minArea) pairs.push({ A, B, area });

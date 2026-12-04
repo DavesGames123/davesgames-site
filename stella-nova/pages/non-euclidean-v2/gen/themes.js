@@ -16,7 +16,8 @@ import { hsl } from '../../non-euclidean/spaces.js';
 export const TILE = { stone_floor: 1.8, plaster: 2.23, parquet: 3.4, walnut: 1.8, marble: 1.5, mosaic: 2, terrazzo: 2,
   metal: 2, board_concrete: 1.8, concrete_floor: 2, roof_tiles: 2.5, brick: 3, cobbles: 2 };
 const texm = (W, id, o = {}) => texMat(W, id, { tile: TILE[id], ...o });
-const books = (W, hue) => [0, 1, 2, 3, 4, 5].map(k => W.mat(hsl(hue + k * 0.13, 0.45, 0.22 + 0.06 * (k % 3)), 0));
+// pattern 5: book spines, one stripe per 4.5 cm cell
+const books = (W, hue) => [0, 1, 2, 3, 4, 5].map(k => W.mat(hsl(hue + k * 0.13, 0.45, 0.22 + 0.06 * (k % 3)), 5, { cell: 0.045 }));
 const common = W => ({
   lamp: W.mat([1, 0.92, 0.8], 0, { emit: 2.4 }),
   water: W.mat([0.16, 0.42, 0.52], 0, { gloss: 0.9 }),
@@ -45,7 +46,7 @@ export const THEMES = {
   },
   brutalist: {
     name: 'Brutalist atrium', lamp: [0.9, 0.97, 1.2], ambient: 0.24,
-    furnish: { stairwell: 3, gallery: 3, colonnade: 2, courtyard: 2 },
+    furnish: { gallery: 3, colonnade: 2.5, courtyard: 2, stairwell: 1, baths: 1 },
     joins: { door: 2, arch: 2, 'quarter-left': 2, 'quarter-right': 2, landing: 2, grow: 1.5, shrink: 1, mirror: 1, mousehole: 1, loop: 1.5, trapdoor: 1.5, window: 1, pocket: 1 },
     mats: W => ({ ...common(W), floor: texm(W, 'concrete_floor'), wall: texm(W, 'board_concrete'), ceil: texm(W, 'board_concrete', { color: [0.85, 0.85, 0.85] }),
       trim: texm(W, 'metal'), accent: W.mat([0.85, 0.42, 0.1], 0, { gloss: 0.4 }), wood: texm(W, 'walnut'), stone: texm(W, 'board_concrete'),

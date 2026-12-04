@@ -5,7 +5,10 @@
 //  1 holonomies() on a hand-built 3-room loop with known twist, scale, mirror
 //  2 sweep: 4 themes x 6 seeds: zero coplanar faces (v2 and v1 check), prims,
 //    lights, room tags, determinism, >= 2 non-trivial cycles, connected,
-//    clear spawn, every 'both' join walked both ways, trapdoor drop, ramp
+//    clear spawn, every 'both' join walked both ways, trapdoor drop, ramp,
+//    density (furnisher + fill prims per floor m2 >= 0.2 in every room) and
+//    reach (every door, hut, hole and ramp foot joined on the floor grid)
+//  2b density by furnisher: the sweep mean >= 0.6 prims per m2 for each
 //  3 coverage: all 13 joins and 8 furnishers appear; TILE = manifest tiles
 //  4 time: 20 rooms < 1.5 s (cold run excluded)
 // ============================================================================
@@ -19,6 +22,7 @@ import { TILE } from './themes.js';
 import { SPEC, FURNISH } from './furnish.js';
 import { coplanarPairs2 } from './zfight.js';
 import { walkEdge, dropTrapdoor, climbRamp } from './walk.js';
+import { reachable } from './fill.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 let pass = 0, fail = 0;
@@ -60,7 +64,7 @@ function ring(outHw, inHw, twists, mirrorAt = -1) {
 
 // ---------------------------------------------------------------- 2 sweep
 const seeds = [1, 2, 3, 4, 5, 6];
-const joinsSeen = new Set(), furnSeen = new Set();
+const joinsSeen = new Set(), furnSeen = new Set(), dens = {};
 let walks = 0, drops = 0, ramps = 0, estates = 0, maxPrims = 0, maxMs = 0, maxLights = 0, cycles = 0;
 for (const theme of THEME_KEYS) for (const seed of seeds) {
   const tag = `${theme}/${seed}`;
@@ -88,7 +92,14 @@ for (const theme of THEME_KEYS) for (const seed of seeds) {
     const G2 = generateEstate({ theme, seed });
     ok(JSON.stringify(G2.W.prims) === JSON.stringify(W.prims) && JSON.stringify(G2.meta.rooms) === JSON.stringify(meta.rooms), `${tag}: deterministic`);
   }
-  for (const R of meta.rooms) furnSeen.add(R.furn);
+  for (const R of meta.rooms) {
+    furnSeen.add(R.furn);
+    const area = R.w * R.d, n = R.stats.prims + R.stats.fillPrims;
+    const D = dens[R.furn] ||= { n: 0, area: 0 }; D.n += n; D.area += area;
+    ok(n / area >= 0.2, `${tag}: room ${R.i} ${R.furn}: ${n} prims on ${area.toFixed(0)} m2 >= 0.2 per m2`);
+    const a = reachable(W, { i: R.i, x: R.centre[0], z: R.centre[2], w: R.w, d: R.d }, R.stats.fill.walkIns);
+    ok(a.ok, `${tag}: room ${R.i} ${R.furn}: every walk-in reachable (cut ${a.cut})`);
+  }
   for (const e of meta.edges) {
     joinsSeen.add(e.join);
     const J = JOINS[e.join];
@@ -107,6 +118,9 @@ for (const theme of THEME_KEYS) for (const seed of seeds) {
     }
   }
 }
+
+// ---------------------------------------------------------------- 2b density by furnisher
+for (const [k, D] of Object.entries(dens)) ok(D.n / D.area >= 0.6, `${k}: ${(D.n / D.area).toFixed(2)} prims per m2 >= 0.6 over the sweep`);
 
 // ---------------------------------------------------------------- 3 coverage and tiles
 for (const k of Object.keys(JOINS)) ok(joinsSeen.has(k), `join ${k} appears in the sweep`);
