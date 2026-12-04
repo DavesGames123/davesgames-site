@@ -7,6 +7,7 @@
 //    export blanks the page; a ReferenceError on a browser global is fine)
 //  3 adapter: a valid { W, meta } for every theme x seeds, deterministic, real or fallback
 //  4 walker steps in every estate without NaN; CPU trace and aim work; COLLIDE in scene
+//  4b near-room walk scene (engine/walk-scene.js): same eye as the full list, also through portals
 //  5 saver plan uses the themes; panel helpers (joinInfo, describeCycle, roomAt)
 //  6 files the page loads exist (wgsl, textures, v1 modules)
 //  Prints "N passed, M failed".
@@ -99,6 +100,53 @@ for (const [tag, { W, meta }] of estates) {
   const r2 = trace(T, P2.eye, P2.camFwd, { maxHops: 12, maxDist: 60 });
   ok(r2.kind !== undefined, tag + ' aim from spawn');
   ok(A.roomAt(meta, W.spawn.p) >= 0, tag + ' roomAt spawn');
+}
+
+// 4b --------------------------------------------------------------- near-room walk scene
+// the short prim list must give the same eye every frame as the full list, also through a portal
+{
+  const { createWalkScene } = await import('./engine/walk-scene.js');
+  const { sideScale } = await import('./gen/walk.js');
+  const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const times = { full: [], near: [] };
+  for (const [tag, { W, meta }] of estates) {
+    const ws = createWalkScene(W, eye => A.roomAt(meta, eye));
+    const full = { prims: W.prims, portals: W.portals, gravity: W.gravity, ...COLLIDE };
+    const starts = [{ name: 'spawn', sp: W.spawn, input: i => ({ fwd: 1, strafe: i % 80 < 20 ? 0.5 : 0, jump: i % 90 === 0, run: i % 2 === 0 }) }];
+    for (const e of meta.edges.slice(0, 2)) {
+      const P = e.A, sP = sideScale(P), feet = sub3(P.c, [P.u[0] * P.hh, P.u[1] * P.hh, P.u[2] * P.hh]), d = 1.6 * sP;
+      starts.push({ name: 'edge ' + e.join, sp: { p: [feet[0] + P.n[0] * d, feet[1] + 0.02 * sP, feet[2] + P.n[2] * d], yaw: Math.atan2(-P.n[0], -P.n[2]), s: sP }, input: () => ({ fwd: 1 }) });
+    }
+    let shorter = 0, crossedBoth = 0;
+    for (const st of starts) {
+      const A1 = new Player(st.sp), B1 = new Player(st.sp);
+      let cA = 0, cB = 0, worst = 0, bad = -1;
+      A1.onPortal = () => cA++; B1.onPortal = () => cB++;
+      for (let i = 0; i < 600; i++) {
+        const inp = st.input(i);
+        let t0 = performance.now();
+        const ra = A1.step(full, inp, 1 / 60);
+        times.full.push(performance.now() - t0);
+        t0 = performance.now();
+        const w = ws.sync(B1.eye, B1.s);
+        if (w.prims.length < W.prims.length) shorter++;
+        const rb = B1.step({ prims: w.prims, portals: w.portals, gravity: W.gravity, ...COLLIDE }, inp, 1 / 60);
+        times.near.push(performance.now() - t0);
+        const dd = Math.max(...A1.eye.map((v, k) => Math.abs(v - B1.eye[k])));
+        if (!(dd <= 1e-6)) { bad = i; worst = dd; break; }
+        if (ra !== rb) { bad = i; break; }
+        if (i % 60 === 30) { A1.look(0.5, 0); B1.look(0.5, 0); }
+      }
+      ok(bad < 0, `${tag} ${st.name}: near-room eye equals full-list eye (frame ${bad}, off ${worst})`);
+      ok(cA === cB, `${tag} ${st.name}: same portal crossings (${cA} vs ${cB})`);
+      if (cA > 0) crossedBoth++;
+    }
+    ok(shorter > 0, tag + ' near-room list is shorter than the full list');
+    ok(crossedBoth > 0, tag + ' at least one walk crossed a portal');
+  }
+  const q = (a, f) => { const t = a.slice().sort((x, y) => x - y); return t[Math.min(t.length - 1, Math.floor(t.length * f))]; };
+  console.log(`walker step ms  full: median ${q(times.full, .5).toFixed(3)} p95 ${q(times.full, .95).toFixed(3)}  near-room (sync + step): median ${q(times.near, .5).toFixed(3)} p95 ${q(times.near, .95).toFixed(3)}`);
+  ok(q(times.near, .95) < 1.0, 'near-room walker p95 under 1.0 ms: ' + q(times.near, .95).toFixed(3));
 }
 
 // 5 ---------------------------------------------------------------- saver and helpers
