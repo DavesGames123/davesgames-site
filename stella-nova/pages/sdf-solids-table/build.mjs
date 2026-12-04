@@ -590,6 +590,7 @@ const indexHtml = `<!DOCTYPE html>
   <div id="gens"></div>
   <div class="sec"><div class="sec-lbl">Palette</div><div class="swatches">${swatchHtml}</div></div>
   <div class="sec"><button class="chip on" id="hoveronly" type="button" aria-pressed="true">◉ animate on hover only</button></div>
+  <div class="credit">Cells capped_torus, bowl_dome and bezier_tube: <a href="https://github.com/gokayfem/shader-skills" target="_blank" rel="noopener">gokayfem/shader-skills</a> (MIT), after Inigo Quilez (iquilezles.org/articles/distfunctions).</div>
   <div class="fps" id="fps"></div>
 </div>
 <div id="nogpu" class="nogpu" hidden>WebGPU is not available in this browser, so the table cannot render. Chrome, Edge, and Safari 26 have it on by default; Firefox has it behind <code>dom.webgpu.enabled</code>.</div>
@@ -686,6 +687,9 @@ const css = baseCss + `
 ${famCss}
 .side-head .big{color:#a9bcff}
 .legend span{text-transform:capitalize}
+.credit{font-size:0.58rem;line-height:1.5;letter-spacing:0.04em;color:var(--text-faint);padding:12px 20px 0;margin-top:auto}
+.credit a{color:inherit;text-decoration:underline}
+.credit + .fps{margin-top:0}
 `;
 
 // ── write everything ─────────────────────────────────────────────────────────

@@ -140,3 +140,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .f-scenes{--fam:rgba(120,200,255,0.15);--fam-bg:rgba(120,200,255,0.06)}
 .side-head .big{color:#a9bcff}
 .legend span{text-transform:capitalize}
+.credit{font-size:0.58rem;line-height:1.5;letter-spacing:0.04em;color:var(--text-faint);padding:12px 20px 0;margin-top:auto}
+.credit a{color:inherit;text-decoration:underline}
+.credit + .fps{margin-top:0}
