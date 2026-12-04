@@ -1,0 +1,12 @@
+# upstream: https://github.com/sergiobanhos/generate-icons (MIT, Sergio Banhos)
+# commit: e407e6d28d8a6f4c4a81f31da6c7bc18380e7712 (e407e6d2)
+# byte copies, unchanged (NOTES.md is ours, not pinned). Verify: cd this dir; shasum -a 256 -c PIN
+fe42d2eab57af308a886b5b9bba994953caef96a8a36dd0c64d31049816703a7  LICENSE
+0d89274de9ba9fba4d48cfd3077409b8b999c5e0ced32ebda90f6d21b3837c64  assets/style-starters/app-icon-glossy.json
+04d1a3d75a778cb12d4829ef5d85a7255cab068b3dea549dfc8ce22375e3e0b7  assets/style-starters/duotone-filled.json
+8d8daf54636714696b6e6b7ff0a6abef2c92f9d8fe3c141a4b3aabf2ca41a277  assets/style-starters/flat-color.json
+9be99372a258a199460bee79d4008bf1d60a7b7b5a7b08a85e6e7512b8aa742d  assets/style-starters/hand-drawn.json
+aa451c7b73458a4ae2e20588173589b73516f9e1c3b456297cb029e32011d712  assets/style-starters/outline.json
+5d008830d9a1948d2c140550604ae2e78e4791046c921d92723a60da06cbe7eb  assets/style-starters/pixel.json
+46c493db579c491208772c9fa00503dba612985787ba9934b1d6759f8081b485  assets/style-starters/soft-3d-gradient.json
+bf6734e9355c3bb6b2787b1b103e56eb0e7ec2e5eb0a07cff9b6625d512df3a0  assets/style-starters/solid.json
