@@ -43,12 +43,16 @@
 //  Axes: table (x, y, z up) -> three (X = x, Y = z, Z = -y). A ball
 //  orientation (w, x, y, z) of core/physics.js -> three (w, x, z, -y).
 //
-//  createScene(canvas, T, { phone }) -> V or null (no WebGL)
+//  createScene(canvas, T, { phone, coarse }) -> V or null (no WebGL)
 //    V.resize(w, h, dpr)   V.render()   V.pick(px, py) -> { x, y } or null
 //    V.setBalls(list)      list: [{ n, x, y, q, drop: { p, hx, hy } }]
 //    V.setCue({ x, y, phi, a, b, back, alpha }, S)   or null
 //    V.setOverlay({ aim, ghost, arrows: [{ from, vec, m }] })
 //    V.setShadows({ mode: 'pcss' | 'pcf' | 'off', size })  V.shadow {mode,size}
+//    V.setQuality('low' | 'high')  V.quality  V.composer (null on Low)  V.govern(ms)
+//                  High: composer (4x MSAA target) + bloom on highlights only + vignette
+//                  + PCSS; Low: direct render, PCF, small pixel ratio (the phone default).
+//                  Frame time over ~20 ms (60-frame mean) drops High to Low, once.
 //    V.camMode(mode) 'auto' | 'broadcast' | 'behind' | 'overhead' | 'free'
 //    V.focus({ phase, cx, cy, phi })   V.update(dt)   V.onUserOrbit
 //    V.table, V.contact, V.arrows, V.cuePose   (read by the tests)
@@ -63,6 +67,11 @@
 // ============================================================================
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { diamonds, ballColor, isStripe, cushionPolys } from '../core/table.js';
 import { cuePose, cueRadius } from '../core/cue.js';
 
@@ -498,7 +507,7 @@ function buildEnvironment(renderer, phone) {
   finally { if (gen) gen.dispose(); for (const d of disposables) d.dispose(); room.clear(); }
 }
 
-export function createScene(canvas, T, { phone = false } = {}) {
+export function createScene(canvas, T, { phone = false, coarse = false } = {}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: !phone, powerPreference: 'high-performance' });
@@ -506,8 +515,10 @@ export function createScene(canvas, T, { phone = false } = {}) {
   if (!renderer.getContext()) return null;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;      // the phone path; applyShadowSettings below picks PCSS on a desktop
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.85;
+  // AgX (r160): holds the felt green and the lamp highlights without the ACES hue skew.
+  // AgX has no built-in 1/0.6 boost like ACES, so the exposure is higher than the old 0.85.
+  renderer.toneMapping = THREE.AgXToneMapping || THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x060708);
@@ -607,15 +618,21 @@ export function createScene(canvas, T, { phone = false } = {}) {
 
   const V = { renderer, scene, camera, controls, balls, lights, lamp: lampBody, table, contact, cue, bridge, arrows: arrowPool, mode: 'auto', onUserOrbit: null, cuePose: null };
   let w = 1, h = 1;
-  let lastSize = '';
+  let lastSize = '', lastDpr = 1;
+  const pixelCap = () => V.quality === 'low' ? (phone ? 1.5 : 1.25) : (phone ? 1.75 : 2);
+  const applySize = () => {
+    renderer.setPixelRatio(Math.min(lastDpr, pixelCap()));
+    renderer.setSize(w, h, false);
+    if (V.composer) { V.composer.setPixelRatio(renderer.getPixelRatio()); V.composer.setSize(w, h); }
+  };
   V.resize = (W, H, dpr) => {
     // the same size again would reset the drawing buffer (the saver calls it every frame)
     const key = `${Math.round(W)}x${Math.round(H)}@${dpr}`;
     if (key === lastSize) return;
     lastSize = key;
     w = Math.max(1, W); h = Math.max(1, H);
-    renderer.setPixelRatio(Math.min(dpr || 1, phone ? 1.75 : 2));
-    renderer.setSize(w, h, false);
+    lastDpr = dpr || 1;
+    applySize();
     camera.aspect = w / h; camera.updateProjectionMatrix();
   };
   V.setBalls = list => {
@@ -710,7 +727,12 @@ export function createScene(canvas, T, { phone = false } = {}) {
     }
     controls.update();
   };
-  V.render = () => renderer.render(scene, camera);
+  V.render = () => {
+    const t = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    if (lastT) V.govern(t - lastT);
+    lastT = t;
+    if (V.composer) V.composer.render(); else renderer.render(scene, camera);
+  };
   // a tap on the cloth: the table point under the pointer
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(BED_Y + T.R)), hit = new THREE.Vector3();
   V.pick = (px, py) => {
@@ -722,7 +744,65 @@ export function createScene(canvas, T, { phone = false } = {}) {
   V.shadow = { mode: 'pcf', size: 0 };
   V.setShadows = o => { V.shadow = applyShadowSettings(renderer, scene, lights, phone, o); return V.shadow; };
   V.setShadows();
+
+  // ── quality: Low (direct render) | High (composer: MSAA, bloom, vignette) ──
+  const VignetteShader = {
+    uniforms: { tDiffuse: { value: null }, amount: { value: 0.32 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D tDiffuse; uniform float amount; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); float d = length((vUv - 0.5) * vec2(1.0, 0.8)); c.rgb *= 1.0 - amount * smoothstep(0.35, 0.85, d); gl_FragColor = c; }',
+  };
+  const freeComposer = () => {
+    const c = V.composer;
+    if (!c) return;
+    V.composer = null;
+    for (const p of c.passes) if (p.dispose) p.dispose();
+    for (const rt of [c.renderTarget1, c.renderTarget2]) if (rt) rt.dispose();
+    if (c.copyPass && c.copyPass.dispose) c.copyPass.dispose();
+  };
+  const buildComposer = () => {
+    try {
+      const rt = new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { type: THREE.HalfFloatType, samples: 4 });
+      const c = new EffectComposer(renderer, rt);
+      c.setPixelRatio(renderer.getPixelRatio()); c.setSize(w, h);
+      c.addPass(new RenderPass(scene, camera));
+      // bloom on highlights only: the threshold sits above the lit felt and wood, so
+      // only the lamp glints on the balls and the bulbs glow (linear HDR values)
+      c.addPass(new UnrealBloomPass(new THREE.Vector2(Math.max(1, w >> 1), Math.max(1, h >> 1)), 0.22, 0.5, 1.4));
+      c.addPass(new ShaderPass(VignetteShader));
+      c.addPass(new OutputPass());      // the tone mapping and the sRGB encode happen here
+      return c;
+    } catch (e) { return null; }
+  };
+  V.quality = 'low'; V.composer = null;
+  V.setQuality = q => {
+    q = q === 'high' ? 'high' : 'low';
+    if (q === V.quality && (q === 'low' || V.composer)) return V.quality;
+    V.quality = q;
+    frames = 0; samples.length = 0; lastT = 0;
+    if (q === 'high') {
+      V.composer = buildComposer();
+      if (!V.composer) V.quality = 'low';      // no float targets: stay on Low
+    } else freeComposer();
+    if (V.quality === 'high') V.setShadows({ mode: 'pcss' });
+    else V.setShadows({ mode: 'pcf', size: 1024 });
+    applySize();
+    if (V.onQuality) V.onQuality(V.quality, V.auto);
+    return V.quality;
+  };
+  // frame governor: the mean of the last 60 frame intervals; the first 30 frames after a
+  // switch, a hidden tab and a stall over 250 ms (tab wake, a long task) are not counted
+  let frames = 0, lastT = 0; const samples = [];
+  V.auto = false; V.slowMs = 20;
+  V.govern = ms => {
+    if (V.quality !== 'high') return;
+    if ((typeof document !== 'undefined' && document.hidden) || !(ms > 0) || ms > 250) { return; }
+    if (++frames <= 30) return;
+    samples.push(ms); if (samples.length > 60) samples.shift();
+    if (samples.length >= 60 && samples.reduce((a, b) => a + b, 0) / samples.length > V.slowMs) { V.auto = true; V.setQuality('low'); }
+  };
+  V.setQuality(phone || coarse ? 'low' : 'high');   // Low by default on a phone or a touch screen
   V.dispose = () => {
+    freeComposer();
     for (const L of lights) if (L.shadow && L.shadow.map) { L.shadow.map.dispose(); L.shadow.map = null; }
     unpatchPCSS();
     if (envTex) envTex.dispose(); renderer.dispose();

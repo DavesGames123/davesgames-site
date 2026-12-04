@@ -176,7 +176,61 @@ ok(cueN > 50 && cueWorst >= 0, 'cue: the 3D cue (core/cue.js pose) clears every 
   const spot = V.lights[1];
   ok(/artwork\/felt-color\.jpg$/.test(src(cloth.map)) && /artwork\/felt-normal\.jpg$/.test(src(cloth.normalMap)) && /artwork\/ball-smudge-rough\.jpg$/.test(src(ball.roughnessMap)) && ball.clearcoatRoughnessMap && ball.roughnessMap.offset.length() > 0,
     'look: the cloth uses the felt scans and each ball its own patch of the fingerprint and smudge scan', `${src(cloth.map).split('/').pop()}, ${src(ball.roughnessMap).split('/').pop()} offset ${ball.roughnessMap.offset.toArray().map(v => v.toFixed(2))}`);
-  ok(spot.intensity <= 13 && V.renderer.toneMappingExposure <= 0.85, 'look: the lamp is dimmer than before (spot 22 -> 13, exposure 1.05 -> 0.85)', `spot ${spot.intensity}, exposure ${V.renderer.toneMappingExposure}`);
+  ok(spot.intensity <= 13 && V.renderer.toneMappingExposure <= 1.3, 'look: the lamp is dimmer than before (spot 22 -> 13; exposure set for AgX)', `spot ${spot.intensity}, exposure ${V.renderer.toneMappingExposure}`);
+}
+
+// ── post and the quality toggle ──────────────────────────────────────────────
+{
+  const hasPass = (c, name) => !!c && c.passes.some(p => p.constructor.name === name);
+  ok(V.renderer.toneMapping === (THREE.AgXToneMapping || THREE.ACESFilmicToneMapping) && V.renderer.toneMapping === THREE.AgXToneMapping && V.renderer.toneMappingExposure > 0.5 && V.renderer.toneMappingExposure <= 1.3, 'post: AgX tone mapping and an exposure are set', `mapping ${V.renderer.toneMapping}, exposure ${V.renderer.toneMappingExposure}`);
+  ok(V.quality === 'high' && !!V.composer && hasPass(V.composer, 'RenderPass') && hasPass(V.composer, 'UnrealBloomPass') && hasPass(V.composer, 'OutputPass') && V.composer.passes.some(p => p.material && p.material.uniforms && p.material.uniforms.amount), 'post: a desktop starts on High with the composer (render, bloom, vignette, output)', `quality ${V.quality}, passes ${V.composer && V.composer.passes.map(p => p.constructor.name)}`);
+  ok(V.composer.renderTarget1.samples === 4, 'post: the composer target is 4x multisampled', `samples ${V.composer.renderTarget1.samples}`);
+  const bloom = V.composer.passes.find(p => p.constructor.name === 'UnrealBloomPass');
+  ok(bloom.threshold >= 1 && bloom.strength <= 0.4, 'post: the bloom takes highlights only (high threshold, low strength)', `threshold ${bloom.threshold}, strength ${bloom.strength}`);
+  const oldC = V.composer; let freed = 0; const spy = rt => { const d = rt.dispose.bind(rt); rt.dispose = () => { freed++; d(); }; };
+  spy(oldC.renderTarget1); spy(oldC.renderTarget2);
+  V.setQuality('low');
+  ok(V.quality === 'low' && V.composer === null && V.shadow.mode === 'pcf' && V.shadow.size <= 1024 && freed >= 2, 'quality: setQuality(low) drops the composer, frees its targets and uses PCF small shadows', `quality ${V.quality}, shadow ${V.shadow.mode}/${V.shadow.size}, freed ${freed}`);
+  let drew = 0; const r0 = V.renderer.render.bind(V.renderer); V.renderer.render = (...a) => { drew++; return r0(...a); };
+  V.render(); V.renderer.render = r0;
+  ok(drew === 1, 'quality: Low renders the scene directly', `${drew} direct render`);
+  V.setQuality('high');
+  ok(V.quality === 'high' && !!V.composer && V.shadow.mode === 'pcss', 'quality: setQuality(high) brings back the composer and PCSS', `quality ${V.quality}, shadow ${V.shadow.mode}`);
+  V.render();
+  for (let i = 0; i < 40 && !document.getElementById('qualityBtn'); i++) await new Promise(r => setTimeout(r, 25));   // main.js mounts it after a dynamic import
+  ok(!!document.getElementById('qualityBtn'), 'quality: the toggle button is in the 3D pane');
+  const btn = document.getElementById('qualityBtn'); btn.click();
+  ok(V.quality === 'low' && /Low/.test(btn.title) && parseInt(btn.style.minHeight, 10) >= 44, 'quality: a tap on the button switches to Low (44 px target)', btn.title);
+  btn.click();
+  ok(V.quality === 'high', 'quality: a second tap switches back to High');
+
+  // the governor: fast frames keep High, slow frames drop to Low once, never back up
+  for (let i = 0; i < 200; i++) V.govern(8);
+  ok(V.quality === 'high', 'governor: 8 ms frames keep High');
+  for (let i = 0; i < 200; i++) V.govern(900);   // tab wake spikes are not counted
+  ok(V.quality === 'high', 'governor: stalls over 250 ms are ignored');
+  V.setQuality('low'); V.setQuality('high');       // a switch clears the window
+  for (let i = 0; i < 40; i++) V.govern(30);
+  ok(V.quality === 'high', 'governor: it waits for a full 60-frame window');
+  for (let i = 0; i < 80; i++) V.govern(30);
+  ok(V.quality === 'low' && V.auto === true && V.composer === null && /automatically/.test(btn.title), 'governor: 30 ms frames drop High to Low once and say so', `quality ${V.quality}, auto ${V.auto}`);
+  for (let i = 0; i < 200; i++) V.govern(4);
+  ok(V.quality === 'low', 'governor: it never raises the quality by itself');
+  V.setQuality('high'); V.auto = false;
+}
+{
+  const Q = await bootPage({ w: 390, h: 844, coarse: true });
+  const q = Q.pool.V;
+  ok(!!q && Q.errors.length === 0 && q.quality === 'low' && q.composer === null, 'phone: a 390x844 coarse-pointer viewport boots on Low with no composer', `quality ${q && q.quality}, composer ${q && q.composer}`);
+  ok(q.shadow.mode === 'pcf' && q.lights.filter(L => L.castShadow).length === 1, 'phone: Low keeps the single PCF shadow caster', `${q.shadow.mode}, ${q.lights.filter(L => L.castShadow).length} caster`);
+  q.resize(390, 600, 3);
+  ok(q.renderer.getPixelRatio() <= 1.5, 'phone: Low caps the pixel ratio at 1.5', `ratio ${q.renderer.getPixelRatio()}`);
+  q.render(); q.setQuality('high'); q.render();
+  ok(q.quality === 'high' && !!q.composer, 'phone: High can still be chosen by the button');
+  let freed = 0; for (const rt of [q.composer.renderTarget1, q.composer.renderTarget2]) { const d = rt.dispose.bind(rt); rt.dispose = () => { freed++; d(); }; }
+  q.dispose();
+  ok(q.composer === null && freed >= 2, 'dispose: V.dispose frees the composer and its render targets', `freed ${freed}`);
+  Q.close();
 }
 P.close();
 done();
