@@ -88,6 +88,10 @@ async function swapTo(id) {
 const INFO = {
   fourbar: { title: 'Four-bar linkage (crank-rocker)', kind: 'Crank-rocker · coupler curve', lede: 'Four bars and four pins: the frame, a crank that turns all the way round, a coupler and a rocker that swings. This is a Grashof crank-rocker. A point fixed on the coupler draws a closed curve, the coupler curve. Machines use these curves for film claws, pumps and pick-and-place arms.' },
   peaucellier: { title: 'Peaucellier–Lipkin linkage', kind: 'Exact straight line · 1864', lede: 'Seven bars and only pin joints, and the point P moves on a true straight line. Watt had found only near-straight lines. The trick is an inversion: the long links and the rhombus keep OC · OP fixed, and that maps the circle of C onto a straight line. The input arm is not a full crank: it rocks about \u00b175\u00b0 at the fixed pivot O1, and P runs up and back down its line.' },
+  watt: { title: "Watt's linkage", kind: 'Near-straight line · rocking input', lede: 'Two equal rockers on fixed pivots and a short coupler between them. The midpoint P of the coupler runs on a figure of eight, and the middle of the eight is almost a straight vertical line: within ±20° of rocking it leaves a straight line by about 1 part in 820 of its stroke (computed). It is only near-straight: Peaucellier later found an exact line. The input here rocks; it does not turn round.' },
+  chebyshev: { title: "Chebyshev's linkage", kind: 'Near-straight line · 4:5:2:5', lede: 'A four-bar with a ground of 4, two rockers of 5 and a coupler of 2. The left rocker swings from 36.87° to 101.54° and the midpoint P of the coupler draws a curve whose middle part is nearly straight: over 21° of input it is within 1% of the longest link (computed). Over the whole range it is not straight. The ratios are as given by Wikipedia and the UC Davis IEL page.' },
+  hoeckens: { title: "Hoecken's linkage", kind: 'Near-straight line · full crank', lede: 'A crank-rocker whose coupler runs on past the rocker pin B to the point P, so that AB = BP. The crank turns fully, and P draws a D: for two thirds of the turn the straight side of the D is within 1% of the longest link (computed), then P lifts and returns. Walking machines use this lambda form for a foot. The ratios are as given by METU OCW and Wikipedia.' },
+  slidercrank: { title: 'Slider-crank', kind: 'Rotation to a straight stroke', lede: 'A crank turns, a rod pushes, and a slider moves to and fro on a straight guide: the engine and the pump. Its stroke is exactly twice the crank. The rod here is 3.5 times the crank, so the slider does not move quite like a cosine: the leaning rod shifts it by up to 3 mm (computed).' },
   jansen: { title: 'Jansen walker', kind: 'Theo Jansen · Strandbeest', lede: 'Three legs of a Strandbeest on one crank. Each leg has eleven bars. The crank turns at a steady speed, and each leg turns that into a step: its red foot runs flat along the ground, lifts, and swings back over it. The three cranks are 120° apart, so the feet step one after the other. Jansen found the bar lengths with an evolutionary search on a computer.' },
 };
 const ABOUT = {
@@ -100,6 +104,26 @@ const ABOUT = {
     ['Inversion', 'O, C and P stay on one line, and OC · OP = L² − s² at every pose. That is inversion in a circle of radius √(L² − s²) about O.'],
     ['Why a line', 'Inversion maps a circle through the centre to a straight line. The input arm makes C run on such a circle, so P runs on a line, x = (L² − s²)/(2r).'],
     ['History', 'Charles-Nicolas Peaucellier found it in 1864, Lipmann Lipkin again in 1871. It answered a question that had stood since Watt: can pin joints alone draw a straight line?'],
+  ],
+  watt: [
+    ['The shape', 'Both rockers are the same length. The ground pivots are 2r apart across and c apart up, and the rockers are level in the middle of the swing. P, the coupler midpoint, then runs up and down between the two arcs.'],
+    ['How straight', 'Computed here: within ±20° the best straight line is missed by 0.06 mm over a 48 mm stroke; within ±10° by 0.002 mm. Wikipedia quotes "about one part in 4000" with no citation, so the page does not use it.'],
+    ['Sources', 'Geometry as in the Wikipedia article "Watt\'s linkage", which cites Reuleaux (1876) and Ferguson (1962). We did not read those books.'],
+  ],
+  chebyshev: [
+    ['The ratios', 'Ground : rocker : coupler : rocker = 4 : 5 : 2 : 5, and the input rocker swings from arccos(4/5) = 36.87° to arccos(−1/5) = 101.54°. P is the coupler midpoint. As given by Wikipedia ("Chebyshev linkage") and the UC Davis IEL page.'],
+    ['How straight', 'Computed here: over the whole range P is 13.9% of the longest link off a line, so it is not straight there. For inputs 47.9° to 69.0° it is within 1.0%, along a line 29 mm long. No source states a deviation.'],
+    ['Dead points', 'At both ends of the range a rocker and the coupler are in line, so the input turns back there.'],
+  ],
+  hoeckens: [
+    ['The ratios', 'Ground 2, crank 1, coupler half AB 2.5, rocker 2.5, and P at 5 along the coupler: 2 : 1 : 2.5 : 2.5, as given by METU OCW (Example 4.9) and Wikipedia ("Chebyshev lambda linkage"). K. Hoecken, 1926, is cited by Wikipedia; we did not read it.'],
+    ['How straight', 'Computed here: for 238° of the crank (66% of the turn) P is within 1.0% of the longest link, 5 units, of a line 187 mm long. The whole turn, with the return loop, is 14.8% off a line.'],
+    ['A walking foot', 'P is straight on its way along the ground and lifts on the way back, so the lambda form is used for the foot of a walking machine.'],
+  ],
+  slidercrank: [
+    ['The stroke', 'The slider moves 2r from one end to the other, whatever the rod length: 80 mm for a 40 mm crank. The ends are the two dead points, where crank and rod are in line.'],
+    ['The rod', 'The rod is 3.5 r. Wikipedia says it should be at least 3 r. A longer rod makes the motion closer to a pure cosine: the departure is about r² / (4l), here 3 mm.'],
+    ['A circle and a line', 'The slider is where the rod circle meets the guide line y = 0. It is a circle-line solve, not a circle-circle one.'],
   ],
   jansen: [
     ['The numbers', 'a 38, b 41.5, c 39.3, d 40.1, e 55.8, f 39.4, g 36.7, h 65.7, i 49, j 50, k 61.9, l 7.8, m 15. Jansen calls them the holy numbers.'],
@@ -245,6 +269,14 @@ setTimeout(hideHint, 9000);
 // Peaucellier: P height and P's distance from the line (it is zero);
 // Jansen: foot height and foot speed along the ground.
 const COL = { o: '#e2c27a', w: '#8fb0ff', a: '#e9a0a8' };
+// the signed distance of each point from the total-least-squares line through all of them
+function lineOff(pts) {
+  const n = pts.length, mx = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1], 0) / n;
+  let sxx = 0, sxy = 0, syy = 0;
+  for (const p of pts) { const x = p[0] - mx, y = p[1] - my; sxx += x * x; sxy += x * y; syy += y * y; }
+  const t = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = Math.cos(t), uy = Math.sin(t);
+  return pts.map(p => -uy * (p[0] - mx) + ux * (p[1] - my));
+}
 function curves() {
   const id = S.cur.id, L = makeLinkage(unit(id)), N = 360, out = { o: [], w: [], a: [] }, Ps = [];
   for (let i = 0; i <= N; i++) Ps.push(L.pose(i / N * TAU));
@@ -253,6 +285,20 @@ function curves() {
     const lo = Math.min(...Ps.map(q => q.out));
     out.o = Ps.map(q => (q.out - lo) * 180 / Math.PI); out.w = Ps.map((q, i) => Math.hypot(...d(i)));
     out.lab = [['lo', 'rocker angle'], ['lw', 'coupler point speed']]; out.wBase = true;
+  } else if (id === 'watt' || id === 'chebyshev') {
+    // P height (Watt) or rocker angle (Chebyshev), and P's distance from its best-fit straight line
+    const ys = Ps.map(q => q.J.P[1]), lo = Math.min(...ys);
+    out.o = id === 'watt' ? ys.map(y => y - lo) : Ps.map(q => q.out - Math.min(...Ps.map(z => z.out))).map(v => v * DEG);
+    out.w = lineOff(Ps.map(q => q.J.P));
+    out.lab = [['lo', id === 'watt' ? 'height of P' : 'rocker angle'], ['lw', 'P off its best-fit line']];
+  } else if (id === 'hoeckens') {
+    const lo = Math.min(...Ps.map(q => q.J.P[1]));
+    out.o = Ps.map(q => q.J.P[1] - lo); out.w = Ps.map((q, i) => Math.hypot(...d(i)));
+    out.lab = [['lo', 'height of P'], ['lw', 'P speed']]; out.wBase = true;
+  } else if (id === 'slidercrank') {
+    const lo = Math.min(...Ps.map(q => q.J.S[0]));
+    out.o = Ps.map(q => q.J.S[0] - lo); out.w = Ps.map((q, i) => d(i)[0]);
+    out.lab = [['lo', 'slider position'], ['lw', 'slider speed']];
   } else if (id === 'peaucellier') {
     out.o = Ps.map(q => q.J.P[1]); out.w = Ps.map(q => q.J.P[0] - L.line);
     out.lab = [['lo', 'height of P'], ['lw', 'P off the line (× 10⁹)']]; out.oBase = false; out.wScale = 1e9;
@@ -302,6 +348,16 @@ function fillNums() {
   if (id === 'fourbar') {
     html += row('Rocker angle', `${(Q.out * DEG).toFixed(1)}°`) + row('Coupler point', `${f(Q.J.P[0])}, ${f(Q.J.P[1])} mm`) + row('Links a b c d', `${u.a} ${u.b} ${u.c} ${u.d}`) + row('s + l vs p + q', `${u.a + u.b} ≤ ${u.c + u.d}`);
     $('now').innerHTML = `<b>Crank-rocker</b><span>The crank turns round; the rocker swings.</span>`;
+  } else if (id === 'watt' || id === 'chebyshev' || id === 'hoeckens') {
+    const lab = id === 'hoeckens' ? 'Crank angle' : 'Input rocker angle', P = Q.J.P;
+    html += row(id === 'hoeckens' ? 'Rocker angle' : 'Output rocker angle', `${(Q.out * DEG).toFixed(1)}°`) + row('Point P', `${f(P[0])}, ${f(P[1])} mm`);
+    if (id !== 'hoeckens') html = html.replace('Input angle θ', lab);
+    html += id === 'watt' ? row('Rockers r, coupler c', `${u.r}, ${u.c} mm`) : id === 'chebyshev' ? row('Ratio 4 : 5 : 2 : 5', `${u.d} ${u.a} ${u.b} ${u.c} mm`) : row('Ratio 2 : 1 : 2.5 : 2.5', `${u.d} ${u.a} ${u.b} ${u.c} mm`);
+    $('now').innerHTML = id === 'hoeckens' ? `<b>Lambda</b><span>P runs along a line, then lifts and returns.</span>` : `<b>Near-straight</b><span>The middle of the path of P is almost a straight line.</span>`;
+  } else if (id === 'slidercrank') {
+    const S = Q.J.S;
+    html += row('Slider x', `${f(S[0])} mm`) + row('Stroke', `${2 * u.r} mm = 2r`) + row('Rod / crank', `${(u.l / u.r).toFixed(1)}`) + row('Crank angle', `${ph.toFixed(1)}°`);
+    $('now').innerHTML = `<b>Straight stroke</b><span>The slider moves on y = 0, 2r from end to end.</span>`;
   } else if (id === 'peaucellier') {
     const k = u.L * u.L - u.s * u.s, oc = Math.hypot(...Q.J.C), op = Math.hypot(...Q.J.P);
     html += row('Arm swing φ', `${(Q.input * DEG).toFixed(1)}°`) + row('OC', `${f(oc)} mm`) + row('OP', `${f(op)} mm`) + row('OC · OP', `${(oc * op).toFixed(1)}`) + row('L² − s²', `${k}`) + row('P.x − line', `${(Q.J.P[0] - (k / (2 * u.r))).toExponential(1)} mm`);
@@ -318,6 +374,10 @@ function fillEqs() {
   const E = {
     fourbar: [['Grashof', 's + l ≤ p + q', 'the shortest bar turns fully'], ['Joint B', '|B − A| = b,  |B − O₄| = c', 'two circles meet'], ['Coupler point', 'P = A + u ê + v n̂', 'fixed on the coupler']],
     peaucellier: [['Inversion', 'OC · OP = L² − s²', 'at every pose'], ['Input circle', '|C − O₁| = r = |O₁ − O|', 'C runs on a circle through O'], ['The line', 'x = (L² − s²) / (2r)', 'the image of that circle']],
+    watt: [['Rockers', '|A − O₂| = |B − O₄| = r', 'two equal rockers'], ['Coupler', '|B − A| = c,  P = (A + B) / 2', 'P is the midpoint'], ['Input', 'φ = ±20° · sin θ', 'the rocker swings, not turns']],
+    chebyshev: [['Ratio', 'ground : rocker : coupler : rocker = 4 : 5 : 2 : 5', 'times 20 mm'], ['Input', 'φ from arccos(4/5) to arccos(−1/5)', '36.87° to 101.54°'], ['Joint B', '|B − A| = 2,  |B − O₄| = 5', 'two circles meet']],
+    hoeckens: [['Ratio', '2 : 1 : 2.5 : 2.5, P at 5', 'times 40 mm'], ['Joint B', '|B − A| = 2.5,  |B − O₄| = 2.5', 'two circles meet'], ['Point P', 'P = A + 2 (B − A)', 'B is the midpoint of A P']],
+    slidercrank: [['Slider', 'S = (r cos θ + √(l² − r² sin² θ), 0)', 'a circle meets a line'], ['Stroke', 'x(0) − x(π) = 2r', 'whatever l is'], ['Rod', 'l = 3.5 r', 'at least 3 r']],
     jansen: [['Joints', 'each joint = two circles meeting', 'eleven bars per leg, three legs'], ['Foot', 'G from F (h) and D (i)', 'the lowest joint'], ['Step', 'one crank turn = one step per leg', 'legs 120° apart']],
   }[id];
   $('eqs').innerHTML = E.map(([hh, eq, sub]) => `<div class="eq"><span>${hh}</span><div>${eq}</div><em>${sub}</em></div>`).join('');
@@ -329,7 +389,7 @@ function liveValue(key) {
   const Q = S.Q, T = Q.J[S.cur.sc.L.trace];
   switch (key) {
     case 'input': return ['Input', `${S.rpm} rpm · ${((((S.th % TAU) + TAU) % TAU) * DEG).toFixed(0)}°`];
-    case 'out': return ['Rocker angle', `${(Q.out * DEG).toFixed(1)}°`];
+    case 'out': return S.cur.id === 'slidercrank' ? ['Slider x', `${Q.out.toFixed(1)} mm`] : ['Rocker angle', `${(Q.out * DEG).toFixed(1)}°`];
     case 'trace': return ['Traced point', `${T[0].toFixed(1)}, ${T[1].toFixed(1)} mm`];
   }
   return [key, '—'];
@@ -456,9 +516,13 @@ window.snSaver = {
     const TEX = {
       fourbar: [String.raw`s + l \le p + q`, String.raw`|B-A| = b,\quad |B-O_4| = c`],
       peaucellier: [String.raw`OC\cdot OP = L^2 - s^2`, String.raw`x_P = \frac{L^2 - s^2}{2r}`],
+      watt: [String.raw`|A-O_2| = |B-O_4| = r`, String.raw`P = \frac{A + B}{2}`],
+      chebyshev: [String.raw`d : a : b : c = 4 : 5 : 2 : 5`, String.raw`|B-A| = b,\quad |B-O_4| = c`],
+      hoeckens: [String.raw`d : a : b : c = 2 : 1 : 2.5 : 2.5`, String.raw`P = A + 2\,(B - A)`],
+      slidercrank: [String.raw`x = r\cos\theta + \sqrt{l^2 - r^2\sin^2\theta}`, String.raw`\text{stroke} = 2r`],
       jansen: [String.raw`|G-F| = h,\quad |G-D| = i`, String.raw`\text{one crank turn} = \text{one step}`],
     };
-    const EQ = { fourbar: ['s + l ≤ p + q'], peaucellier: ['OC · OP = L² − s²', 'x_P = (L² − s²)/(2r)'], jansen: ['one crank turn = one step'] };
+    const EQ = { fourbar: ['s + l ≤ p + q'], peaucellier: ['OC · OP = L² − s²', 'x_P = (L² − s²)/(2r)'], jansen: ['one crank turn = one step'], watt: ['|A − O₂| = |B − O₄| = r'], chebyshev: ['4 : 5 : 2 : 5'], hoeckens: ['2 : 1 : 2.5 : 2.5'], slidercrank: ['stroke = 2r'] };
     const tex = () => TEX[S.cur.id], eq = () => EQ[S.cur.id];
     const params = () => {
       const Q = QQ(); if (!Q) return [];
@@ -468,15 +532,15 @@ window.snSaver = {
       return out;
     };
     const all = () => Object.values(S.cur.B.parts).filter(q => q.info !== 'base').map(q => q.holder);
-    const pair = () => Object.values(S.cur.B.parts).filter(q => /^(trace|pen|L_coupler|L_rhAP|L_rhBP|L_h|L_i)$/.test(q.id)).map(q => q.holder);
+    const pair = () => Object.values(S.cur.B.parts).filter(q => /^(trace|pen|L_coupler|L_rod|L_slide|L_rhAP|L_rhBP|L_h|L_i)$/.test(q.id)).map(q => q.holder);
     const STEPS = [
       { view: 'three', lab: () => ({ title: INFO[S.cur.id].title, sub: INFO[S.cur.id].kind, params: params(), tex: tex(), eq: eq(), anchor: () => plateAnchor(all()) }) },
-      { view: 'close', lab: () => ({ title: S.cur.id === 'peaucellier' ? 'An exact straight line' : S.cur.id === 'jansen' ? 'The foot path' : 'The coupler curve', sub: INFO[S.cur.id].title, params: params(), tex: tex(), eq: eq(), anchor: () => plateAnchor(pair()) }) },
+      { view: 'close', lab: () => ({ title: S.cur.id === 'peaucellier' ? 'An exact straight line' : S.cur.id === 'jansen' ? 'The foot path' : S.cur.id === 'slidercrank' ? 'The slider stroke' : 'The coupler curve', sub: INFO[S.cur.id].title, params: params(), tex: tex(), eq: eq(), anchor: () => plateAnchor(pair()) }) },
       { view: 'front', lab: () => ({ title: INFO[S.cur.id].title, sub: 'Face on: the plane of the linkage', params: params(), tex: tex(), eq: eq(), anchor: () => plateAnchor(all()) }) },
       { view: 'exploded', still: true, lab: () => ({ title: 'Exploded view', sub: INFO[S.cur.id].title, params: params(), tex: tex(), eq: eq(), anchor: () => plateAnchor(all()) }) },
     ];
     STEPS.forEach(s => { const f = s.lab; s.lab = () => Object.assign(f(), { rules: RULES }); });
-    const tour = createTour({ THREE, stage, cards, cur: () => S.cur, rnd, hold, prefer: ['coupler', 'rocker', 'rhombus', 'long', 'foot', 'knee', 'crank'], skip: ['base', 'trace', 'pin'], azRange: [-55, 55] });
+    const tour = createTour({ THREE, stage, cards, cur: () => S.cur, rnd, hold, prefer: ['coupler', 'rod', 'slide', 'rocker', 'rhombus', 'long', 'foot', 'knee', 'crank'], skip: ['base', 'trace', 'pin'], azRange: [-55, 55] });
     // a planar linkage reads face on: no top, graze or crane moves
     const FLAT_MOVES = ['push', 'pull', 'orbit', 'truck'];
     let plan = [];

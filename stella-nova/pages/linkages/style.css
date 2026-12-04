@@ -281,7 +281,10 @@ body.ana-open .phint{right:calc(var(--ana-w) + 14px)}
   .plot.top{height:min(150px,20vh)}
   .plot.spd{height:88px}
 }
-#variants.three{grid-template-columns:1fr 1fr 1fr} #variants.three .mv b{font-size:0.9rem}
+/* the picker holds 7 units: two columns, and the odd last card runs across */
+#variants.three{grid-template-columns:1fr 1fr} #variants.three .mv b{font-size:0.9rem}
+#variants.three .mv:last-child:nth-child(odd){grid-column:1 / -1}
+@media (max-width:768px), (max-height:500px) and (pointer:coarse){ #variants.three .mv{padding:7px 9px;min-height:44px} #variants.three .mv span{font-size:0.75rem;margin-top:1px} }
 
 /* MOTION PLOT */
 .plot.mot{height:190px}

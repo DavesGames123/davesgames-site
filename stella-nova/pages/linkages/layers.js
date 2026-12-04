@@ -43,15 +43,16 @@ export const THICK = 6, PITCH = 8, Z0 = 5, CAP = 1.2, CLR = 0.5, BEVEL = 0.6;
 export const PIN_R = 3.5, SLEEVE_R = 5.5, BOSS_R = 8;
 // the hub annulus is r 22; the spoke reaches r 25
 export const HUB = { r: 25, z0: 0, z1: 3 };
-export const WIDTH = { fourbar: 16, peaucellier: 16, jansen: 12 };
-export const INPUT = { fourbar: 'O2', peaucellier: 'O1', jansen: 'O' };
+export const WIDTH = { fourbar: 16, peaucellier: 16, jansen: 12, watt: 16, chebyshev: 16, hoeckens: 16, slidercrank: 16 };
+export const INPUT = { fourbar: 'O2', peaucellier: 'O1', jansen: 'O', watt: 'O2', chebyshev: 'O2', hoeckens: 'O2', slidercrank: 'O' };
 // the Jansen frame: a flat bar on the backboard from Z toward O. It stops
 // before the hub, so the hub turns clear of it.
 export const FRAME = { w: 18, z0: 0, z1: 3 };
 export const RAIL_END = 10, RAIL_W = 1.6;     // the straight-line rail of the Peaucellier linkage
+export const GUIDE = { y: 13, r: 2 };           // the guide rails of the slider-crank: centre lines at y = +-GUIDE.y
 export const BOARD_M = 30;                     // backboard margin round the motion envelope
 export const FOV = 30;                         // vertical field of view of stage.js, deg
-export const MOUNT = { r: { fourbar: 22, peaucellier: 19, jansen: 30 }, rIn: 30, z0: -3, z1: 1.5 };  // hatched mount under a ground pivot
+export const MOUNT = { r: { fourbar: 22, peaucellier: 19, jansen: 30, watt: 22, chebyshev: 22, hoeckens: 22, slidercrank: 22 }, rIn: 30, z0: -3, z1: 1.5 };  // hatched mount under a ground pivot
 
 // The layer of each link. A search over all tables found these: the fewest
 // layers with no clash over a full turn, then the shortest pins, then the
@@ -59,6 +60,11 @@ export const MOUNT = { r: { fourbar: 22, peaucellier: 19, jansen: 30 }, rIn: 30,
 // O2, so it sits in front of the crank. In the Jansen leg, links j and kk
 // pass over the input pin O, so the crank sits in layer 1 and j and kk in
 // front of it.
+// Added units: watt, hoeckens and slidercrank pass the same check with the four-bar table. Chebyshev's
+// crank (the input rocker) and its rocker are 100 mm bars with ground pivots 80 apart, so they
+// sweep through each other: the rocker goes to layer 2 (a search of all 27 tables found
+// this and its mirror only). In the slider-crank the slider block is in layer 0 between two guide
+// rails of the same height, and the rod passes over the rails in layer 1.
 // One Jansen leg uses 4 layers. Leg 0 is the outermost (nearest the viewer) and leg n (n = 1, 2) is 4.5 n layers nearer the backboard, so
 // no two legs share a z range (the half layer leaves room for the pin caps), and its ids carry the number n + 1 (crank2 ...).
 export const LEG_LAYERS = 4.5;
@@ -71,6 +77,10 @@ export const LAYERS = {
   fourbar: { crank: 0, coupler: 1, rocker: 0 },
   peaucellier: { arm: 0, longA: 2, longB: 3, rhCA: 1, rhCB: 2, rhAP: 0, rhBP: 1 },
   jansen: legLayers(3),
+  watt: { crank: 0, coupler: 1, rocker: 0 },
+  chebyshev: { crank: 0, coupler: 1, rocker: 2 },
+  hoeckens: { crank: 0, coupler: 1, rocker: 0 },
+  slidercrank: { crank: 0, rod: 1, slide: 0 },
 };
 
 // the (r, z0, z1) runs of one pin, from the bottom up. ls: its links
@@ -95,15 +105,15 @@ export function makeStack(id, L, table = LAYERS[id]) {
   const r = WIDTH[id] / 2 + BEVEL;
   const links = L.links.map(l => {
     const n = table[l.id], z0 = Z0 + n * PITCH;
-    return { id: l.id, from: l.from, to: l.to, len: l.len, layer: n, r, z0, z1: z0 + THICK };
+    return { id: l.id, from: l.from, to: l.to, via: l.via || [], at: l.at || [], len: l.len, layer: n, r, z0, z1: z0 + THICK };
   });
-  const joints = [...new Set(L.links.flatMap(l => [l.from, l.to]))];
+  const joints = [...new Set(L.links.flatMap(l => [l.from, l.to, ...(l.via || [])]))];   // via: a pin on the bar between its ends
   // the input pin has the sleeve down to the backboard; in the Jansen walker it
   // is the pin of the crank nearest the backboard (the other cranks' pins float)
   const cranks = links.filter(l => l.from === INPUT[id] || (id === 'jansen' && /^O[0-9]*$/.test(l.from)));
   const inJoint = cranks.sort((p, q) => p.z0 - q.z0)[0].from;
   const pins = joints.map(j => {
-    const ls = links.filter(l => l.from === j || l.to === j).sort((a, b) => a.z0 - b.z0);
+    const ls = links.filter(l => l.from === j || l.to === j || l.via.includes(j)).sort((a, b) => a.z0 - b.z0);
     const ground = L.ground.includes(j), input = j === inJoint;
     return { joint: j, fixed: ground, sleeve: input, links: ls.map(l => l.id), segs: pinSegs(ls, input ? 'sleeve' : ground && !(id === 'jansen' && j === 'O') ? 'boss' : 'cap') };
   });
@@ -121,6 +131,13 @@ export function makeStack(id, L, table = LAYERS[id]) {
     L.reset();
     // one thin line from 10 mm below to 10 mm above the travel of P
     fixed.push({ name: 'rail', a: [L.line, y0 - RAIL_END], b: [L.line, y1 + RAIL_END], r: RAIL_W / 2, z0: 0, z1: 1.2 });
+  }
+  if (id === 'slidercrank') {
+    // two thin guide rails beside the slider, from z 0 to the top of its layer, a little
+    // past the stroke at each end
+    const sl = links.find(l => l.id === 'slide'), x0 = L.pose(Math.PI).J.S[0], x1 = L.pose(0).J.S[0], e = sl.r + 6;
+    for (const sg of [1, -1]) fixed.push({ name: sg > 0 ? 'guide up' : 'guide down', a: [x0 - e, sg * GUIDE.y], b: [x1 + e, sg * GUIDE.y], r: GUIDE.r, z0: 0, z1: sl.z1 });
+    L.reset();
   }
   const depth = Math.max(...links.map(l => l.z1)) + CAP;
   return { id, links, pins, fixed, hub: { joint: inJoint, ...HUB }, depth };
