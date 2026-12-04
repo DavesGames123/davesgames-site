@@ -6,6 +6,7 @@
 //  2 portal maths: link inverse, front-to-front map, scale, twist, mirror
 //  3 every space x 6 seeds: finite, all portals linked, hw/hh ratio kept,
 //    spawn clear of solids, sizes inside budget   3b slot islands for ray culling
+//  3c z-fight: zero coplanar same-facing overlaps after settleFaces
 //  4 walks: pocket hut door, endless hall loop, droste shrink, pillar rooms
 //    count, penrose drop, quarter-turn gravity, three-corners closure
 //  5 CPU trace through portals   6 portal-gun host skip (walk into a wall)
@@ -105,6 +106,18 @@ for (const [key] of SPACES) {
   ok(disjoint, tag + ' island boxes do not overlap');
 }
 ok(Wm.slotTable(buildSpace('labyrinth', 7).prims).n >= 4, 'labyrinth splits into one island per room');
+// 3c z-fight: no two surfaces share a plane, face the same way and overlap (box/box and box/portal)
+{
+  let raw = 0;
+  for (const [key] of SPACES) raw += Wm.coplanarPairs(buildSpace(key, 7, { settle: false })).length;
+  ok(raw > 300, 'checker finds the raw builder overlaps (' + raw + ')');
+  for (const [key] of SPACES) for (const seed of SEEDS) {
+    const P = Wm.coplanarPairs(buildSpace(key, seed));
+    ok(P.length === 0, `zfight ${key}#${seed}: ${P.length} pairs` + (P[0] ? ` e.g. prim ${P[0].A.i ?? 'portal ' + P[0].A.portal} / ${P[0].B.i ?? 'portal ' + P[0].B.portal} area ${P[0].area.toFixed(4)}` : ''));
+  }
+  const W = buildSpace('penrose-stairs', 7), raw2 = Wm.coplanarPairs(buildSpace('penrose-stairs', 7, { settle: false }));
+  ok(raw2.some(p => p.A.portal != null || p.B.portal != null), 'checker sees the penrose step face in the portal plane');
+}
 
 // 4 ---------------------------------------------------------------- walks
 function walk(W, P, secs, inp = { fwd: 1 }, each) {

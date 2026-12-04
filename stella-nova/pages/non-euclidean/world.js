@@ -19,6 +19,7 @@
 //  grep -n targets: export function link  export function mirror
 //    export function space  room(  export function packWorld  FLOATS_
 //    export function slotTable (islands for ray culling)  primBounds
+//    export function coplanarPairs  export function settleFaces (z-fight)
 // ============================================================================
 
 // --------------------------------------------------------------- vectors
@@ -300,4 +301,91 @@ export function slotTable(prims, margin = 0.05) {
   const inIsland = new Set(order);
   prims.forEach((p, i) => { if (!inIsland.has(i)) order.push(i); });
   return { slots, order, n: isl.length };
+}
+
+// --------------------------------------------------------------- z-fight check and settle
+// Two surfaces in the same plane that face the same way and overlap fight for
+// each pixel: float noise picks the winner, and the patterns use each prim's
+// local frame, so even one material flickers. coplanarPairs finds them: box
+// faces against box faces, and box faces against portal quads (a prim face in
+// a portal's plane, facing the portal's front). settleFaces pulls the smaller
+// face back (the prim face for a portal pair) by a few float ulps x scale.
+// The planes go in hash buckets, so the cost is about linear in the face count.
+function boxFaces(p, i) {
+  const out = [];
+  for (let a = 0; a < 3; a++) for (const sg of [1, -1]) {
+    const ax = m3col(p.rot, a), b1 = m3col(p.rot, (a + 1) % 3), b2 = m3col(p.rot, (a + 2) % 3);
+    const e1 = p.h[(a + 1) % 3], e2 = p.h[(a + 2) % 3];
+    if (e1 <= 1e-7 || e2 <= 1e-7) continue;
+    const n = mulv(ax, sg), c = add(p.c, mulv(n, p.h[a]));
+    out.push({ i, a, sg, n, d: dot(n, c), c, b1, b2, e1, e2, area: 4 * e1 * e2 });
+  }
+  return out;
+}
+function quadArea(A, B) {
+  // overlap area of two rectangles in one plane (convex clip in A's basis)
+  const P = (F, q) => [dot(sub(q, A.c), A.b1), dot(sub(q, A.c), A.b2)];
+  const corners = F => [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([s, t]) => add(add(F.c, mulv(F.b1, F.e1 * s)), mulv(F.b2, F.e2 * t)));
+  let poly = corners(A).map(q => P(A, q)); const clip = corners(B).map(q => P(A, q));
+  const area = q => { let s = 0; for (let k = 0; k < q.length; k++) { const u = q[k], v = q[(k + 1) % q.length]; s += u[0] * v[1] - v[0] * u[1]; } return s / 2; };
+  const cw = area(clip) < 0 ? -1 : 1;
+  for (let k = 0; k < clip.length && poly.length; k++) {
+    const a = clip[k], b = clip[(k + 1) % clip.length], side = q => cw * ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]));
+    const o = [];
+    for (let j = 0; j < poly.length; j++) {
+      const q = poly[j], r = poly[(j + 1) % poly.length], sq = side(q), sr = side(r);
+      if (sq >= 0) o.push(q);
+      if ((sq >= 0) !== (sr >= 0)) { const t = sq / (sq - sr); o.push([q[0] + (r[0] - q[0]) * t, q[1] + (r[1] - q[1]) * t]); }
+    }
+    poly = o;
+  }
+  return Math.abs(area(poly));
+}
+const planeTol = c => 1e-6 + 5e-7 * Math.max(Math.abs(c[0]), Math.abs(c[1]), Math.abs(c[2]));
+export function coplanarPairs(world, minArea = 1e-6) {
+  const F = [];
+  world.prims.forEach((p, i) => { if (p.kind === 0 && !p.ghost && !p.body && !(p.pflags & PRIM_AVATAR)) F.push(...boxFaces(p, i)); });
+  for (const P of world.portals) {
+    if (P.off) continue;
+    F.push({ portal: P.id, n: P.n, d: dot(P.n, P.c), c: P.c, b1: P.r, b2: P.u, e1: P.hw, e2: P.hh, area: 4 * P.hw * P.hh });
+  }
+  const Q = 1e-3, key = (n, d) => n.map(v => Math.round(v / Q)).join(',') + '|' + Math.round(d / Q);
+  const buckets = new Map();
+  F.forEach((f, k) => { const kk = key(f.n, f.d); if (!buckets.has(kk)) buckets.set(kk, []); buckets.get(kk).push(k); });
+  const pairs = [];
+  F.forEach((A, ka) => {
+    const nk = A.n.map(v => Math.round(v / Q)).join(','), dk = Math.round(A.d / Q);
+    for (let dd = -1; dd <= 1; dd++) for (const kb of buckets.get(nk + '|' + (dk + dd)) || []) {
+      if (kb <= ka) continue;
+      const B = F[kb];
+      if (A.portal != null && B.portal != null) continue;
+      if (A.i != null && A.i === B.i) continue;
+      if (dot(A.n, B.n) < 1 - 1e-6 || Math.abs(A.d - B.d) > planeTol(A.c)) continue;
+      const area = quadArea(A, B);
+      if (area > minArea) pairs.push({ A, B, area });
+    }
+  });
+  return pairs;
+}
+export function settleFaces(world, passes = 4) {
+  let moved = 0;
+  for (let k = 0; k < passes; k++) {
+    const pairs = coplanarPairs(world);
+    if (!pairs.length) break;
+    const done = new Set();
+    for (const { A, B } of pairs) {
+      // the prim face against a portal, else the smaller face, moves back
+      const f = A.portal != null ? B : B.portal != null ? A : (A.area <= B.area ? A : B);
+      const tag = f.i + ':' + f.a + ':' + f.sg;
+      if (done.has(tag)) continue;
+      done.add(tag);
+      const p = world.prims[f.i];
+      const inset = Math.max(1e-3 * (p.ps || 1), 8 * planeTol(f.c));
+      if (p.h[f.a] <= inset) continue;
+      p.h[f.a] -= inset / 2;
+      p.c = sub(p.c, mulv(f.n, inset / 2));
+      moved++;
+    }
+  }
+  return moved;
 }
