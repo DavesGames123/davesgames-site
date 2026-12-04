@@ -309,7 +309,7 @@ fn finish(c0: vec3f, uv: vec2f) -> vec4f {
     return vec4f(c + dn / 255.0, 1.0);
 }
 
-// ── the 78 cells ─────────────────────────────────────────────────────────────
+// ── the 81 cells ─────────────────────────────────────────────────────────────
 
 // ── brilliant (glass) ──
 fn map_brilliant(p0: vec3f) -> f32 {
@@ -2283,6 +2283,241 @@ fn shd_pyramid_strata(p: vec3f, l: vec3f) -> f32 {
   let alb = sand * (1.0 - 0.45 * max(jv, jh));
   if (q.y > hgt * 0.84) { return finish(metal(rd, n, vec3f(1.0, 0.78, 0.38), 0.12, occ) * mix(0.5, 1.0, sh), uv); }
   return finish(dielectric(rd, n, alb, 0.75, occ, sh), uv);
+}
+
+// ── capped_torus (primitives) ──
+// source: skills/shader-art-coding/glsl/sdf3d.glsl sdCappedTorus (shader-skills 2e3d0b30, MIT gokayfem; after Inigo Quilez, iquilezles.org/articles/distfunctions)
+fn sdCappedTorus(p0: vec3f, sc: vec2f, ra: f32, rb: f32) -> f32 {
+    let p = vec3f(abs(p0.x), p0.y, p0.z);
+    let kk = select(length(p.xy), dot(p.xy, sc), sc.y * p.x > sc.x * p.y);
+    return sqrt(max(dot(p, p) + ra * ra - 2.0 * ra * kk, 0.0)) - rb;
+}
+fn ctLocal(p0: vec3f) -> vec3f {
+    let q = rotY(0.7 * sin(u.time * 0.4)) * p0;
+    let xy = rot2(u.time * mix(0.1, 0.9, u.k.z) + 0.3) * q.xy;
+    return vec3f(xy.x, xy.y, q.z);
+}
+fn ctAng() -> f32 { return mix(0.5, 2.7, 0.5 + 0.5 * sin(u.time * 0.55 + u.k.x * 6.0)); }
+fn map_capped_torus(p0: vec3f) -> f32 {
+    let a = ctAng();
+    return sdCappedTorus(ctLocal(p0), vec2f(sin(a), cos(a)), 0.78, mix(0.1, 0.27, u.k.y));
+}
+// sphere trace map_capped_torus inside its bounding sphere; -1 on a miss
+fn march_capped_torus(ro: vec3f, rd: vec3f) -> f32 {
+    let bs = sphHit(ro, rd, 1.45);
+    if (bs.y < 0.0) { return -1.0; }
+    var t = max(bs.x, 0.0);
+    for (var i = 0; i < 64; i++) {
+        let d = map_capped_torus(ro + rd * t);
+        if (d < 0.0008 * t) { return t; }
+        t += d;
+        if (t > bs.y) { return -1.0; }
+    }
+    return select(-1.0, t, map_capped_torus(ro + rd * t) < 0.02);
+}
+// tetrahedron normal of map_capped_torus
+fn nrm_capped_torus(p: vec3f) -> vec3f {
+    let e = vec2f(1.0, -1.0) * 0.0009;
+    return normalize(e.xyy * map_capped_torus(p + e.xyy) + e.yyx * map_capped_torus(p + e.yyx) + e.yxy * map_capped_torus(p + e.yxy) + e.xxx * map_capped_torus(p + e.xxx));
+}
+// five-tap ambient occlusion along the normal of map_capped_torus
+fn ao_capped_torus(p: vec3f, n: vec3f) -> f32 {
+    var o = 0.0; var w = 1.0;
+    for (var i = 1; i <= 5; i++) {
+        let h = 0.03 + 0.07 * f32(i);
+        o += (h - map_capped_torus(p + n * h)) * w; w *= 0.65;
+    }
+    return clamp(1.0 - 1.6 * o, 0.0, 1.0);
+}
+@fragment fn fs_capped_torus(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+  let uv = suv(fp.xy);
+  let t = u.time;
+  let k = u.k;
+  let ro = camO();
+  let rd = camD(uv);
+  let h = march_capped_torus(ro, rd);
+  if (h < 0.0) { return finish(backdrop(rd), uv); }
+  let p = ro + rd * h;
+  let n = nrm_capped_torus(p);
+  let occ = ao_capped_torus(p, n);
+  let q = ctLocal(p);
+  let a = ctAng();
+  let ph = atan2(q.x, q.y);
+  let rib = 0.5 + 0.5 * cos(ph * 14.0);
+  let tn = mix(vec3f(0.6), pow(hue(k.w), vec3f(1.6)), 0.55) * 0.8;
+  let alb = tn * mix(0.55, 1.0, rib);
+  return finish(mix(dielectric(rd, n, alb, 0.12, occ, 1.0), metal(rd, n, tn, 0.2, occ), 0.4), uv);
+}
+
+// ── bowl_dome (primitives) ──
+// source: skills/shader-art-coding/glsl/sdf3d.glsl sdCutHollowSphere (shader-skills 2e3d0b30, MIT gokayfem; after Inigo Quilez, iquilezles.org/articles/distfunctions)
+fn sdCutHollowSphere(p: vec3f, r: f32, h: f32, t: f32) -> f32 {
+    let w = sqrt(r * r - h * h);
+    let q = vec2f(length(p.xz), p.y);
+    return select(abs(length(q) - r), length(q - vec2f(w, h)), h * q.x < w * q.y) - t;
+}
+// source: skills/shader-art-coding/glsl/sdf3d.glsl sdCutSphere (shader-skills 2e3d0b30, MIT gokayfem; after Inigo Quilez, iquilezles.org/articles/distfunctions)
+fn sdCutSphere(p: vec3f, r: f32, h: f32) -> f32 {
+    let w = sqrt(max(r * r - h * h, 0.0));
+    let q = vec2f(length(p.xz), p.y);
+    let s = max((h - r) * q.x * q.x + w * w * (h + r - 2.0 * q.y), h * q.x - w * q.y);
+    if (s < 0.0) { return length(q) - r; }
+    if (q.x < w) { return h - q.y; }
+    return length(q - vec2f(w, h));
+}
+fn bdH() -> f32 { return mix(-0.3, 0.38, 0.5 + 0.5 * sin(u.time * 0.5 + u.k.x * 5.0)); }
+fn bdTilt() -> f32 { return mix(0.5, 1.2, u.k.z) + 0.12 * sin(u.time * 0.4); }
+fn bdBowl(p0: vec3f) -> vec3f { return rotY(0.5 * sin(u.time * 0.3)) * (rotX(-bdTilt()) * (p0 - vec3f(-0.66, 0.0, 0.0))); }
+fn bdDome(p0: vec3f) -> vec3f { return rotX(bdTilt() - 0.9) * (p0 - vec3f(0.66, 0.0, 0.0)) * vec3f(1.0, -1.0, 1.0); }
+fn bdParts(p0: vec3f) -> vec2f {
+    let h = bdH();
+    let a = sdCutHollowSphere(bdBowl(p0), 0.56, h, mix(0.012, 0.055, u.k.y));
+    let b = sdCutSphere(bdDome(p0), 0.56, h);
+    return vec2f(a, b);
+}
+fn map_bowl_dome(p: vec3f) -> f32 { let d = bdParts(p); return min(d.x, d.y); }
+// sphere trace map_bowl_dome inside its bounding sphere; -1 on a miss
+fn march_bowl_dome(ro: vec3f, rd: vec3f) -> f32 {
+    let bs = sphHit(ro, rd, 1.40);
+    if (bs.y < 0.0) { return -1.0; }
+    var t = max(bs.x, 0.0);
+    for (var i = 0; i < 64; i++) {
+        let d = map_bowl_dome(ro + rd * t);
+        if (d < 0.0008 * t) { return t; }
+        t += d;
+        if (t > bs.y) { return -1.0; }
+    }
+    return select(-1.0, t, map_bowl_dome(ro + rd * t) < 0.02);
+}
+// tetrahedron normal of map_bowl_dome
+fn nrm_bowl_dome(p: vec3f) -> vec3f {
+    let e = vec2f(1.0, -1.0) * 0.0009;
+    return normalize(e.xyy * map_bowl_dome(p + e.xyy) + e.yyx * map_bowl_dome(p + e.yyx) + e.yxy * map_bowl_dome(p + e.yxy) + e.xxx * map_bowl_dome(p + e.xxx));
+}
+// five-tap ambient occlusion along the normal of map_bowl_dome
+fn ao_bowl_dome(p: vec3f, n: vec3f) -> f32 {
+    var o = 0.0; var w = 1.0;
+    for (var i = 1; i <= 5; i++) {
+        let h = 0.03 + 0.07 * f32(i);
+        o += (h - map_bowl_dome(p + n * h)) * w; w *= 0.65;
+    }
+    return clamp(1.0 - 1.6 * o, 0.0, 1.0);
+}
+@fragment fn fs_bowl_dome(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+  let uv = suv(fp.xy);
+  let t = u.time;
+  let k = u.k;
+  let ro = camO();
+  let rd = camD(uv);
+  let h = march_bowl_dome(ro, rd);
+  if (h < 0.0) { return finish(backdrop(rd), uv); }
+  let p = ro + rd * h;
+  let n = nrm_bowl_dome(p);
+  let occ = ao_bowl_dome(p, n);
+  let parts = bdParts(p);
+  let hc = bdH();
+  let tn = mix(vec3f(0.6), pow(hue(k.w), vec3f(1.6)), 0.55) * 0.8;
+  if (parts.x < parts.y) {
+      let q = bdBowl(p);
+      if (length(q) < 0.56) { return finish(dielectric(rd, n, vec3f(0.95, 0.72, 0.35), 0.3, occ, 1.0), uv); }
+      return finish(dielectric(rd, n, tn, 0.05, occ, 1.0), uv);
+  }
+  let q = bdDome(p);
+  if (abs(q.y - hc) < 0.012) { return finish(metal(rd, n, vec3f(1.0, 0.77, 0.4), 0.15, occ), uv); }
+  return finish(dielectric(rd, n, tn * 0.9, 0.05, occ, 1.0), uv);
+}
+
+// ── bezier_tube (primitives) ──
+// source: skills/shader-art-coding/glsl/sdf3d.glsl sdQuadraticBezier (shader-skills 2e3d0b30, MIT gokayfem; after Inigo Quilez, iquilezles.org/articles/distfunctions)
+fn sdBezier3(pos: vec3f, A: vec3f, B: vec3f, C: vec3f) -> f32 {
+    let a = B - A;
+    let b = A - 2.0 * B + C;
+    let c = a * 2.0;
+    let d = A - pos;
+    let bb = dot(b, b);
+    if (bb < 1e-10) {
+        let pa = pos - A; let ca = C - A;
+        return length(pa - ca * clamp(dot(pa, ca) / dot(ca, ca), 0.0, 1.0));
+    }
+    let kk = 1.0 / bb;
+    let kx = kk * dot(a, b);
+    let ky = kk * (2.0 * dot(a, a) + dot(d, b)) / 3.0;
+    let kz = kk * dot(d, a);
+    let pp = ky - kx * kx;
+    let q = kx * (2.0 * kx * kx - 3.0 * ky) + kz;
+    var h = q * q + 4.0 * pp * pp * pp;
+    var res: f32;
+    if (h >= 0.0) {
+        h = sqrt(h);
+        let x = (vec2f(h, -h) - q) / 2.0;
+        let uv = sign(x) * pow(abs(x), vec2f(1.0 / 3.0));
+        let t = clamp(uv.x + uv.y - kx, 0.0, 1.0);
+        let e = d + (c + b * t) * t;
+        res = dot(e, e);
+    } else {
+        let z = sqrt(-pp);
+        let v = acos(clamp(q / (pp * z * 2.0), -1.0, 1.0)) / 3.0;
+        let m = cos(v);
+        let n = sin(v) * 1.7320508;
+        let t = clamp(vec2f(m + m, -n - m) * z - kx, vec2f(0.0), vec2f(1.0));
+        let e1 = d + (c + b * t.x) * t.x;
+        let e2 = d + (c + b * t.y) * t.y;
+        res = min(dot(e1, e1), dot(e2, e2));
+    }
+    return sqrt(res);
+}
+fn bzCtl() -> vec3f {
+    let t = u.time;
+    let s = mix(0.4, 1.7, u.k.y);
+    return vec3f(0.5 * sin(t * 0.7), s * 0.9 * sin(t * 0.45 + 0.5) + 0.2, 0.9 * s * 0.6 * sin(t * 0.6 + 2.0));
+}
+fn bzLocal(p0: vec3f) -> vec3f { return spin(p0, u.time * mix(0.0, 0.7, u.k.z) + 0.3, 0.35); }
+fn map_bezier_tube(p0: vec3f) -> f32 {
+    return sdBezier3(bzLocal(p0), vec3f(-0.95, -0.5, 0.0), bzCtl(), vec3f(0.95, -0.45, 0.2)) - mix(0.05, 0.2, u.k.x);
+}
+// sphere trace map_bezier_tube inside its bounding sphere; -1 on a miss
+fn march_bezier_tube(ro: vec3f, rd: vec3f) -> f32 {
+    let bs = sphHit(ro, rd, 1.50);
+    if (bs.y < 0.0) { return -1.0; }
+    var t = max(bs.x, 0.0);
+    for (var i = 0; i < 64; i++) {
+        let d = map_bezier_tube(ro + rd * t);
+        if (d < 0.0008 * t) { return t; }
+        t += d;
+        if (t > bs.y) { return -1.0; }
+    }
+    return select(-1.0, t, map_bezier_tube(ro + rd * t) < 0.02);
+}
+// tetrahedron normal of map_bezier_tube
+fn nrm_bezier_tube(p: vec3f) -> vec3f {
+    let e = vec2f(1.0, -1.0) * 0.0009;
+    return normalize(e.xyy * map_bezier_tube(p + e.xyy) + e.yyx * map_bezier_tube(p + e.yyx) + e.yxy * map_bezier_tube(p + e.yxy) + e.xxx * map_bezier_tube(p + e.xxx));
+}
+// five-tap ambient occlusion along the normal of map_bezier_tube
+fn ao_bezier_tube(p: vec3f, n: vec3f) -> f32 {
+    var o = 0.0; var w = 1.0;
+    for (var i = 1; i <= 5; i++) {
+        let h = 0.03 + 0.07 * f32(i);
+        o += (h - map_bezier_tube(p + n * h)) * w; w *= 0.65;
+    }
+    return clamp(1.0 - 1.6 * o, 0.0, 1.0);
+}
+@fragment fn fs_bezier_tube(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+  let uv = suv(fp.xy);
+  let t = u.time;
+  let k = u.k;
+  let ro = camO();
+  let rd = camD(uv);
+  let h = march_bezier_tube(ro, rd);
+  if (h < 0.0) { return finish(backdrop(rd), uv); }
+  let p = ro + rd * h;
+  let n = nrm_bezier_tube(p);
+  let occ = ao_bezier_tube(p, n);
+  let q = bzLocal(p);
+  let stripe = 0.5 + 0.5 * cos(q.x * 22.0);
+  let tn = mix(vec3f(0.6), pow(hue(k.w + q.x * 0.12), vec3f(1.6)), 0.55) * 0.8;
+  let alb = mix(tn, vec3f(0.95, 0.93, 0.88), 0.35 * stripe);
+  return finish(dielectric(rd, n, alb, 0.1, occ, 1.0), uv);
 }
 
 // ── smooth_union (operators) ──
