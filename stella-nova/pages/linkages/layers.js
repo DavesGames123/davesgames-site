@@ -59,12 +59,12 @@ export const MOUNT = { r: { fourbar: 22, peaucellier: 19, jansen: 30 }, rIn: 30,
 // O2, so it sits in front of the crank. In the Jansen leg, links j and kk
 // pass over the input pin O, so the crank sits in layer 1 and j and kk in
 // front of it.
-// One Jansen leg uses 4 layers. Leg n (n = 1, 2) is 4.5 n layers further out, so
+// One Jansen leg uses 4 layers. Leg 0 is the outermost (nearest the viewer) and leg n (n = 1, 2) is 4.5 n layers nearer the backboard, so
 // no two legs share a z range (the half layer leaves room for the pin caps), and its ids carry the number n + 1 (crank2 ...).
 export const LEG_LAYERS = 4.5;
 function legLayers(nLegs) {
   const one = { crank: 1, j: 2, kk: 3, b: 0, c: 1, d: 2, e: 1, f: 0, g: 2, h: 1, i: 0 }, t = {};
-  for (let n = 0; n < nLegs; n++) for (const [id, v] of Object.entries(one)) t[id + (n ? n + 1 : '')] = v + LEG_LAYERS * n;
+  for (let n = 0; n < nLegs; n++) for (const [id, v] of Object.entries(one)) t[id + (n ? n + 1 : '')] = v + LEG_LAYERS * (nLegs - 1 - n);
   return t;
 }
 export const LAYERS = {
@@ -98,10 +98,14 @@ export function makeStack(id, L, table = LAYERS[id]) {
     return { id: l.id, from: l.from, to: l.to, len: l.len, layer: n, r, z0, z1: z0 + THICK };
   });
   const joints = [...new Set(L.links.flatMap(l => [l.from, l.to]))];
+  // the input pin has the sleeve down to the backboard; in the Jansen walker it
+  // is the pin of the crank nearest the backboard (the other cranks' pins float)
+  const cranks = links.filter(l => l.from === INPUT[id] || (id === 'jansen' && /^O[0-9]*$/.test(l.from)));
+  const inJoint = cranks.sort((p, q) => p.z0 - q.z0)[0].from;
   const pins = joints.map(j => {
     const ls = links.filter(l => l.from === j || l.to === j).sort((a, b) => a.z0 - b.z0);
-    const ground = L.ground.includes(j), input = j === INPUT[id];
-    return { joint: j, fixed: ground, links: ls.map(l => l.id), segs: pinSegs(ls, input ? 'sleeve' : ground ? 'boss' : 'cap') };
+    const ground = L.ground.includes(j), input = j === inJoint;
+    return { joint: j, fixed: ground, sleeve: input, links: ls.map(l => l.id), segs: pinSegs(ls, input ? 'sleeve' : ground && !(id === 'jansen' && j === 'O') ? 'boss' : 'cap') };
   });
   const fixed = [];
   const Q0 = L.pose(0); L.reset();
@@ -119,7 +123,7 @@ export function makeStack(id, L, table = LAYERS[id]) {
     fixed.push({ name: 'rail', a: [L.line, y0 - RAIL_END], b: [L.line, y1 + RAIL_END], r: RAIL_W / 2, z0: 0, z1: 1.2 });
   }
   const depth = Math.max(...links.map(l => l.z1)) + CAP;
-  return { id, links, pins, fixed, hub: { joint: INPUT[id], ...HUB }, depth };
+  return { id, links, pins, fixed, hub: { joint: inJoint, ...HUB }, depth };
 }
 
 // Every solid at input angle th: { name, body, a, b, r, z0, z1 }.
@@ -128,7 +132,7 @@ export function makeStack(id, L, table = LAYERS[id]) {
 export function solidsAt(st, L, th) {
   const Q = L.pose(th), J = Q.J, out = [];
   for (const l of st.links) out.push({ name: l.id, body: l.id, a: J[l.from], b: J[l.to], r: l.r, z0: l.z0, z1: l.z1 });
-  for (const p of st.pins) p.segs.forEach((s, k) => out.push({ name: `pin ${p.joint}`, body: 'pin:' + p.joint, joins: p.links, fixed: p.fixed, a: J[p.joint], b: J[p.joint], r: s.r, z0: s.z0, z1: s.z1, k }));
+  for (const p of st.pins) p.segs.forEach((s, k) => out.push({ name: `pin ${p.joint}`, body: 'pin:' + p.joint, joins: p.links, fixed: p.fixed || p.sleeve, a: J[p.joint], b: J[p.joint], r: s.r, z0: s.z0, z1: s.z1, k }));
   for (const f of st.fixed) out.push({ name: f.name, body: 'ground', fixed: true, a: f.a, b: f.b, r: f.r, z0: f.z0, z1: f.z1 });
   out.push({ name: 'backboard', body: 'ground', fixed: true, board: true, z0: -12, z1: 0 });
   const h = J[st.hub.joint];
@@ -174,7 +178,7 @@ function allowed(x, y, inputLink) {
 // closer than clr (for the backboard, the z clearance). An empty list is
 // a clean stack.
 export function clashes(st, L, N = 720, clr = CLR) {
-  const inputLink = st.links.find(l => l.from === INPUT[st.id] || l.to === INPUT[st.id]).id;
+  const inputLink = st.links.find(l => l.from === st.hub.joint || l.to === st.hub.joint).id;
   const worst = new Map();
   L.reset();
   for (let i = 0; i < N; i++) {
