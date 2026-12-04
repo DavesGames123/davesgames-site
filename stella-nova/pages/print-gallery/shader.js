@@ -7,11 +7,10 @@
 //    2  the torus as the identified rectangle [0, L] x [0, 2 pi]
 //    3  the torus as a donut (a picture of the topology, not an isometry)
 //  Every view colours a point of the log plane u = log z with shade(u, fl):
-//  the Droste picture D(z) is drawn in four kinds of square ring (building,
-//  harbour, the framed print, the gallery), q = r^(1/4) apart, so D(r z) =
-//  D(z). The scene is the page's own drawing in code. No image of Escher's
-//  work, and no image at all, is used. A photo from the visitor replaces the
-//  ring painters, and it stays in the browser.
+//  the Droste picture D(z) is one real photograph (img/gallery.jpg, credits in
+//  CREDITS.md) that holds 1/q-scale copies of itself, q = r^(1/4) = 4, so
+//  D(r z) = D(z). Every ring kind samples that one texture. A photo from the
+//  visitor replaces it, and it stays in the browser.
 //
 //  QUALITY. fl is the size of one pixel in log-plane units, from the
 //  Jacobian of the map (|d log z| = |alpha| |dv| / |v|), so it is right on
@@ -26,11 +25,10 @@
 //  EXPORTS
 //    FRAG, VERT        the sources (tests.mjs checks them for balance)
 //    class Gl          compile (non-blocking where the browser allows it),
-//                      uniforms, photo upload, draw(params)
+//                      uniforms, gallery texture load, photo upload, draw(params)
 //
 //  GREP MAP
-//    grep -n 'vec3 ringB'   the four painters: ringB ringH ringP ringG
-//    grep -n 'vec3 shade'   log plane -> colour, with grid and photo
+//    grep -n 'vec3 shade'   log plane -> colour, with the texture and the grid
 //    grep -n 'vec3 donut'   view 3
 //    grep -n 'class Gl'     the JS side
 // ============================================================================
@@ -56,9 +54,9 @@ uniform vec2  uOff;       // px offset of the view centre from the middle of the
 uniform float uGrid;      // 0..1 grid overlay
 uniform float uLat;       // 0..1 lattice overlay
 uniform int   uSS;        // sub-samples per axis, 1 to 3
-uniform float uPhoto;     // 1 when a photo replaces the drawing
-uniform vec2  uPhotoK;    // photo uv scale (keeps the aspect, crops the rest)
-uniform vec2  uPhotoSize; // photo size in px, for the mip level
+uniform float uPhoto;     // 1 when the visitor's photo replaces the gallery picture
+uniform vec2  uPhotoK;    // uv scale (1, 1 for the gallery picture; crops a photo to a square)
+uniform vec2  uPhotoSize; // texture size in px, for the mip level
 uniform sampler2D uTex;
 uniform vec2  uRot;       // donut: yaw, pitch
 
@@ -83,146 +81,9 @@ float cov(float d, float w){ return clamp(0.5 - d / max(w, 1e-5), 0.0, 1.0); }
 float sdBox(vec2 p, vec2 c, vec2 h){ vec2 d = abs(p - c) - h; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 vec3 put(vec3 base, vec3 col, float a){ return mix(base, col, clamp(a, 0.0, 1.0)); }
 
-// ---- the four rings. p: ring coordinate, |p|_inf in [h0, 1). w: sub-pixel size in p units.
-
-// 0  a stone building. The square hole is its window onto the gallery.
-vec3 ringB(vec2 p, float w){
-  vec3 c = vec3(0.80, 0.66, 0.47);
-  vec2 g = vec2(p.x * 7.0 + 0.5 * mod(floor(p.y * 14.0), 2.0), p.y * 14.0);   // ashlar courses
-  vec2 f = abs(fract(g) - 0.5);
-  float e = min(0.5 - f.x, 0.5 - f.y);
-  c *= 0.88 + 0.16 * hash(floor(g));
-  c = put(c, vec3(0.45, 0.34, 0.24), cov((e - 0.035) * 0.07, w) * 0.7);
-  float ax = abs(p.x);
-  c = put(c, vec3(0.88, 0.80, 0.64), cov(sdBox(vec2(ax, p.y), vec2(0.92, 0.0), vec2(0.07, 1.0)), w));   // pilasters
-  c = put(c, vec3(0.92, 0.86, 0.72), cov(sdBox(p, vec2(0.0, 0.93), vec2(1.0, 0.045)), w));              // cornice
-  c = put(c, vec3(0.46, 0.36, 0.28), cov(sdBox(p, vec2(0.0, 0.885), vec2(1.0, 0.008)), w));
-  c = put(c, vec3(0.52, 0.42, 0.32), cov(sdBox(p, vec2(0.0, -0.95), vec2(1.0, 0.05)), w));              // plinth
-  for (int i = 0; i < 4; i++) {                                // four lit windows, a figure in one
-    vec2 q = vec2((i & 1) == 0 ? -0.6 : 0.6, (i & 2) == 0 ? -0.55 : 0.55);
-    float d = sdBox(p, q, vec2(0.085, 0.14));
-    c = put(c, vec3(0.38, 0.28, 0.2), cov(d - 0.025, w));
-    vec3 glass = mix(vec3(1.0, 0.82, 0.45), vec3(0.95, 0.55, 0.28), clamp((p.y - q.y) * 3.0 + 0.5, 0.0, 1.0));
-    c = put(c, glass, cov(d, w));
-    c = put(c, vec3(0.38, 0.28, 0.2), cov(sdBox(p, q, vec2(0.085, 0.006)), w) * cov(d, w));
-    c = put(c, vec3(0.38, 0.28, 0.2), cov(sdBox(p, q, vec2(0.006, 0.14)), w) * cov(d, w));
-    if (i == 2) c = put(c, vec3(0.2, 0.12, 0.12), cov(length((p - q - vec2(0.02, -0.03)) * vec2(1.0, 0.8)) - 0.045, w) * cov(d, w));
-  }
-  return c;
-}
-
-// the town above the quay, for ringH. p.y is measured from the quay.
-vec3 town(vec2 p, float w){
-  float house = floor((p.x + 1.0) / 0.2);
-  float lx = fract((p.x + 1.0) / 0.2);
-  float hh = hash(vec2(house, 3.0));
-  float top = 0.22 + 0.5 * hh - 0.045 * floor(abs(lx - 0.5) * 9.0);   // stepped gable
-  vec3 sky = mix(vec3(0.99, 0.80, 0.62), vec3(0.48, 0.66, 0.86), clamp((p.y + 0.1) * 0.9, 0.0, 1.0));
-  float cl = cov(sdBox(vec2(p.x + 0.1 * sin(p.y * 7.0), p.y), vec2(0.5, 0.88 - 0.35 * hash(vec2(house, 9.0))), vec2(0.3, 0.012)), w * 3.0);
-  sky = put(sky, vec3(1.0, 0.93, 0.85), cl * 0.55);
-  vec3 wall = mix(vec3(0.70, 0.30, 0.22), vec3(0.88, 0.70, 0.42), hash(vec2(house, 5.0)));
-  if (hash(vec2(house, 11.0)) > 0.66) wall = vec3(0.76, 0.76, 0.70);
-  float row = floor(p.y / 0.11);
-  vec2 wc = vec2(fract(lx * 3.0), fract(p.y / 0.11));
-  float win = cov(sdBox(wc, vec2(0.5, 0.5), vec2(0.2, 0.28)) * 0.07, w);
-  float inside = cov(max(p.y - top, (abs(lx - 0.5) - 0.495) * 0.2), w);
-  vec3 h = wall * (0.9 + 0.1 * hash(vec2(house, row)));
-  vec3 pane = vec3(0.16, 0.12, 0.16) + vec3(0.55, 0.44, 0.22) * step(0.55, hash(vec2(house, row + 4.0)));
-  h = put(h, pane, win * step(p.y, top - 0.04) * step(0.03, p.y));
-  h = put(h, vec3(0.30, 0.20, 0.18), cov(abs(p.y - top) - 0.008, w) * 0.5);
-  return put(sky, h, inside * step(0.0, p.y));
-}
-
-// 1  the harbour: the town above a quay, water below, boats on it.
-vec3 ringH(vec2 p, float w){
-  float qy = -0.34;
-  vec2 pt = vec2(p.x, p.y - qy);
-  vec3 c = town(pt, w);
-  float below = -pt.y;
-  float rip = 0.012 * sin(pt.y * 70.0 + p.x * 5.0) * (0.3 + below);
-  vec3 refl = town(vec2(p.x + rip * 8.0, below * 0.9), w * 2.0);
-  vec3 water = mix(vec3(0.11, 0.33, 0.42), refl * 0.75 + vec3(0.0, 0.05, 0.08), 0.5);
-  float sh = cov((abs(fract(pt.y * 22.0 + 0.4 * sin(p.x * 6.0)) - 0.5) - 0.06) / 22.0, w);
-  water = put(water, vec3(0.8, 0.9, 0.95), sh * 0.2);
-  c = put(c, water, cov(pt.y, w));
-  c = put(c, vec3(0.30, 0.27, 0.26), cov(sdBox(p, vec2(0.0, qy), vec2(1.1, 0.025)), w));            // quay edge
-  vec2 bq = vec2(fract(p.x * 5.0 + 0.5) - 0.5, p.y);
-  c = put(c, vec3(0.16, 0.14, 0.16), cov(sdBox(bq, vec2(0.0, qy + 0.04), vec2(0.06, 0.04)) / 5.0, w));   // bollards
-  for (int i = 0; i < 3; i++) {                                   // boats
-    float fx = float(i) - 1.0;
-    vec2 d = p - vec2(0.62 * fx + 0.1 * float(i), -0.7 - 0.06 * float(i));
-    float hull = max(abs(d.x) - 0.15 + 0.35 * max(d.y, 0.0), abs(d.y + 0.01) - 0.03);
-    c = put(c, vec3(0.10, 0.09, 0.13), cov(hull, w));
-    c = put(c, vec3(0.20, 0.14, 0.12), cov(sdBox(d, vec2(0.0, 0.17), vec2(0.004, 0.17)), w));
-    float sail = max(max(-d.x + 0.02, d.x - 0.12 + 0.3 * (d.y - 0.03)), abs(d.y - 0.18) - 0.14);
-    c = put(c, vec3(0.78, 0.40, 0.26), cov(sail, w));
-  }
-  return c;
-}
-
-// 2  the print: a gilt frame, a cream mount, a dusk harbour.
-vec3 ringP(vec2 p, float w){
-  float cc = max(abs(p.x), abs(p.y));
-  float hy = -0.05;
-  vec3 sky = mix(vec3(0.95, 0.62, 0.50), vec3(0.28, 0.30, 0.58), clamp(p.y - hy, 0.0, 1.0));
-  vec3 sea = mix(vec3(0.14, 0.26, 0.42), vec3(0.06, 0.12, 0.26), clamp((hy - p.y) * 1.2, 0.0, 1.0));
-  float glint = cov((abs(fract(p.y * 26.0 + 0.5 * sin(p.x * 4.0)) - 0.5) - 0.07) / 26.0, w);
-  sea = put(sea, vec3(1.0, 0.78, 0.55), glint * 0.35 * exp(-abs(p.x) * 2.4));
-  vec3 c = mix(sea, sky, cov(hy - p.y, w));
-  float th = 0.04 + 0.09 * hash(vec2(floor((p.x + 1.0) / 0.12), 2.0));
-  c = put(c, vec3(0.13, 0.12, 0.20), cov(p.y - (hy + th), w) * cov(hy - p.y, w));                     // skyline
-  c = put(c, vec3(0.93, 0.90, 0.82), cov(0.64 - cc, w));                                             // mount
-  c = put(c, vec3(0.45, 0.40, 0.36), cov(abs(cc - 0.645) - 0.006, w));
-  vec3 gold = mix(vec3(0.62, 0.44, 0.14), vec3(0.98, 0.80, 0.38), 0.5 + 0.5 * sin((cc - 0.84) * 70.0));
-  float sd = abs(p.x) > abs(p.y) ? p.y : p.x;
-  float bead = cov((length(vec2(fract(sd * 18.0) - 0.5, (cc - 0.92) * 18.0)) - 0.34) / 18.0, w);
-  gold = mix(gold, vec3(1.0, 0.92, 0.6), bead * 0.8);
-  c = put(c, gold, cov(0.84 - cc, w));                                                               // frame
-  c = put(c, vec3(0.22, 0.14, 0.06), cov(abs(cc - 0.84) - 0.008, w));
-  return c;
-}
-
-// 3  the gallery: a papered wall, a rail, a dado, a floor, a visitor.
-vec3 ringG(vec2 p, float w){
-  vec3 c = vec3(0.12, 0.34, 0.36);
-  vec2 g = p * 16.0;
-  float dia = abs(fract(g.x + g.y) - 0.5) + abs(fract(g.x - g.y) - 0.5);
-  c = put(c, vec3(0.20, 0.46, 0.45), cov((dia - 0.8) / 24.0, w) * 0.55);
-  c = put(c, vec3(0.78, 0.70, 0.50), cov(abs(p.y - 0.82) - 0.012, w));                                // picture rail
-  c = put(c, vec3(0.20, 0.48, 0.46), cov(sdBox(p, vec2(0.0, 0.93), vec2(1.0, 0.07)), w) * 0.6);
-  for (int i = 0; i < 2; i++) {                                   // two small frames
-    vec2 q = vec2(i == 0 ? -0.64 : 0.64, 0.55);
-    float d = sdBox(p, q, vec2(0.12, 0.17));
-    c = put(c, vec3(0.78, 0.58, 0.22), cov(d - 0.02, w));
-    c = put(c, i == 0 ? vec3(0.85, 0.52, 0.34) : vec3(0.34, 0.50, 0.72), cov(d, w));
-    c = put(c, vec3(0.95, 0.88, 0.70), cov(length((p - q) * vec2(1.0, 0.8) - vec2(0.02, 0.02)) - 0.05, w) * cov(d, w) * 0.8);
-  }
-  float dy = -0.5;
-  c = put(c, vec3(0.36, 0.22, 0.14), cov(p.y - dy, w));                                              // dado
-  c = put(c, vec3(0.46, 0.30, 0.20), cov(abs(p.y - dy) - 0.014, w));
-  float fy = -0.88;
-  vec3 fl = mix(vec3(0.62, 0.42, 0.26), vec3(0.45, 0.29, 0.18), clamp((fy - p.y) * 5.0, 0.0, 1.0));
-  fl = put(fl, vec3(0.30, 0.18, 0.12), cov((abs(fract(p.x * 5.0) - 0.5) - 0.47) / 5.0, w) * 0.6);
-  c = put(c, fl, cov(p.y - fy, w));                                                                  // floor
-  c = put(c, vec3(0.28, 0.17, 0.11), cov(abs(p.y - fy) - 0.012, w));
-  vec2 m = p - vec2(-0.66, 0.0);                                  // the visitor, from behind
-  c = put(c, vec3(0.12, 0.10, 0.12), cov(length(m - vec2(0.0, -0.12)) - 0.065, w));
-  c = put(c, vec3(0.16, 0.14, 0.34), cov(sdBox(m, vec2(0.0, -0.34), vec2(0.105, 0.16)) - 0.02, w));
-  c = put(c, vec3(0.16, 0.14, 0.34), cov(sdBox(m, vec2(0.15, -0.36), vec2(0.03, 0.12)) - 0.012, w));
-  c = put(c, vec3(0.16, 0.14, 0.34), cov(sdBox(m, vec2(-0.15, -0.38), vec2(0.03, 0.12)) - 0.012, w));
-  c = put(c, vec3(0.22, 0.20, 0.24), cov(sdBox(m, vec2(0.0, -0.66), vec2(0.075, 0.18)), w));
-  c = put(c, vec3(0.05, 0.04, 0.05), cov(sdBox(m, vec2(0.0, -0.865), vec2(0.09, 0.02)), w));
-  c = put(c, vec3(0.95, 0.86, 0.55), cov(length(p - vec2(0.7, -0.25)) - 0.05, w));                    // a lamp
-  c = put(c, vec3(0.2, 0.18, 0.14), cov(sdBox(p, vec2(0.7, -0.45), vec2(0.004, 0.14)), w));
-  return c;
-}
-
-vec3 ringMean(int j){
-  if (j == 0) return vec3(0.72, 0.58, 0.40);
-  if (j == 1) return vec3(0.40, 0.42, 0.50);
-  if (j == 2) return vec3(0.52, 0.45, 0.45);
-  return vec3(0.22, 0.34, 0.30);
-}
+// ---- the picture: one grey texture, sampled for every ring kind (see CREDITS.md).
+// It holds the whole picture and, in its hole, 1/q-scale copies of itself, so
+// the ring coordinate p maps to uv = (p.x/2 + 0.5, 0.5 - p.y/2).
 
 // colour of the point with log z = lz, one pixel being fl wide in that plane
 vec3 shade(vec2 lz, float fl){
@@ -233,19 +94,11 @@ vec3 shade(vec2 lz, float fl){
   vec2 p = rad * vec2(cos(lz.y), sin(lz.y));
   float wp = rad * fl;            // a whole pixel, in ring units
   float w = wp * gFp;             // one sub-sample
-  int j = int(mod(kf, 4.0));
   float h0 = exp(-lnq);
   float cc = max(abs(p.x), abs(p.y));
-  vec3 c;
-  if (uPhoto > 0.5) {
-    vec2 uv = (p * 0.5 + 0.5 - 0.5) * uPhotoK + 0.5;
-    float lod = max(0.0, log2(max(wp * 0.5 * max(uPhotoSize.x, uPhotoSize.y), 1.0)));
-    c = textureLod(uTex, vec2(uv.x, 1.0 - uv.y), lod).rgb;
-    c *= 0.94 + 0.06 * float(j) / 3.0;                  // a faint tint keeps the nesting readable
-  } else if (j == 0) c = ringB(p, w);
-  else if (j == 1) c = ringH(p, w);
-  else if (j == 2) c = ringP(p, w);
-  else c = ringG(p, w);
+  vec2 uv = p * 0.5 * uPhotoK + 0.5;
+  float lod = max(0.0, log2(max(wp * 0.5 * max(uPhotoSize.x, uPhotoSize.y), 1.0)));
+  vec3 c = textureLod(uTex, vec2(uv.x, 1.0 - uv.y), lod).rgb;
   c = put(c, vec3(0.05, 0.045, 0.06), cov(min(1.0 - cc, cc - h0) - 0.007, w));       // the edge of the copy
   if (uGrid > 0.0) {
     vec2 gq = abs(fract(p * 8.0 + 0.5) - 0.5) / 8.0;
@@ -255,7 +108,7 @@ vec3 shade(vec2 lz, float fl){
     float bnd = cov(min(abs(1.0 - cc), abs(cc - h0)) - 0.5 * w, w * 2.2);
     c = put(c, vec3(1.0, 0.35, 0.55), bnd * uGrid * (1.0 - smoothstep(0.03, 0.2, wp)));
   }
-  return mix(c, ringMean(j), smoothstep(0.06, 0.35, wp));
+  return mix(c, vec3(0.42), smoothstep(0.06, 0.35, wp));   // a pixel that covers a whole ring: the mean grey
 }
 
 // ---- the views
@@ -408,6 +261,8 @@ void main(){
 }
 `;
 
+import { loadTexture } from './engine.js';
+
 // ---- the JS side ---------------------------------------------------------------
 export class Gl {
   constructor(canvas, opts = {}) {
@@ -423,10 +278,12 @@ export class Gl {
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    this.tex = gl.createTexture();
+    // unit 0: the gallery picture (flat grey until img/gallery.jpg has loaded); the visitor's photo has its own texture
+    this.tex = gl.createTexture(); this.photoTex = null; this.hasPhoto = false;
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255]));
-    this.photoSize = [1, 1]; this.photoK = [1, 1];
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([107, 107, 107, 255]));
+    this.gallerySize = [1, 1]; this.photoSize = [1, 1]; this.photoK = [1, 1]; this.galleryLoaded = false;
+    if (opts.gallery !== false) loadTexture().then(r => { if (r && !this.disposed) this.setGallery(r.canvas); });
     this.U = {};
   }
   // true when the program is linked. With the parallel-compile extension
@@ -448,10 +305,10 @@ export class Gl {
     this.ready = true;
     return true;
   }
-  // img: a canvas, image or ImageBitmap no larger than 2048 px
-  setPhoto(img) {
-    const gl = this.gl, w = img.width, h = img.height;
-    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+  // mipmapped, trilinear, clamped: the same settings for the gallery and a photo
+  upload(tex, img) {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -459,6 +316,19 @@ export class Gl {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+  // the gallery picture: a decoded canvas or image (engine.js loadTexture). Asks the page to redraw.
+  setGallery(img) {
+    try { this.upload(this.tex, img); } catch (e) { return; }      // keep the flat grey if the upload fails
+    this.gallerySize = [img.width, img.height]; this.galleryLoaded = true;
+    if (typeof document !== 'undefined') document.dispatchEvent(new Event('visibilitychange'));   // main.js and saver.js redraw on it
+  }
+  // img: a canvas, image or ImageBitmap no larger than 2048 px (the visitor's photo)
+  setPhoto(img) {
+    const gl = this.gl, w = img.width, h = img.height;
+    if (!this.photoTex) this.photoTex = gl.createTexture();
+    this.upload(this.photoTex, img);
+    this.hasPhoto = true;
     this.photoSize = [w, h];
     // centre-crop to the square the ring is drawn on
     this.photoK = w >= h ? [h / w, 1] : [1, w / h];
@@ -476,14 +346,15 @@ export class Gl {
     gl.uniform1f(U.uScale, P.scale); gl.uniform2f(U.uCenter, P.cx || 0, P.cy || 0); gl.uniform2f(U.uOff, P.ox || 0, P.oy || 0);
     gl.uniform1f(U.uGrid, P.grid || 0); gl.uniform1f(U.uLat, P.lat || 0);
     gl.uniform1i(U.uSS, Math.max(1, Math.min(3, P.ss | 0 || 2)));
-    gl.uniform1f(U.uPhoto, P.photo ? 1 : 0);
-    gl.uniform2f(U.uPhotoK, this.photoK[0], this.photoK[1]);
-    gl.uniform2f(U.uPhotoSize, this.photoSize[0], this.photoSize[1]);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.uniform1i(U.uTex, 0);
+    const usePhoto = !!P.photo && this.hasPhoto, K = usePhoto ? this.photoK : [1, 1], sz = usePhoto ? this.photoSize : this.gallerySize;
+    gl.uniform1f(U.uPhoto, usePhoto ? 1 : 0);
+    gl.uniform2f(U.uPhotoK, K[0], K[1]);
+    gl.uniform2f(U.uPhotoSize, sz[0], sz[1]);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, usePhoto ? this.photoTex : this.tex); gl.uniform1i(U.uTex, 0);
     gl.uniform2f(U.uRot, P.rot ? P.rot[0] : 0, P.rot ? P.rot[1] : 0);
     gl.uniform1f(U.uTime, P.time || 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return true;
   }
-  dispose() { try { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch (e) { /* gone */ } }
+  dispose() { this.disposed = true; try { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch (e) { /* gone */ } }
 }

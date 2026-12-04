@@ -112,29 +112,90 @@ export const phiCylinder = (x, y) => -Math.log(Math.hypot(x, y));            // 
 export const phiSphere = (x, y) => Math.log(2 / (1 + x * x + y * y));        // K = 1: a check of the formula
 
 // ---- the CPU fallback painter ------------------------------------------------
-// The GPU shader paints the four rings with edges, windows, boats and a
-// figure. The CPU painter keeps the structure (the nesting, the four kinds
-// of ring, the grid) with flat colours, so the picture still reads and
-// stays correct when WebGL2 is missing.
-const RING = [
-  (p, h0) => (Math.abs(p[1]) > 0.8 || Math.abs(p[0]) > 0.8 ? [196, 160, 112] : ((Math.floor(p[0] * 8) + Math.floor(p[1] * 16)) & 1 ? [214, 180, 132] : [204, 168, 120])),
-  p => (p[1] > -0.35 ? (p[1] > 0.5 + 0.2 * Math.sin(p[0] * 9) ? [244, 190, 150] : [150 + 40 * Math.sin(Math.floor(p[0] * 4) * 3.1), 86, 70]) : [40, 100, 120]),
-  (p) => { const c = Math.max(Math.abs(p[0]), Math.abs(p[1])); return c > 0.86 ? [200, 160, 70] : c > 0.66 ? [240, 232, 214] : p[1] > -0.1 ? [90, 80, 140] : [36, 70, 110]; },
-  p => (p[1] < -0.55 ? [120, 78, 48] : p[1] < -0.3 ? [90, 56, 40] : [28, 84, 90]),
-];
+// The picture is a real photograph (img/gallery.jpg, see CREDITS.md), a grey
+// square that already holds 1/q-scale copies of itself. The ring coordinate p
+// (|p|_inf in [1/q, 1)) maps to the texture at uv = (p.x/2 + 0.5, 0.5 - p.y/2),
+// top row first, for every ring kind j. The page sets the texture once with
+// setTexture(grey, w, h); the GPU shader reads the same file the same way.
+// Until it is set the painter returns a flat grey.
+export const TEXTURE_URL = './img/gallery.jpg';
+const MID = 0.5;                         // flat grey before the texture is set
+let TEX = null;                          // { lv: [{ g, w, h }, ...] } box-filtered mip chain
+export function setTexture(grey, w, h) {
+  if (!grey || !(w > 0) || !(h > 0) || grey.length < w * h) throw new Error('setTexture: bad grey array');
+  const lv = [{ g: grey, w, h }];
+  for (let a = lv[0]; a.w > 1 || a.h > 1;) {
+    const nw = Math.max(1, a.w >> 1), nh = Math.max(1, a.h >> 1), g = new Float32Array(nw * nh);
+    for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
+      const x0 = Math.min(a.w - 1, 2 * x), x1 = Math.min(a.w - 1, 2 * x + 1), y0 = Math.min(a.h - 1, 2 * y), y1 = Math.min(a.h - 1, 2 * y + 1);
+      g[y * nw + x] = (a.g[y0 * a.w + x0] + a.g[y0 * a.w + x1] + a.g[y1 * a.w + x0] + a.g[y1 * a.w + x1]) / 4;
+    }
+    a = { g, w: nw, h: nh }; lv.push(a);
+  }
+  TEX = { lv };
+}
+export const hasTexture = () => !!TEX;
+function tap(L, u, v) {                  // bilinear, texel centres, clamp to edge; grey 0..255
+  const x = Math.min(L.w - 1, Math.max(0, u * L.w - 0.5)), y = Math.min(L.h - 1, Math.max(0, v * L.h - 0.5));
+  const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(L.w - 1, x0 + 1), y1 = Math.min(L.h - 1, y0 + 1), fx = x - x0, fy = y - y0;
+  const g = L.g;
+  return (g[y0 * L.w + x0] * (1 - fx) + g[y0 * L.w + x1] * fx) * (1 - fy) + (g[y1 * L.w + x0] * (1 - fx) + g[y1 * L.w + x1] * fx) * fy;
+}
+// grey 0..255 at ring coordinate p; wp is one pixel in ring units (picks the mip level)
+export function sampleTexture(p, wp = 0) {
+  if (!TEX) return MID * 255;
+  const u = p[0] * 0.5 + 0.5, v = 0.5 - p[1] * 0.5, top = TEX.lv.length - 1;
+  const lod = Math.min(top, Math.max(0, Math.log2(Math.max(wp * 0.5 * TEX.lv[0].w, 1)))), l0 = Math.floor(lod), f = lod - l0;
+  const a = tap(TEX.lv[l0], u, v);
+  return f > 1e-3 && l0 < top ? a + (tap(TEX.lv[l0 + 1], u, v) - a) * f : a;
+}
 export function paintCpu(d, o = {}) {
-  const c = Math.max(Math.abs(d.p[0]), Math.abs(d.p[1]));
-  let col = RING[d.j](d.p, 1 / d.q);
+  const c = Math.max(Math.abs(d.p[0]), Math.abs(d.p[1])), h0 = 1 / d.q;
+  const wp = o.wp || 0;
+  const g = Math.round(sampleTexture(d.p, wp));
+  let col = [g, g, g];
   if (o.grid) { const f = x => Math.abs(((x * 8 + 0.5) % 1 + 1) % 1 - 0.5); if (f(d.p[0]) < 0.04 || f(d.p[1]) < 0.04) col = [255, 220, 120]; }
-  if (c > 0.988 || c < 1 / d.q + 0.012) col = [20, 18, 24];
+  if (c > 0.988 || c < h0 + 0.012) col = [13, 11, 15];
   return col;
 }
+// Decode a grey texture in the browser (canvas getImageData) and hand it to
+// setTexture. Cached: one fetch for the page. Resolves { grey, w, h, canvas },
+// or null if the file cannot be read (the painters then stay flat grey).
+let loading = null;
+export function loadTexture(url = TEXTURE_URL) {
+  if (loading) return loading;
+  loading = new Promise(res => {
+    try {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+          const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+          const px = g.getImageData(0, 0, w, h).data, grey = new Uint8Array(w * h);
+          for (let i = 0; i < w * h; i++) grey[i] = px[i * 4];
+          setTexture(grey, w, h);
+          res({ grey, w, h, canvas: cv });
+        } catch (e) { res(null); }
+      };
+      img.onerror = () => res(null);
+      img.src = new URL(url, import.meta.url).href;
+    } catch (e) { res(null); }
+  });
+  return loading;
+}
 // Paint a w x h image (Uint8ClampedArray RGBA) rows y0..y1. The view maps
-// pixel (x, y) to v = ((x - w/2), (h/2 - y)) / scale.
+// pixel (x, y) to v = ((x - w/2), (h/2 - y)) / scale. If no texture is set
+// and the page can load one, the load starts and the next paint uses it.
 export function paintRows(img, w, h, y0, y1, P) {
+  if (!TEX && typeof Image !== 'undefined' && typeof document !== 'undefined') loadTexture().then(r => { if (r && typeof document !== 'undefined') document.dispatchEvent(new Event('visibilitychange')); });
+  const al = Math.hypot(1, Math.log(P.r || R_ESCHER) * (P.t == null ? 1 : P.t) / TAU);
+  const o = Object.assign({}, P);
   for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) {
     const v = [(x + 0.5 - w / 2) / P.scale + (P.cx || 0), (h / 2 - y - 0.5) / P.scale + (P.cy || 0)];
-    const col = paintCpu(twisted(v, P.t, P.r, P.s || 0), P);
+    const d = twisted(v, P.t, P.r, P.s || 0);
+    o.wp = Math.hypot(d.p[0], d.p[1]) * al / (Math.max(Math.hypot(v[0], v[1]), 1e-9) * P.scale);
+    const col = paintCpu(d, o);
     const i = (y * w + x) * 4; img[i] = col[0]; img[i + 1] = col[1]; img[i + 2] = col[2]; img[i + 3] = 255;
   }
 }
