@@ -281,7 +281,7 @@ fn ag_field(uv: vec2f, bandCount: f32, oct: i32) -> vec3f {
   let phase = field * bandCount + 0.36 * sin(18.0 * field);
   return vec3f(field, phase, warp);
 }`,
-  ['Inigo Quilez: Voronoi borders, filtered patterns, noise derivatives', 'Khronos Group: PBR Neutral tone mapping', 'Jarzynski and Olano 2020: pcg hashes'],
+  ['Inigo Quilez: Voronoi borders, filtered patterns, noise derivatives', 'Khronos Group: PBR Neutral tone mapping', 'Jarzynski and Olano 2020: pcg hashes', 'Pharr, Jakob and Humphreys, PBRT 3e, Noise: footprint-filtered fBm (https://pbr-book.org/3ed-2018/Texture/Noise)'],
   { cost: 2 }];
 const kelpPassage = ['kelp_passage', 'water',
   'a drift through staggered curtains of swaying kelp under light shafts, with a gliding manta, a small school of fish and floating silt',
@@ -461,7 +461,7 @@ fn mo_wing(p: vec2f, outline: f32, fore: bool, tilt: f32, px: f32, density: f32,
   color += vec3f(0.55, 0.49, 0.36) * spots * smoothstep(0.65, 1.14, r);
   return mix(color, pigment, vein * 0.88);
 }`,
-  ['Kinoshita et al.: structural colour of Morpho wing scales (Bragg peak model)', 'Inigo Quilez: ellipse and quadratic Bezier distance, SDF primitives', 'Khronos Group: PBR Neutral tone mapping', 'Jarzynski and Olano 2020: pcg hashes'],
+  ['Kinoshita et al.: structural colour of Morpho wing scales (Bragg peak model)', 'Inigo Quilez: ellipse and quadratic Bezier distance, SDF primitives', 'Khronos Group: PBR Neutral tone mapping', 'Jarzynski and Olano 2020: pcg hashes', 'Wing-scale curvature study, Biology Letters (https://doi.org/10.1098/rsbl.2024.0358)'],
   { cost: 2 }];
 const cloudlineForest = ['cloudline_forest', 'sky',
   'seven receding ridges of alpine firs at sunset: near trees keep their boughs, far ones collapse to a crown silhouette',
@@ -618,7 +618,7 @@ fn np_study(id: i32, p: vec2f, px: f32, oct: i32, jitter: f32, warpK: f32) -> f3
   if (id == 8) { return np_billow(p, oct); }
   return np_hybrid(p, oct);
 }`,
-  ['Inigo Quilez: noise derivatives, Voronoi borders, domain warping', 'Ken Perlin: gradient noise', 'Gustavson and McEwan: simplex noise idea (shader-skills own implementation; psrdnoise code not used)', 'Jarzynski and Olano 2020: pcg hashes'],
+  ['Inigo Quilez: noise derivatives, Voronoi borders, domain warping', 'Ken Perlin: gradient noise', 'Gustavson and McEwan: simplex noise idea (shader-skills own implementation; psrdnoise code not used)', 'Jarzynski and Olano 2020: pcg hashes', 'Gonzalez Vivo and Lowe: The Book of Shaders, chapters 12 and 13 (https://thebookofshaders.com/12/, https://thebookofshaders.com/13/)', 'libnoise Billow documentation (https://libnoise.sourceforge.net/docs/classnoise_1_1module_1_1Billow.html)', 'Gustavson: Simplex noise demystified (2005)'],
   { cost: 2 }];
 const lensedDisk = ['lensed_disk', 'sky',
   'a Schwarzschild black hole: null geodesics integrated per pixel bend a turbulent blackbody accretion disk over and under the shadow, with lensed stars behind',
