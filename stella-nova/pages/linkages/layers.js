@@ -59,10 +59,18 @@ export const MOUNT = { r: { fourbar: 22, peaucellier: 19, jansen: 30 }, rIn: 30,
 // O2, so it sits in front of the crank. In the Jansen leg, links j and kk
 // pass over the input pin O, so the crank sits in layer 1 and j and kk in
 // front of it.
+// One Jansen leg uses 4 layers. Leg n (n = 1, 2) is 4.5 n layers further out, so
+// no two legs share a z range (the half layer leaves room for the pin caps), and its ids carry the number n + 1 (crank2 ...).
+export const LEG_LAYERS = 4.5;
+function legLayers(nLegs) {
+  const one = { crank: 1, j: 2, kk: 3, b: 0, c: 1, d: 2, e: 1, f: 0, g: 2, h: 1, i: 0 }, t = {};
+  for (let n = 0; n < nLegs; n++) for (const [id, v] of Object.entries(one)) t[id + (n ? n + 1 : '')] = v + LEG_LAYERS * n;
+  return t;
+}
 export const LAYERS = {
   fourbar: { crank: 0, coupler: 1, rocker: 0 },
   peaucellier: { arm: 0, longA: 2, longB: 3, rhCA: 1, rhCB: 2, rhAP: 0, rhBP: 1 },
-  jansen: { crank: 1, j: 2, kk: 3, b: 0, c: 1, d: 2, e: 1, f: 0, g: 2, h: 1, i: 0 },
+  jansen: legLayers(3),
 };
 
 // the (r, z0, z1) runs of one pin, from the bottom up. ls: its links

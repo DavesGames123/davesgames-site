@@ -88,7 +88,7 @@ async function swapTo(id) {
 const INFO = {
   fourbar: { title: 'Four-bar linkage (crank-rocker)', kind: 'Crank-rocker · coupler curve', lede: 'Four bars and four pins: the frame, a crank that turns all the way round, a coupler and a rocker that swings. This is a Grashof crank-rocker. A point fixed on the coupler draws a closed curve, the coupler curve. Machines use these curves for film claws, pumps and pick-and-place arms.' },
   peaucellier: { title: 'Peaucellier–Lipkin linkage', kind: 'Exact straight line · 1864', lede: 'Seven bars and only pin joints, and the point P moves on a true straight line. Watt had found only near-straight lines. The trick is an inversion: the long links and the rhombus keep OC · OP fixed, and that maps the circle of C onto a straight line. The input arm is not a full crank: it rocks about \u00b175\u00b0 at the fixed pivot O1, and P runs up and back down its line.' },
-  jansen: { title: 'Jansen walking leg', kind: 'Theo Jansen · Strandbeest', lede: 'One leg of a Strandbeest. A crank turns at a steady speed, and eleven bars turn that into a step: the foot runs flat along the ground, lifts, and swings back over it. Jansen found the bar lengths with an evolutionary search on a computer.' },
+  jansen: { title: 'Jansen walker', kind: 'Theo Jansen · Strandbeest', lede: 'Three legs of a Strandbeest on one crank. Each leg has eleven bars. The crank turns at a steady speed, and each leg turns that into a step: its red foot runs flat along the ground, lifts, and swings back over it. The three cranks are 120° apart, so the feet step one after the other. Jansen found the bar lengths with an evolutionary search on a computer.' },
 };
 const ABOUT = {
   fourbar: [
@@ -104,7 +104,8 @@ const ABOUT = {
   jansen: [
     ['The numbers', 'a 38, b 41.5, c 39.3, d 40.1, e 55.8, f 39.4, g 36.7, h 65.7, i 49, j 50, k 61.9, l 7.8, m 15. Jansen calls them the holy numbers.'],
     ['A flat stance', 'For about a third of the crank turn the foot moves along a nearly straight, level line: the body does not bob. Then the foot lifts and returns high, so it clears the ground.'],
-    ['Many legs', 'A Strandbeest puts many legs on one crankshaft with their cranks spread out, so some feet are always on the ground.'],
+    ['Three legs', 'Here three legs share one crank shaft. Their cranks are 120° apart, so each foot is a third of a turn behind the one before. A foot is on the ground for about a third of the turn, so at least one foot is always down, and the strip along the bottom is the ground they stand on.'],
+    ['The colours', 'Orange is the crank, violet the upper triangle, yellow the knee, teal the foot and green the fixed frame and ground. The red balls are the foot tips.'],
   ],
 };
 function fillPanel() {
@@ -317,7 +318,7 @@ function fillEqs() {
   const E = {
     fourbar: [['Grashof', 's + l ≤ p + q', 'the shortest bar turns fully'], ['Joint B', '|B − A| = b,  |B − O₄| = c', 'two circles meet'], ['Coupler point', 'P = A + u ê + v n̂', 'fixed on the coupler']],
     peaucellier: [['Inversion', 'OC · OP = L² − s²', 'at every pose'], ['Input circle', '|C − O₁| = r = |O₁ − O|', 'C runs on a circle through O'], ['The line', 'x = (L² − s²) / (2r)', 'the image of that circle']],
-    jansen: [['Joints', 'each joint = two circles meeting', 'eleven bars, one crank'], ['Foot', 'G from F (h) and D (i)', 'the lowest joint'], ['Step', 'one crank turn = one step', 'stance about 1/3 of the turn']],
+    jansen: [['Joints', 'each joint = two circles meeting', 'eleven bars per leg, three legs'], ['Foot', 'G from F (h) and D (i)', 'the lowest joint'], ['Step', 'one crank turn = one step per leg', 'legs 120° apart']],
   }[id];
   $('eqs').innerHTML = E.map(([hh, eq, sub]) => `<div class="eq"><span>${hh}</span><div>${eq}</div><em>${sub}</em></div>`).join('');
 }

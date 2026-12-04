@@ -95,6 +95,7 @@ const MAT_DEF = {
   pOut: () => ({ physical: true, color: 0x14b8cc, metalness: 0.05, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
   pGround: () => ({ physical: true, color: 0x4ed26e, metalness: 0.05, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.4 }),
   pCoupler: () => ({ physical: true, color: 0x9a64e8, metalness: 0.05, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
+  pKnee: () => ({ physical: true, color: 0xe6c93a, metalness: 0.05, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
   pin: () => ({ color: 0xe6e9ef, metalness: 0.2, roughness: 0.4 }),
   mount: () => ({ color: 0x24402e, metalness: 0, roughness: 0.85 }),
   rail: () => ({ color: 0xe8ecf4, metalness: 0, roughness: 0.5, emissive: 0x2a2e38 }),
