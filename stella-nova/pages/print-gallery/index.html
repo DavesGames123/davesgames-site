@@ -15,16 +15,16 @@
   ───────────────────────────────────────────────────────────────────────────
    The geometry of M. C. Escher's lithograph Prentententoonstelling (Print
    Gallery, 1956), after B. de Smit and H. W. Lenstra Jr. A live WebGL2 view
-   draws an original self-containing picture (a gallery, a framed print, a
-   harbour, a building) as a Droste picture of scale factor 256, and bends
+   draws a harbour photograph made self-containing (img/gallery.jpg, see
+   CREDITS.md) as a Droste picture of scale factor 256, and bends
    it with z = v^alpha, alpha = (2 pi i + log 256) / (2 pi i). Side views show
    the log plane with its lattice, the torus as a rectangle and as a donut.
    The text then says why this is conformal geometry: pull-backs of the flat
    metric, the flat cylinder, the flat torus, and K = -e^(-2 phi) Laplacian phi.
 
    COPYRIGHT. Escher's works are under copyright. The page shows none of
-   them, and none of the Leiden team's completed image. The scene is drawn in
-   code (shader.js). A visitor can use their own photo; it stays in the
+   them, and none of the Leiden team's completed image. The default picture is
+   a public-domain photograph (Wilse, 1923; CREDITS.md). A visitor can use their own photo; it stays in the
    browser (a file input, a canvas, a texture, no upload).
 
    FILES
@@ -56,12 +56,13 @@
 <header class="hero">
   <h1>Escher’s Print Gallery</h1>
   <p class="lede">A young man in a gallery looks at a print of a harbour town. A building in the town holds the gallery, and the gallery holds the man. M. C. Escher made this in 1956 as a lithograph, <i>Prentententoonstelling</i>, and left a round blank in the middle. Bart de Smit and Hendrik Lenstra showed that the picture is a plain nested picture seen through one complex function. Below, that function is yours to move.</p>
-  <p class="lede small">The scene on this page is the page’s own drawing, made in code. It shows nothing of Escher’s print, and nothing of the Leiden team’s completed image: both are linked in the sources. Escher’s works are under copyright (The M. C. Escher Company).</p>
+  <p class="lede small">The picture on this page is a real photograph of a harbour, not Escher’s print, and not the Leiden team’s completed image: both are linked in the sources. Escher’s works are under copyright (The M. C. Escher Company).</p>
 </header>
 
 <section id="stage" class="stage" aria-label="The twisted picture">
   <div class="view">
     <canvas id="mainCv" aria-label="A self-containing picture bent by the Print Gallery map"></canvas>
+    <canvas id="ov" aria-hidden="true"></canvas>
     <p id="fallback" class="fb" hidden>This browser has no WebGL2, so the page draws a coarse flat-colour version on the CPU. The shapes and the nesting are right; the detail and the side views need WebGL2.</p>
   </div>
   <div class="ctl">
@@ -75,10 +76,23 @@
       <button id="presetMorph" type="button">Morph 0 to 1</button>
       <label class="chk"><input id="gridChk" type="checkbox"> Conformal grid</label>
     </div>
+    <div class="ovctl">
+      <div class="row"><label for="gridStr" class="lab">Grid strength</label><input id="gridStr" type="range" min="0" max="1" step="0.01" value="1"><output id="gridStrVal">1</output></div>
+      <p class="hint">The Conformal grid box draws the straight square grid and what the twist makes of it: circles turn into spirals, and rays into spirals the other way. Every crossing stays a right angle.</p>
+      <label class="chk"><input id="ptChk" type="checkbox"> Drag a point</label>
+      <p class="hint">Touch or drag anywhere on the picture. The numbers below follow the point: where it is, its logarithm, the twisted logarithm, which copy of the picture it sits in, and how much the map stretches and turns a small square there.</p>
+      <p id="ptRead" class="hint ptread" aria-live="polite"></p>
+      <label class="chk"><input id="radChk" type="checkbox"> Radius handle</label>
+      <p class="hint">Drag the dot sideways. The dashed circle is a ring of the straight picture. The solid curve is the spiral that the same ring becomes.</p>
+      <label class="chk"><input id="ctrChk" type="checkbox"> Why the centre is blank</label>
+      <p class="hint">The middle is the one point the twist leaves in place. Every copy of the picture is smaller than the one before, so no finite copy reaches it.</p>
+      <label class="chk"><input id="unrollChk" type="checkbox"> Unroll to the log plane</label>
+      <p class="hint">Draws the lattice of repeats on the picture, and the tile that holds the whole picture once.</p>
+    </div>
     <div class="btns">
       <label class="filebtn" for="photoFile">Use your own photo</label>
       <input id="photoFile" type="file" accept="image/*" class="vh">
-      <button id="photoReset" type="button" hidden>Back to the drawing</button>
+      <button id="photoReset" type="button" hidden>Back to the photograph</button>
       <span id="photoNote" class="hint">Stays in this browser. Nothing is uploaded. Keep the subject off the middle: the next copy covers it.</span>
     </div>
     <div class="reads">
@@ -90,7 +104,7 @@
 
 <section id="s-work">
   <h2>1 · What the lithograph does</h2>
-  <p>The scene closes on itself. The gallery has a print on its wall. The print shows a harbour. The harbour has a building. A window of the building opens on the gallery. In the page’s drawing the four kinds of picture are a gallery wall, the framed print, the harbour and the building front, each one sitting in the hole of the one before.</p>
+  <p>The scene closes on itself. The gallery has a print on its wall. The print shows a harbour. The harbour has a building. A window of the building opens on the gallery. On this page the same trick is played with one photograph: the page pastes a smaller copy of the whole picture into its middle, and a smaller one again inside that, each one sitting in the hole of the one before.</p>
   <p>Escher drew it with the help of a grid. Whatever sits in a small square of the straight sketch is carried to a bent square of the print. He drew the grid paper by hand so that small squares stay small squares (de Smit, 2005, section 3). That one condition is the whole mathematics of the page. A map that keeps small squares square is a <em>conformal</em> map, and the complex functions are the conformal maps.</p>
 </section>
 
@@ -139,7 +153,7 @@
 
 <section id="s-centre">
   <h2>5 · The blank centre</h2>
-  <p>Escher drew the print only on a ring. The middle he left as a round blank, with his signature on it. The rule <span class="sci-sym" data-tex="T(\lambda v)=T(v)" data-inline></span> says what is missing: the middle is the whole print again, smaller by 22.58 and turned. The torus says the same in other words: the picture is defined on the quotient <span class="sci-sym" data-tex="\mathbb{C}^{*}/256^{\mathbb{Z}}" data-inline></span>, and every point of the plane except the centre is a point of that torus. De Smit and Lenstra filled the blank by this rule (Wikipedia, “Print Gallery”, describes it as treating the work as drawn on an elliptic curve over the complex numbers). Their completed image is on the Leiden site, linked below. The endless zoom on this page shows the same thing for the page’s own drawing: no blank is needed, the middle is the print again.</p>
+  <p>Escher drew the print only on a ring. The middle he left as a round blank, with his signature on it. The rule <span class="sci-sym" data-tex="T(\lambda v)=T(v)" data-inline></span> says what is missing: the middle is the whole print again, smaller by 22.58 and turned. The torus says the same in other words: the picture is defined on the quotient <span class="sci-sym" data-tex="\mathbb{C}^{*}/256^{\mathbb{Z}}" data-inline></span>, and every point of the plane except the centre is a point of that torus. De Smit and Lenstra filled the blank by this rule (Wikipedia, “Print Gallery”, describes it as treating the work as drawn on an elliptic curve over the complex numbers). Their completed image is on the Leiden site, linked below. The endless zoom on this page shows the same thing for the page’s own picture: no blank is needed, the middle is the print again.</p>
 </section>
 
 <section id="s-riem">
@@ -178,7 +192,7 @@
   <h2>7 · What comes from where</h2>
   <div class="note">
     <p><strong>From the sources.</strong> The straight Droste picture of scale factor 256 from Escher’s four sketches; the complex logarithm; the map <span class="sci-sym" data-tex="v\mapsto v^{\alpha}" data-inline></span> with <i>α</i> as written; the torus <span class="sci-sym" data-tex="\mathbb{C}^{*}/256^{\mathbb{Z}}" data-inline></span>; the shrink 22.58 and the turn 157.63°; the completion of the blank centre.</p>
-    <p><strong>The page’s own.</strong> The drawing and the shader; the twist family <i>α</i>(<i>t</i>) and its seam; the zoom as <span class="sci-sym" data-tex="r^{s}" data-inline></span>; the lattice pictures; the Riemannian reading in section 6, written from standard texts on conformal metrics and not taken from the Notices article; the numeric curvature check.</p>
+    <p><strong>The page’s own.</strong> The self-similar copy of the photograph and the shader; the twist family <i>α</i>(<i>t</i>) and its seam; the zoom as <span class="sci-sym" data-tex="r^{s}" data-inline></span>; the lattice pictures; the Riemannian reading in section 6, written from standard texts on conformal metrics and not taken from the Notices article; the numeric curvature check.</p>
     <p><strong>Not done.</strong> The primary article in the <i>Notices</i> was not available to the page’s author as a download, so the construction here follows de Smit’s later note, which gives it in full, and the Leiden pages. Read the <i>Notices</i> article for the original account.</p>
   </div>
 </section>
@@ -192,7 +206,7 @@
     <li>Wikipedia, <a href="https://en.wikipedia.org/wiki/Print_Gallery_(M._C._Escher)" target="_blank" rel="noopener">Print Gallery (M. C. Escher)</a>, for the date and medium and the figures 157.63° and 22.58.</li>
     <li>The M. C. Escher Company, <a href="https://mcescher.com" target="_blank" rel="noopener">mcescher.com</a>, for the work itself.</li>
     <li>J. Nash (1954), N. Kuiper (1955); V. Borrelli, S. Jabrane, F. Lazarus, B. Thibert, “Flat tori in three-dimensional space and convex integration”, <i>PNAS</i> 109(19), 2012, for the flat torus in 3-space.</li>
-    <li>Image credit and licence: the picture on this page is drawn in code by the page. No third-party image is used. A photo you choose stays in your browser.</li>
+    <li>Image credit and licence: the photograph is Anders Beer Wilse, <i>Kristiania Indre Havn</i> (1923), National Library of Norway, with no known copyright restrictions; <a href="https://commons.wikimedia.org/wiki/File:23377._Kristiania_Indre_Havn_(16443556704).jpg" target="_blank" rel="noopener">source page</a> and <a href="CREDITS.md" target="_blank">CREDITS.md</a>. It is converted to greyscale, and the self-similar copy inside it is made by this page. A photo you choose stays in your browser.</li>
   </ol>
 </section>
 </article>

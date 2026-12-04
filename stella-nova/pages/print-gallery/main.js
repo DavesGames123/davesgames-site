@@ -29,6 +29,7 @@ import * as E from './engine.js';
 import { Gl } from './shader.js';
 import { typeset } from '../../lib/sci-math.js';
 import { installSaver } from './saver.js';
+import * as O from './overlay.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -99,7 +100,7 @@ function sideParams(ss) {
 let raf = 0, last = 0, sharpTimer = 0;
 const animating = () => !!st.morph || (st.zoom && !st.saver) || (st.view === 'donut' && st.spin && side.visible);
 function kick() { if (!raf && !st.saver) raf = requestAnimationFrame(tick); }
-function markDirty() { main.dirty = side.dirty = true; kick(); }
+function markDirty() { main.dirty = side.dirty = true; if (ovActive()) ovInvalidate(); kick(); }
 
 function tick(now) {
   raf = 0;
@@ -116,6 +117,7 @@ function tick(now) {
     syncTw(); readoutsSoon(); main.dirty = side.dirty = true;
   }
   if (st.zoom) { st.s = (st.s + dt / st.secs) % 1; $('zoomPos').value = String(Math.round(st.s * 1000)); main.dirty = true; }
+  if ((st.zoom || st.morph) && ovActive()) ovInvalidate();       // the overlay follows t and s; it never asks for a shader frame
   if (st.view === 'donut' && st.spin && side.visible) { st.rot[0] += dt * 0.35; side.dirty = true; }
   if (Math.abs(st.grid - st.gridTo) > 1e-3) { st.grid += (st.gridTo - st.grid) * Math.min(1, dt * 9); main.dirty = true; } else st.grid = st.gridTo;
   const moving = animating() || st.grid !== st.gridTo;
@@ -153,14 +155,14 @@ function adapt(now, moving) {
 }
 
 if (window.IntersectionObserver) {
-  const io = new IntersectionObserver(es => { for (const e of es) { const v = e.target === main.cv ? main : side; v.visible = e.isIntersecting; if (v.visible) { v.dirty = true; last = 0; kick(); } } });
+  const io = new IntersectionObserver(es => { for (const e of es) { const v = e.target === main.cv ? main : side; v.visible = e.isIntersecting; if (v.visible) { v.dirty = true; last = 0; if (v === main) ovInvalidate(); kick(); } } });
   io.observe(main.cv); io.observe(side.cv);
 }
 if (window.ResizeObserver) {
-  const ro = new ResizeObserver(() => { main.dirty = side.dirty = true; kick(); });
+  const ro = new ResizeObserver(() => { main.dirty = side.dirty = true; ovInvalidate(); kick(); });
   ro.observe(main.cv); ro.observe(side.cv);
 }
-document.addEventListener('visibilitychange', () => { last = 0; if (!document.hidden) markDirty(); });
+document.addEventListener('visibilitychange', () => { last = 0; if (!document.hidden) { markDirty(); ovInvalidate(); } });
 
 // ---- the CPU fallback ----------------------------------------------------------------
 let cpuToken = 0;
@@ -192,9 +194,72 @@ $('spd').addEventListener('input', e => { st.secs = +e.target.value; $('spdVal')
 $('presetStraight').addEventListener('click', () => { st.morph = null; st.t = 0; syncTw(); readoutsSoon(); markDirty(); });
 $('presetEscher').addEventListener('click', () => { st.morph = null; st.t = 1; st.lnr = Math.log(E.R_ESCHER); syncTw(); syncRr(); readoutsSoon(); markDirty(); });
 $('presetMorph').addEventListener('click', () => { st.t = 0; st.morph = { a: 0, b: 1, u: 0, dur: 5 }; last = 0; syncTw(); markDirty(); });
-$('gridChk').addEventListener('change', e => { st.gridTo = e.target.checked ? 1 : 0; markDirty(); });
 $('latChk').addEventListener('change', e => { st.lat = e.target.checked ? 1 : 0; side.dirty = true; kick(); });
 $('spinChk').addEventListener('change', e => { st.spin = e.target.checked; side.dirty = true; kick(); });
+
+// ---- the overlay layer (geometry drawn on the picture, overlay.js) ------------------------
+// A second canvas (#ov) lies exactly over the stage. It has its own dirty flag
+// and its own requestAnimationFrame, so dragging a point or a handle redraws
+// only this 2D layer: the shader is never asked for a frame (no markDirty, no
+// st.input, no full-quality frame) from a pointer move. It works the same in
+// CPU fallback mode, because it does not depend on the stage's context.
+const OV_PX = 1.2e6, OV_READ_MS = 250;
+const ov = { cv: $('ov'), dirty: true, raf: 0, drag: null, lastRead: 0 };
+const ovs = { grid: false, gridT: 1, ptOn: false, point: null, radOn: false, radius: null, centre: false, unroll: false };
+const ovActive = () => ovs.grid || (ovs.ptOn && !!ovs.point) || (ovs.radOn && ovs.radius != null) || ovs.centre || ovs.unroll;
+const ovInteractive = () => ovs.ptOn || ovs.radOn;
+function ovView() { const w = ov.cv.width, h = ov.cv.height; return { w, h, scale: h * 0.4, cx: 0, cy: 0, ox: 0, oy: 0 }; }
+function ovState() {
+  return { grid: ovs.grid, gridT: ovs.gridT, point: ovs.ptOn ? ovs.point : null, radius: ovs.radOn ? ovs.radius : null,
+    centre: ovs.centre, unroll: ovs.unroll, t: st.t, lnr: st.lnr, s: st.s };
+}
+function ovInvalidate() { ov.dirty = true; if (!ov.raf) ov.raf = requestAnimationFrame(ovFrame); }
+const ovNum = (x, d = 3) => (x < 0 ? '−' : '') + Math.abs(x).toFixed(d);
+const ovCx = (c, d = 3) => `${ovNum(c[0], d)} ${c[1] < 0 ? '−' : '+'} ${Math.abs(c[1]).toFixed(d)}i`;
+function ovReadout() {
+  if (!ovs.ptOn || !ovs.point) { $('ptRead').textContent = ''; return; }
+  const I = O.dragInfo(ovs.point.z, st.t, st.lnr, st.s);
+  $('ptRead').textContent = `z = ${ovCx(I.z)}   w = log z = ${ovCx(I.w)}   w′ = α w = ${ovCx(I.wp)}   Droste level ${I.level}   |f′| = ${I.fprimeAbs.toFixed(3)}   arg f′ = ${(I.fprimeArg * 180 / Math.PI).toFixed(1)}°`;
+}
+function ovFrame(now) {
+  ov.raf = 0;
+  if (!ov.dirty) return;
+  if (document.hidden || !main.visible) return;          // stays dirty; the observers call ovInvalidate when it is back
+  ov.dirty = false;
+  const r = ov.cv.getBoundingClientRect();
+  const [w, h] = bufferSize(r.width || 640, r.height || 400, window.devicePixelRatio || 1, 1, OV_PX);
+  if (ov.cv.width !== w || ov.cv.height !== h) { ov.cv.width = w; ov.cv.height = h; }
+  const g = ov.cv.getContext('2d'); if (!g) return;
+  g.clearRect(0, 0, w, h);
+  if (ovActive()) O.draw(g, ovState(), ovView());
+  if (!ov.drag || now - ov.lastRead > OV_READ_MS) { ov.lastRead = now || 0; ovReadout(); }   // the live region is not read out on every frame
+  else setTimeout(ovInvalidate, OV_READ_MS);
+}
+function ovMode() { ov.cv.classList.toggle('live', ovInteractive()); ovInvalidate(); }
+const ovPos = e => { const r = ov.cv.getBoundingClientRect(); return [(e.clientX - r.left) * ov.cv.width / (r.width || 1), (e.clientY - r.top) * ov.cv.height / (r.height || 1)]; };
+function ovMove(e) {
+  const [px, py] = ovPos(e), view = ovView();
+  if (ov.drag === 'radius') ovs.radius = O.radiusFromPx(view, px, view.h / 2);       // along the horizontal axis
+  else if (ov.drag === 'point') ovs.point = { z: O.pxToZ(view, px, py) };
+  ovInvalidate();
+}
+ov.cv.addEventListener('pointerdown', e => {
+  if (!ovInteractive()) return;
+  const [px, py] = ovPos(e), hit = O.hitTest(ovState(), ovView(), px, py);
+  if (hit === 'radius') ov.drag = 'radius'; else if (ovs.ptOn) ov.drag = 'point'; else return;
+  try { ov.cv.setPointerCapture(e.pointerId); } catch (x) { /* synthetic */ }
+  if (e.preventDefault) e.preventDefault();
+  ovMove(e);
+});
+ov.cv.addEventListener('pointermove', e => { if (ov.drag) ovMove(e); });
+const ovEnd = () => { if (ov.drag) { ov.drag = null; ovInvalidate(); } };
+ov.cv.addEventListener('pointerup', ovEnd); ov.cv.addEventListener('pointercancel', ovEnd);
+$('gridChk').addEventListener('change', e => { ovs.grid = e.target.checked; ovInvalidate(); });
+$('gridStr').addEventListener('input', e => { ovs.gridT = clamp(+e.target.value, 0, 1); $('gridStrVal').textContent = ovs.gridT.toFixed(2); ovInvalidate(); });
+$('ptChk').addEventListener('change', e => { ovs.ptOn = e.target.checked; if (ovs.ptOn && !ovs.point) ovs.point = { z: [0.8, 0.45] }; ovMode(); });
+$('radChk').addEventListener('change', e => { ovs.radOn = e.target.checked; if (ovs.radOn && ovs.radius == null) ovs.radius = 1; ovMode(); });
+$('ctrChk').addEventListener('change', e => { ovs.centre = e.target.checked; ovInvalidate(); });
+$('unrollChk').addEventListener('change', e => { ovs.unroll = e.target.checked; ovInvalidate(); });
 
 const CAP = {
   plane: 'The log plane of the twisted picture, s = log v. The blue and orange lines are the two periods of the picture; the bright cell is one fundamental domain, and every cell holds the whole picture once. Move the twist slider and the lattice turns: at t = 1 one period is the loop round the centre.',
