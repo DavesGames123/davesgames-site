@@ -95,7 +95,8 @@ import('../../lib/sci-math.js').then(m => { typesetter = (el, tex) => m.typeset(
 async function boot3d() {
   try {
     const mod = await import('./view/scene3d.js');
-    V = mod.createScene(c3d, T, { phone: PHONE });
+    V = mod.createScene(c3d, T, { phone: PHONE, coarse: matchMedia('(pointer: coarse)').matches });
+    if (V) import('./view/quality-ui.js').then(q => q.mountQualityToggle(V, $('pane3d'))).catch(() => {});
   } catch (e) { V = null; console.warn('[pool] 3D off:', e && e.message); }
   if (!V) { $('fallback3d').hidden = false; return; }
   V.onUserOrbit = () => { APP.cam = 'free'; const c = panel && panel.find('cam'); if (c) c.set('free'); };
