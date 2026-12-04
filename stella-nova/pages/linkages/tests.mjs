@@ -103,10 +103,10 @@ for (const u of UNITS) {
   const gy = Math.min(...cv.map(c => c[1])), st = gy + 0.03 * (Math.max(...cv.map(c => c[0])) - Math.min(...cv.map(c => c[0])));
   const down = P.slice(0, N).map(J => ['G', 'G2', 'G3'].filter(k => J[k][1] < st).length);
   ok(Math.min(...down) >= 1, `jansen: at every step 1 to ${Math.max(...down)} feet are on the ground (fewest ${Math.min(...down)})`);
-  // the stack gives each leg its own layers
+  // the stack gives each leg its own layers; leg 1 is the outermost, nearest the viewer
   const stk = makeStack('jansen', L), lay = n => stk.links.filter(l => (n ? l.id.endsWith(String(n + 1)) : !/[0-9]$/.test(l.id)));
   const zr = n => [Math.min(...lay(n).map(l => l.z0)), Math.max(...lay(n).map(l => l.z1))];
-  ok([0, 1, 2].every(n => n === 0 || zr(n)[0] - zr(n - 1)[1] >= 2 * CAP + CLR), `jansen: legs in separate z ranges ${[0, 1, 2].map(n => zr(n).join('..')).join(' | ')}`);
+  ok([0, 1, 2].every(n => n === 0 || zr(n - 1)[0] - zr(n)[1] >= 2 * CAP + CLR), `jansen: legs in separate z ranges ${[0, 1, 2].map(n => zr(n).join('..')).join(' | ')}`);
 }
 // The stack before the layer table (commit 024ff66): link i in layer
 // 4 + 8 i, every pin r 3.5 from the backboard to the front with a cap,

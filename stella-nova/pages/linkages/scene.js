@@ -152,14 +152,14 @@ export function build(B, id) {
   const parts = L.links.map((l, i) => {
     const s = st.links[i], nm = NAME[id][base(l.id)];
     const p = B.part('L_' + l.id, { info: INFO[id](l.id), label: i < 3 || id !== 'jansen' ? nm : null, labelAt: [l.len / 2, s.z1, 0], explode: [0, 14 + s.layer * exStep, 0], st: 0.08 * s.layer * 12 / exStep, en: Math.min(1, 0.5 + 0.08 * s.layer * 12 / exStep) });
-    B.mesh(p, bar(l.len, w, s.z0), MAT[base(l.id)] || 'pCoupler');
+    B.mesh(p, bar(l.len, w, s.z0), (MAT[base(l.id)] || 'pCoupler') + (/[0-9]$/.test(l.id) ? 'D' : ''));   // legs 2 and 3 are dimmed
     return { l, p };
   });
   // pins at the moving joints and the ground joints; the boss of a ground
   // pin is on the backboard
   const pins = st.pins.map(q => {
     const p = B.part('pin_' + q.joint, { info: 'pin', explode: [0, 14 + nLay * exStep, 0], st: 0.4, en: 1 });
-    B.mesh(p, pinGeom(q.segs.filter(g => g.part !== 'boss')), 'pin');
+    B.mesh(p, pinGeom(q.segs.filter(g => g.part !== 'boss')), id === 'jansen' && /[0-9]$/.test(q.joint) ? 'pinD' : 'pin');
     return { nm: q.joint, p };
   });
   // trace and pen

@@ -72,6 +72,11 @@ function textures() {
 }
 
 // ── materials ──────────────────────────────────────────────────────────────
+const grey = c => { const y = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; return c.lerp(new THREE.Color(y, y, y), 0.35); };
+const dimmed = name => {
+  const d = MAT_DEF[name](), c = new THREE.Color(d.color), b = new THREE.Color(0x141820);
+  return { ...d, color: grey(c).lerp(b, 0.55).getHex(), clearcoat: d.clearcoat ? d.clearcoat * 0.4 : d.clearcoat };
+};
 const MAT_DEF = {
   gear: () => ({ color: 0xc3c7cf, metalness: 1, roughness: 0.24 }),
   ring: () => ({ physical: true, color: 0xcfc6b4, metalness: 1, roughness: 0.22, clearcoat: 0.25, clearcoatRoughness: 0.3 }),
@@ -96,6 +101,9 @@ const MAT_DEF = {
   pGround: () => ({ physical: true, color: 0x4ed26e, metalness: 0.05, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.4 }),
   pCoupler: () => ({ physical: true, color: 0x9a64e8, metalness: 0.05, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
   pKnee: () => ({ physical: true, color: 0xe6c93a, metalness: 0.05, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
+  // the follower legs of the Jansen walker: each role colour 35% greyer, then 55%
+  // of the way to the board colour 0x141820, a little rougher
+  pInD: () => dimmed('pIn'), pOutD: () => dimmed('pOut'), pCouplerD: () => dimmed('pCoupler'), pKneeD: () => dimmed('pKnee'), pinD: () => dimmed('pin'),
   pin: () => ({ color: 0xe6e9ef, metalness: 0.2, roughness: 0.4 }),
   mount: () => ({ color: 0x24402e, metalness: 0, roughness: 0.85 }),
   rail: () => ({ color: 0xe8ecf4, metalness: 0, roughness: 0.5, emissive: 0x2a2e38 }),
