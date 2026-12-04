@@ -87,6 +87,17 @@ const MAT_DEF = {
   bolt: () => ({ color: 0x45484f, metalness: 1, roughness: 0.38 }),
   rubber: () => ({ color: 0x18191c, metalness: 0, roughness: 0.88 }),
   alu: () => ({ physical: true, color: 0xc9ced8, metalness: 1, roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.2 }),
+  // linkages page: matt painted parts, one colour per role, so the links read
+  // at a glance (the polished steel mirrored the dark room and came out black)
+  board: () => ({ color: 0x141820, metalness: 0, roughness: 0.85 }),
+  dot: () => ({ color: 0x59647a, metalness: 0, roughness: 0.7 }),
+  pIn: () => ({ physical: true, color: 0xf08a1e, metalness: 0.05, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
+  pOut: () => ({ physical: true, color: 0x14b8cc, metalness: 0.05, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
+  pGround: () => ({ physical: true, color: 0x4ed26e, metalness: 0.05, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.4 }),
+  pCoupler: () => ({ physical: true, color: 0x9a64e8, metalness: 0.05, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
+  pin: () => ({ color: 0xe6e9ef, metalness: 0.2, roughness: 0.4 }),
+  mount: () => ({ color: 0x24402e, metalness: 0, roughness: 0.85 }),
+  rail: () => ({ color: 0xe8ecf4, metalness: 0, roughness: 0.5, emissive: 0x2a2e38 }),
   red: () => ({ physical: true, color: 0xa3332b, metalness: 0.2, roughness: 0.4, clearcoat: 0.8, clearcoatRoughness: 0.15 }),
 };
 

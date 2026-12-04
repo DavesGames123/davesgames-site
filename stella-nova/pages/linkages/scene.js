@@ -27,9 +27,40 @@
 import * as THREE from 'three';
 import { slab, rod, poly, lathe, circle } from './kit.js';
 import { unit, makeLinkage, traceCurve } from './mech.js';
-import { makeStack, THICK, FRAME, WIDTH } from './layers.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeStack, THICK, FRAME, WIDTH, BOARD_M, MOUNT, RAIL_W, envelope, camBox } from './layers.js';
 
-const MAT = { crank: 'bronze', arm: 'bronze', coupler: 'steel', rocker: 'gear', longA: 'steel', longB: 'steel', rhCA: 'brass', rhCB: 'brass', rhAP: 'brass', rhBP: 'brass' };
+// One colour per role: input, output, coupler (the links between), ground.
+// The same four colours tint the group names in parts.js GROUP_COLOR.
+const MAT = {
+  crank: 'pIn', arm: 'pIn',
+  coupler: 'pCoupler', rocker: 'pOut',
+  longA: 'pCoupler', longB: 'pCoupler', rhCA: 'pOut', rhCB: 'pOut', rhAP: 'pOut', rhBP: 'pOut',
+  j: 'pCoupler', kk: 'pCoupler', b: 'pCoupler', c: 'pCoupler', d: 'pCoupler', e: 'pCoupler', f: 'pCoupler', g: 'pCoupler', h: 'pOut', i: 'pOut',
+};
+
+// A hatched mount: a dark disc of radius r with 45-degree bars, flat on the
+// backboard, so a ground pivot looks bolted down (the drawing-office
+// symbol for a fixed support). Bars are clipped to the disc.
+// top: the height of its top face; the wider input mount is 1 mm lower, so
+// where it overlaps a neighbour no two top faces are coplanar.
+function mountGeoms(r, top = MOUNT.z1) {
+  const disc = new THREE.CylinderGeometry(r, r, top - MOUNT.z0, 40); disc.translate(0, (MOUNT.z0 + top) / 2, 0);
+  const bars = [], pitch = 6, w = 2.8;
+  for (let d = -r + pitch / 2; d < r - 1; d += pitch) {
+    const len = 2 * Math.sqrt(Math.max(0, r * r - (Math.abs(d) + w) ** 2)); if (len < 3) continue;
+    const g = new THREE.BoxGeometry(len, 0.9, w); g.translate(0, top + 0.25, d); g.rotateY(Math.PI / 4); bars.push(g);
+  }
+  return { disc, bars: mergeGeometries(bars) };
+}
+// faint dots on a 10 mm grid over the rectangle, 0.4 mm tall
+function dotField(x0, x1, y0, y1, pitch = 10) {
+  const gs = [];
+  for (let x = Math.ceil(x0 / pitch) * pitch; x <= x1; x += pitch) for (let y = Math.ceil(y0 / pitch) * pitch; y <= y1; y += pitch) {
+    const g = new THREE.CylinderGeometry(0.8, 0.8, 0.6, 8); g.translate(x, 0.1, -y); gs.push(g);
+  }
+  return mergeGeometries(gs);
+}
 const NAME = {
   fourbar: { crank: 'Crank', coupler: 'Coupler', rocker: 'Rocker' },
   peaucellier: { arm: 'Input arm', longA: 'Long link', longB: 'Long link', rhCA: 'Rhombus link', rhCB: 'Rhombus link', rhAP: 'Rhombus link', rhBP: 'Rhombus link' },
@@ -58,42 +89,52 @@ function pinGeom(segs) {
   return poly(pts, 24);
 }
 
+const inPivotOf = id => (id === 'peaucellier' ? 'O1' : id === 'jansen' ? 'O' : 'O2');
+
 export function build(B, id) {
   const u = unit(id), L = makeLinkage(u), curve = traceCurve(u, 360);
   B.root.rotation.x = Math.PI / 2;
-  // bounds of every joint over a turn
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (let i = 0; i < 72; i++) { const Q = L.pose(i / 72 * Math.PI * 2); for (const k in Q.J) { const [x, y] = Q.J[k]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }
-  L.reset();
-  const st = makeStack(id, L), m = 30, w = WIDTH[id], depth = st.depth;
+  // bounds of every joint over a full turn
+  const { x0, x1, y0, y1 } = envelope(id, L);
+  const st = makeStack(id, L), m = BOARD_M, w = WIDTH[id], depth = st.depth;
   const nLay = 1 + Math.max(...st.links.map(l => l.layer));
 
   // backboard and ground bosses
   const board = B.part('base', { info: 'base', label: 'Backboard', labelAt: [x1 + m - 30, 0, -(y0 - m + 20)], explode: [0, -50, 0], st: 0, en: 0.5 });
   const bs = new THREE.Shape([[x0 - m, y0 - m], [x1 + m, y0 - m], [x1 + m, y1 + m], [x0 - m, y1 + m]].map(p => new THREE.Vector2(...p)));
-  B.mesh(board, slab(bs, -12, 12, 1.2), 'paint');
+  B.mesh(board, slab(bs, -12, 12, 1.2), 'board');
+  B.mesh(board, dotField(x0 - m + 5, x1 + m - 5, y0 - m + 5, y1 + m - 5), 'dot', { pick: false, shadow: false });
   const Q0 = L.pose(0);
   // a cast boss under each ground pin, from the board up to its lowest link
   for (const p of st.pins) for (const g of p.segs) if (g.part === 'boss') {
-    const [gx, gy] = Q0.J[p.joint], t = rod(g.r, g.z0, g.z1, 32); t.translate(gx, 0, -gy); B.mesh(board, t, 'cast');
+    const [gx, gy] = Q0.J[p.joint], t = rod(g.r, g.z0, g.z1, 32); t.translate(gx, 0, -gy); B.mesh(board, t, 'pGround');
+  }
+  // the hatched mount under every ground pivot; the input pivot has the hub
+  // on top, so its ring is wider and shows round the hub
+  for (const p of st.pins) if (p.fixed) {
+    const [gx, gy] = Q0.J[p.joint], mg = (p.joint === inPivotOf(id) ? mountGeoms(MOUNT.rIn, MOUNT.z1 - 1) : mountGeoms(MOUNT.r[id]));
+    mg.disc.translate(gx, 0, -gy); mg.bars.translate(gx, 0, -gy);
+    B.mesh(board, mg.disc, 'mount'); B.mesh(board, mg.bars, 'pGround');
   }
   const fx = st.fixed.find(f => f.name === 'frame');
   if (fx) {
     // the fixed frame link from the pivot Z toward the crank centre; it
     // stops short of the hub, so the hub turns clear of it
     const fr = B.part('frame', { info: 'frame', label: 'Frame', labelAt: [0, 0, 0], at: [fx.a[0], 0, -fx.a[1]], explode: [0, -20, 0], st: 0, en: 0.5 });
-    B.mesh(fr, bar(fx.len, FRAME.w, FRAME.z0, FRAME.z1 - FRAME.z0, [0]), 'cast');
+    B.mesh(fr, bar(fx.len, FRAME.w, FRAME.z0, FRAME.z1 - FRAME.z0, [0]), 'pGround');
     fr.spin(fx.ang);
   }
   if (id === 'peaucellier') {
-    const rail = B.part('rail', { info: 'rail', label: 'Straight line', labelAt: [L.line, 0, -(y1 + 10)], explode: [0, -30, 0], st: 0, en: 0.5 });
-    const g = new THREE.BoxGeometry(5, 2, y1 - y0 + 40); g.translate(L.line, 1, -(y0 + y1) / 2); B.mesh(rail, g, 'red');
+    const rail = B.part('rail', { info: 'rail', label: 'Straight line', labelAt: [L.line, 0, -(st.fixed.find(f => f.name === 'rail').b[1] + 4)], explode: [0, -30, 0], st: 0, en: 0.5 });
+    // one thin line, 10 mm past the travel of P at each end (layers.js)
+    const ra = st.fixed.find(f => f.name === 'rail'), g = new THREE.BoxGeometry(RAIL_W, ra.z1, ra.b[1] - ra.a[1]); g.translate(ra.a[0], ra.z1 / 2, -(ra.a[1] + ra.b[1]) / 2); B.mesh(rail, g, 'rail', { shadow: false });
   }
   // input hub behind the crank (or the arm)
-  const inPivot = id === 'peaucellier' ? 'O1' : id === 'jansen' ? 'O' : 'O2';
+  const inPivot = inPivotOf(id);
   const hub = B.part('hub', { info: 'hub', label: 'Input hub', labelAt: [0, 0, 0], at: [Q0.J[inPivot][0], 0, -Q0.J[inPivot][1]], explode: [0, -25, 0], st: 0, en: 0.5 });
-  B.mesh(hub, lathe([[[22, 0], [22, 3], [10, 3], [10, 0]]], 48), 'bronze');
-  const spoke = new THREE.BoxGeometry(30, 2.4, 4); spoke.translate(10, 1.6, 0); B.mesh(hub, spoke, 'bolt');
+  B.mesh(hub, lathe([[[22, 0], [22, 3], [10, 3], [10, 0]]], 48), 'pIn');
+  const spoke = new THREE.BoxGeometry(5, 3.2, 11); spoke.translate(0, 2, 16);
+  B.mesh(hub, spoke, 'red');   // a red index bar on the ring, clear of the arm
 
   // links
   // links: each in its layer; the explode lifts a whole layer at once, so
@@ -101,14 +142,14 @@ export function build(B, id) {
   const parts = L.links.map((l, i) => {
     const s = st.links[i], nm = NAME[id][l.id];
     const p = B.part('L_' + l.id, { info: INFO[id](l.id), label: i < 3 || id !== 'jansen' ? nm : null, labelAt: [l.len / 2, s.z1, 0], explode: [0, 14 + s.layer * 12, 0], st: 0.08 * s.layer, en: Math.min(1, 0.5 + 0.08 * s.layer) });
-    B.mesh(p, bar(l.len, w, s.z0), MAT[l.id] || (i % 2 ? 'steel' : 'gear'));
+    B.mesh(p, bar(l.len, w, s.z0), MAT[l.id] || 'pCoupler');
     return { l, p };
   });
   // pins at the moving joints and the ground joints; the boss of a ground
   // pin is on the backboard
   const pins = st.pins.map(q => {
     const p = B.part('pin_' + q.joint, { info: 'pin', explode: [0, 14 + nLay * 12, 0], st: 0.4, en: 1 });
-    B.mesh(p, pinGeom(q.segs.filter(g => g.part !== 'boss')), 'bolt');
+    B.mesh(p, pinGeom(q.segs.filter(g => g.part !== 'boss')), 'pin');
     return { nm: q.joint, p };
   });
   // trace and pen
@@ -137,7 +178,7 @@ export function build(B, id) {
       return Q;
     },
     // world: (X, Y, h) after the turn of B.root
-    box: { c: [(x0 + x1) / 2, (y0 + y1) / 2, depth / 2], R: 0.62 * Math.hypot(x1 - x0 + 2 * m, y1 - y0 + 2 * m) },
+    box: camBox(id, L, depth),
     keys: { input: [hX[0], hX[1], depth], trace: [curve[0][0], curve[0][1], depth] },
     L, curve, depth, stack: st,
     // the foot is on the ground below this height (3% of the stride)

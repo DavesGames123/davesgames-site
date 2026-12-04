@@ -48,6 +48,10 @@ export const INPUT = { fourbar: 'O2', peaucellier: 'O1', jansen: 'O' };
 // the Jansen frame: a flat bar on the backboard from Z toward O. It stops
 // before the hub, so the hub turns clear of it.
 export const FRAME = { w: 18, z0: 0, z1: 3 };
+export const RAIL_END = 10, RAIL_W = 1.6;     // the straight-line rail of the Peaucellier linkage
+export const BOARD_M = 30;                     // backboard margin round the motion envelope
+export const FOV = 30;                         // vertical field of view of stage.js, deg
+export const MOUNT = { r: { fourbar: 22, peaucellier: 19, jansen: 30 }, rIn: 30, z0: -3, z1: 1.5 };  // hatched mount under a ground pivot
 
 // The layer of each link. A search over all tables found these: the fewest
 // layers with no clash over a full turn, then the shortest pins, then the
@@ -101,9 +105,10 @@ export function makeStack(id, L, table = LAYERS[id]) {
   }
   if (id === 'peaucellier') {
     let y0 = Infinity, y1 = -Infinity;
-    for (let i = 0; i < 72; i++) { const y = L.pose(i / 72 * TAU).J.P[1]; y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    for (let i = 0; i < 720; i++) { const y = L.pose(i / 720 * TAU).J.P[1]; y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     L.reset();
-    fixed.push({ name: 'rail', a: [L.line, y0 - 20], b: [L.line, y1 + 20], r: 2.5, z0: 0, z1: 2 });
+    // one thin line from 10 mm below to 10 mm above the travel of P
+    fixed.push({ name: 'rail', a: [L.line, y0 - RAIL_END], b: [L.line, y1 + RAIL_END], r: RAIL_W / 2, z0: 0, z1: 1.2 });
   }
   const depth = Math.max(...links.map(l => l.z1)) + CAP;
   return { id, links, pins, fixed, hub: { joint: INPUT[id], ...HUB }, depth };
@@ -197,4 +202,32 @@ export function pinReach(st) {
     }
   }
   return miss;
+}
+
+// ── camera framing (no DOM; scene.js, main.js and tests.mjs share it) ──────
+// The joint envelope over a full input turn, grown by the link half-width.
+export function envelope(id, L, n = 720) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < n; i++) { const Q = L.pose(i / n * TAU); for (const k in Q.J) { const [x, y] = Q.J[k]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }
+  L.reset();
+  const g = WIDTH[id] / 2 + BEVEL;
+  return { x0, x1, y0, y1, g };
+}
+// The backboard rectangle and the numbers the camera needs.
+export function camBox(id, L, depth) {
+  const e = envelope(id, L), x0 = e.x0 - BOARD_M, x1 = e.x1 + BOARD_M, y0 = e.y0 - BOARD_M, y1 = e.y1 + BOARD_M;
+  return { x0, x1, y0, y1, c: [(x0 + x1) / 2, (y0 + y1) / 2, depth / 2], hw: (x1 - x0) / 2, hh: (y1 - y0) / 2, R: 0.62 * Math.hypot(x1 - x0, y1 - y0) };
+}
+// stage.js resize(): the zoom with no panel in the way
+export function viewZoom(aspect) {
+  const gain = 1 + 0.35 * Math.max(0, Math.min(1, (0.9 - aspect) / 0.4));
+  return Math.min(1, Math.max(0.3, Math.min(aspect * gain, 1)));
+}
+// The orbit distance that puts the whole backboard in view at this aspect:
+// the half height or half width of the board, with SLACK for the tilt of the
+// view, over the half extent of the view at distance 1.
+export const SLACK = 1.22;
+export function fitDist(box, aspect, k = 1) {
+  const need = Math.max(box.hh, box.hw / aspect) * SLACK;
+  return need * viewZoom(aspect) / Math.tan(FOV / 2 * Math.PI / 180) * k;
 }

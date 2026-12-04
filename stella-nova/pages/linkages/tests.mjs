@@ -16,11 +16,18 @@
 //                   frame, rail, backboard) come within 0.5 mm in z and in
 //                   the plane at any of 720 input angles
 //    pins ......... each pin is one solid and spans every layer it joins
+//    rail ......... the Peaucellier rail is one line, 10 mm past P at each end
+//  Checks the camera (layers.js camBox, fitDist; main.js VIEWS):
+//    framing ...... for every unit in UNITS (new ones too), the envelope of
+//                   all joints, the link edges, the pen, the pins and the
+//                   backboard over a full turn, at the VIEWS three, front
+//                   and side, projects inside the frustum at 16:9 and 9:16
 //    control ...... the old stack (a layer per link, full-depth pins and
 //                   bosses) fails the same clash check
 // ============================================================================
 import { UNITS, makeLinkage, TAU } from './mech.js';
-import { makeStack, clashes, pinReach, CLR, WIDTH, BEVEL, HUB } from './layers.js';
+import fs from 'node:fs';
+import { makeStack, clashes, pinReach, CLR, WIDTH, BEVEL, HUB, camBox, envelope, fitDist, viewZoom, FOV, RAIL_END } from './layers.js';
 
 let fail = 0, n = 0;
 const ok = (c, msg) => { n++; if (!c) { fail++; console.log('FAIL', msg); } };
@@ -79,6 +86,53 @@ for (const u of UNITS) {
   ok(miss.length === 0, `${u.id}: every pin spans the layers it joins (${miss.map(m => m.joint + '/' + m.link).join(', ')})`);
   ok(old.length > 0, `${u.id}: control, the old stack clashes (${old.length} pairs)`);
   if (process.argv.includes('-v')) console.log(`${u.id} old stack clashes: ${fmt(old)}`);
+}
+
+// ── rail: one line, ending RAIL_END past the travel of P ───────────────────
+{
+  const u = UNITS.find(v => v.id === 'peaucellier'), L = makeLinkage(u), st = makeStack(u.id, L);
+  const ys = []; for (let i = 0; i < 720; i++) ys.push(L.pose(TAU * i / 720).J.P[1]); L.reset();
+  const rails = st.fixed.filter(f => f.name === 'rail'), r = rails[0];
+  ok(rails.length === 1, `peaucellier: one rail (${rails.length})`);
+  ok(Math.abs(r.a[1] - (Math.min(...ys) - RAIL_END)) < 1e-9 && Math.abs(r.b[1] - (Math.max(...ys) + RAIL_END)) < 1e-9, `peaucellier: rail y ${r.a[1].toFixed(1)}..${r.b[1].toFixed(1)}, P travel ${Math.min(...ys).toFixed(1)}..${Math.max(...ys).toFixed(1)} +-${RAIL_END}`);
+  const cb = camBox(u.id, L, st.depth);
+  ok(r.a[1] > cb.y0 && r.b[1] < cb.y1, 'peaucellier: rail inside the backboard');
+}
+
+// ── framing: the full envelope must fit the camera of main.js VIEWS ───────
+// The camera is rebuilt as in main.js setView and stage.js resize(): orbit
+// az, el about the box centre at distance fitDist(box, aspect, k), vertical
+// fov FOV, zoom viewZoom(aspect), no side panel. Every corner of the
+// envelope (joint extremes grown by the link half-width and the pen, at the
+// depth 0 .. depth + 12) must project inside NDC +-1.
+const mainSrc = fs.readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const VIEWS = new Function('return ' + mainSrc.match(/const VIEWS = (\{[\s\S]*?\n\});/)[1])();
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const nrm = a => { const l = Math.hypot(...a); return a.map(x => x / l); };
+function project(p, eye, tgt, aspect, zoom) {
+  const f = nrm(sub(tgt, eye)), r = nrm(crs(f, [0, 1, 0])), up = crs(r, f), q = sub(p, eye), t = Math.tan(FOV / 2 * Math.PI / 180);
+  const z = dot(q, f);
+  return { x: dot(q, r) / z / (t * aspect) * zoom, y: dot(q, up) / z / t * zoom, z };
+}
+// the world frame of the page: x right, y up, z toward the viewer (X, Y, h)
+for (const u of UNITS) {
+  const L = makeLinkage(u), st = makeStack(u.id, L), e = envelope(u.id, L), box = camBox(u.id, L, st.depth);
+  const pad = e.g + 8;                       // link half-width, bevel, pen radius 5 + margin
+  const lo = [e.x0 - pad, e.y0 - pad, -12], hi = [e.x1 + pad, e.y1 + pad, st.depth + 12];
+  const corners = []; for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]]) corners.push([x, y, z]);
+  for (const [aspect, nm] of [[16 / 9, '16:9'], [9 / 16, '9:16']]) {
+    const zoom = viewZoom(aspect);
+    for (const vn of ['three', 'front', 'side']) {
+      const v = VIEWS[vn], d = fitDist(box, aspect, v.k), el = v.el * Math.PI / 180, az = v.az * Math.PI / 180;
+      // THREE.Spherical(d, 90 - el, az): x = d cos(el) sin(az), y = d sin(el), z = d cos(el) cos(az)
+      const ctr = box.c, eye = [ctr[0] + d * Math.cos(el) * Math.sin(az), ctr[1] + d * Math.sin(el), ctr[2] + d * Math.cos(el) * Math.cos(az)];
+      let m = 0, worst = 0;
+      for (const c of corners) { const q = project(c, eye, ctr, aspect, zoom); m = Math.max(m, Math.abs(q.x), Math.abs(q.y)); worst = Math.max(worst, q.z <= 0 ? Infinity : 0); }
+      ok(worst === 0 && m <= 1, `${u.id}: ${vn} view at ${nm} frames the whole envelope (largest NDC ${m.toFixed(3)} <= 1)`);
+    }
+  }
 }
 console.log(`${n - fail}/${n} passed`);
 process.exit(fail ? 1 : 0);
