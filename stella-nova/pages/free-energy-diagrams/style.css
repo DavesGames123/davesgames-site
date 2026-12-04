@@ -1,0 +1,138 @@
+/* ============================================================================
+   FREE ENERGY DIAGRAMS  ·  stylesheet
+   ----------------------------------------------------------------------------
+   A scrolling article in one column with eleven live figures. Type comes from
+   lib/sci.css, loaded after this file: STIX Two Text for headings and math,
+   Inter for text and controls. Labels are sentence case. A figure is the
+   canvas and a side column on a wide screen, and the canvas above its
+   controls on a phone.
+
+     grep -n 'ARTICLE'   the column, headings, notes, sources, contents row
+     grep -n 'DEMO'      a figure: board, side, sliders, buttons
+     grep -n 'TOUCH'     44 px targets on touch screens
+     grep -n 'PHONE'     the stacked figure
+   ========================================================================== */
+:root{
+  --bg:#07080d; --bg2:#10131c; --ink:#dfe3ec; --dim:#8b92a2;
+  --line:rgba(160,175,255,0.10); --line-b:rgba(170,165,255,0.24);
+  --acc:#a9b8ff; --top:52px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);overflow-x:hidden;scroll-behavior:smooth;scroll-padding-top:calc(var(--top) + 12px)}
+body{font-family:var(--sci-sans);color:var(--ink);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;line-height:1.65;
+  background:radial-gradient(1200px 520px at 50% -120px,rgba(110,100,230,0.16),transparent 70%),var(--bg)}
+button{font-family:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:1px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+a{color:var(--acc)}
+
+.topbar{position:fixed;top:0;left:0;right:0;height:var(--top);z-index:30;display:flex;align-items:center;gap:18px;padding:0 22px;background:rgba(7,8,13,0.92);border-bottom:1px solid var(--line)}
+.brand{font-size:0.85rem;font-weight:500;color:var(--dim)}
+.pagetitle{font-family:var(--sci-serif);font-size:1.15rem;color:#f1f0f8}
+html.in-frame{--top:0px}
+html.in-frame .topbar{display:none}
+
+/* ARTICLE */
+#doc{max-width:940px;margin:0 auto;padding:calc(var(--top) + 36px) 22px 90px}
+.hero h1{font-family:var(--sci-serif);font-weight:500;font-size:3rem;line-height:1.1;color:#f6f5fb;margin-bottom:14px}
+.hero .sci-eq.big{font-size:1.25em;margin:8px 0 18px;padding:14px 0}
+.lede{font-size:1.05rem;color:#ccd1de;margin-bottom:12px;max-width:740px}
+.lede.small{font-size:0.88rem;color:var(--dim)}
+.toc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:20px 0 16px}
+.toc a{display:block;padding:10px 12px;border:1px solid var(--line-b);border-radius:10px;background:rgba(18,21,32,0.7);color:#d8dcea;text-decoration:none;font-size:0.88rem;line-height:1.3}
+.toc a b{display:block;font-family:var(--sci-serif);font-weight:500;font-size:1.15rem;color:var(--m5)}
+.toc a:hover{border-color:var(--acc);background:rgba(169,184,255,0.1)}
+section{margin-top:56px}
+h2{font-family:var(--sci-serif);font-weight:500;font-size:1.75rem;color:#f3f2f9;margin-bottom:14px;padding-top:12px;border-top:1px solid var(--line)}
+section p{margin:11px 0;color:#d0d5e0;max-width:780px}
+section p.more{margin-top:20px}
+em{color:#eef0f6}
+i{font-family:var(--sci-serif);font-size:1.04em}
+.sci-eq{margin:14px 0;padding:6px 0}
+.sci-eq.small{font-size:0.9em}
+.sci-sym{margin:0 2px}
+.note{margin:22px 0;padding:14px 18px;border-left:2px solid var(--m5);background:rgba(255,214,102,0.05);border-radius:0 10px 10px 0}
+.note p{font-size:0.93rem}
+.refs{margin:8px 0 0 18px;font-size:0.88rem;color:#c3c8d4}
+.refs li{margin:7px 0;max-width:800px}
+
+/* DEMO */
+.demo{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;margin:26px 0;padding:16px;background:linear-gradient(180deg,rgba(18,21,33,0.95),rgba(13,15,24,0.95));border:1px solid var(--line-b);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,0.35)}
+.board{position:relative;width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:var(--bg2)}
+.board.wide{aspect-ratio:4/3}
+.board.tall{aspect-ratio:4/4.6}
+.board canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.side .sci-eq{margin:2px 0;min-height:30px}
+.hint{font-size:0.84rem;color:var(--dim);margin:0!important;max-width:none!important}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button,.btns button{border:1px solid var(--line-b);background:rgba(20,24,36,0.9);color:#cdd2de;border-radius:8px;padding:6px 11px;font-size:0.82rem}
+.seg button.on{border-color:var(--acc);color:#fff;background:rgba(169,184,255,0.14)}
+.seg button:hover,.btns button:hover{border-color:var(--acc)}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+.btns button.acc{border-color:var(--acc);color:#fff;background:rgba(169,184,255,0.16)}
+.digits{font-family:var(--sci-mono);font-size:0.8rem;line-height:1.55;color:#c9cedb;overflow-x:auto;white-space:pre}
+.digits b{color:var(--m5);font-weight:500}
+.digits .bad{color:var(--m2)}
+
+/* controls: a slider is "symbol  track  value" and the symbol has the colour of its TeX */
+.ctl{display:grid;grid-template-columns:auto minmax(0,1fr) 3.4em;align-items:center;gap:10px}
+.ctl .lab{font-family:var(--sci-serif);font-style:italic;font-size:1.1rem}
+.ctl.wide{grid-template-columns:5.2em minmax(0,1fr) 4.6em}
+.ctl output{font-family:var(--sci-mono);font-size:0.82rem;color:#c9cedb;text-align:right;white-space:nowrap}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:transparent;color:var(--acc)}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:rgba(170,165,255,0.25)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(170,165,255,0.25)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-7px;border-radius:50%;background:currentColor;border:2px solid #0b0d14;box-shadow:0 0 0 1px currentColor}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:currentColor;border:2px solid #0b0d14}
+.ctl:has(.m1) input{color:var(--m1)} .ctl:has(.m2) input{color:var(--m2)} .ctl:has(.m3) input{color:var(--m3)} .ctl:has(.m4) input{color:var(--m4)} .ctl:has(.m5) input{color:var(--m5)} .ctl:has(.m6) input{color:var(--m6)}
+
+/* EXTRAS */
+.demo.stack{grid-template-columns:1fr}
+.demo .boards{display:flex;flex-direction:column;gap:12px;min-width:0}
+.board.flat{aspect-ratio:16/10}
+.board.short{aspect-ratio:16/7}
+.board canvas.drag{touch-action:none;cursor:grab}
+.read{font-size:0.92rem;color:#cdd2de;margin:2px 0;min-height:1.4em}
+.read b{color:var(--m5);font-weight:500}
+.cap{font-size:0.82rem;color:var(--dim);margin-top:6px}
+.quiz{display:grid;gap:18px}
+.qcard{padding:14px;border:1px solid var(--line-b);border-radius:12px;background:rgba(14,17,27,0.9)}
+.qcard h3{font-family:var(--sci-serif);font-weight:500;font-size:1.2rem;margin-bottom:8px;color:#f3f2f9}
+.qcard .board{margin-bottom:10px}
+.qq{margin:10px 0 6px;color:#e4e7f0}
+.qopts{display:flex;flex-direction:column;gap:6px}
+.qopts button{text-align:left;border:1px solid var(--line-b);background:rgba(20,24,36,0.9);color:#d6dae6;border-radius:8px;padding:9px 12px;font-size:0.9rem;min-height:40px}
+.qopts button:hover{border-color:var(--acc)}
+.qopts button.right{border-color:var(--m3);background:rgba(134,220,124,0.12);color:#fff}
+.qopts button.wrong{border-color:var(--m2);background:rgba(255,154,98,0.12)}
+.why{margin-top:8px;font-size:0.9rem;color:#cfd4e0;padding:10px 12px;border-left:2px solid var(--m3);background:rgba(134,220,124,0.05);border-radius:0 8px 8px 0}
+.score{font-family:var(--sci-mono);font-size:0.85rem;color:var(--m5);margin:6px 0}
+.tag{color:var(--dim);font-size:0.8rem}
+
+/* TOUCH */
+@media (pointer:coarse){
+  .seg button,.btns button{min-height:44px;font-size:0.88rem;padding:8px 14px}
+  input[type=range]{height:44px}
+  input[type=range]::-webkit-slider-thumb{width:26px;height:26px;margin-top:-11px}
+  input[type=range]::-moz-range-thumb{width:24px;height:24px}
+  .hint{font-size:0.88rem}
+  .toc a{padding:14px 12px}
+}
+
+/* PHONE */
+@media (max-width:760px){
+  #doc{padding:calc(var(--top) + 22px) 14px 60px}
+  .hero h1{font-size:2.2rem}
+  .toc{grid-template-columns:repeat(2,minmax(0,1fr))}
+  h2{font-size:1.45rem}
+  .demo{grid-template-columns:1fr;padding:10px;gap:14px}
+  .board,.board.wide{aspect-ratio:1/1;max-width:560px;margin:0 auto;width:100%}
+  .board.tall{aspect-ratio:4/5;max-width:560px;margin:0 auto;width:100%}
+  .board.flat{aspect-ratio:4/3;max-width:560px}
+  .board.short{aspect-ratio:16/10;max-width:560px}
+  .demo .boards{width:100%}
+  .topbar{padding:0 14px}
+  section{margin-top:44px}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
