@@ -250,6 +250,8 @@ else {
     ok(/6\.21\\times10\^\{12\}/.test(doc.getElementById('tex3a').dataset.tex || ''), 'section 3 readout shows k_B T / h = 6.21e12 at 298 K');
     doc.querySelector('#s4P button[data-p="diamond"]').dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await wait(150);
     ok(doc.getElementById('s4G').value === '-2.9' && doc.getElementById('s4B').value === '500' && /age of the universe/.test(doc.getElementById('r4').textContent), 'diamond preset: -2.9 kJ/mol, 500, longer than the age of the universe');
+    doc.querySelector('#s4P button[data-p="diamond"]').dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await wait(150);
+    ok(/K = 3\.22 > 1/.test(doc.getElementById('r4').textContent) && !/10\^/.test(doc.getElementById('r4').textContent.split('Kinetics')[0]), 'diamond preset #r4 reads K = 3.22 without 10^: ' + doc.getElementById('r4').textContent.slice(0, 50));
     slide('s4G', -60); slide('s4B', 30); await wait(150);
     ok(!/[{}]/.test(doc.getElementById('r4').textContent) && /3\.\d+ × 10\^10/.test(doc.getElementById('r4').textContent), '#r4 readout at dG0 = -60 has no braces: ' + doc.getElementById('r4').textContent.slice(0, 60));
     doc.getElementById('s6a').value = 45; doc.getElementById('s6b').value = 30; doc.getElementById('s6c').value = -10; slide('s6b', 30); await wait(150);
