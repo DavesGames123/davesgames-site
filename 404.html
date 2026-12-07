@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Page not found · Stella Nova</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0a162c">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<style>html{background:#0a0c12;color:#c0cfe0;font:16px/1.5 system-ui,sans-serif}body{max-width:40em;margin:15vh auto;padding:0 16px}a{color:#96c8ff}h1{font-weight:600;font-size:1.4rem}code{color:#eef3fb}</style>
+</head>
+<body>
+<h1 id="t">Looking for that page…</h1>
+<p id="m"></p>
+<p><a href="/stella-nova/">Open the Stella Nova home page</a></p>
+<!-- GitHub Pages sends this file for each path that has no file. The script
+     finds the page that the path names (lib/link-resolve.js) and goes to the
+     shell at /stella-nova/#<key>. Examples: /blackhole, /black-hole,
+     /stella-nova/Black-Hole/. A path that names no page stays here and
+     shows the home link. All URLs are absolute: the path depth changes. -->
+<script src="/stella-nova/lib/nav-data.js"></script>
+<script src="/stella-nova/lib/link-resolve.js"></script>
+<script>
+(function () {
+  var t = document.getElementById('t'), m = document.getElementById('m');
+  var hit = null;
+  try { var T = snLink.tables(); hit = snLink.fromPath(location.pathname, T.pages, T.labels); } catch (e) {}
+  if (hit) {
+    var route = hit.sub || (location.hash.length > 1 ? location.hash.slice(1) : '');
+    location.replace('/stella-nova/' + location.search + '#' + hit.key + (route ? '/' + route : ''));
+    return;
+  }
+  t.textContent = 'Page not found';
+  m.textContent = 'No page has the address ' + location.pathname + '.';
+})();
+</script>
+<noscript><p>No page has this address.</p></noscript>
+</body>
+</html>
