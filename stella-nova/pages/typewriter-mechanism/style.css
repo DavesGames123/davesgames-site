@@ -43,4 +43,10 @@ main{max-width:1100px;margin:0 auto;padding:0 12px 40px}
   #steps li.on{display:block}
   .bar button{flex:1 1 44%}
 }
+/* screensaver mode (saver.js): only the canvas, filling the viewport */
+html.tw-saver,html.tw-saver body{overflow:hidden}
+html.tw-saver .top,html.tw-saver .bar,html.tw-saver .text,html.tw-saver #msg,html.tw-saver #steps,html.tw-saver #hint,html.tw-saver #pos,html.tw-saver #labelLayer{display:none!important}
+html.tw-saver main{max-width:none;padding:0}
+html.tw-saver .stage{position:fixed;inset:0;height:auto;min-height:0;border:0;border-radius:0;z-index:5}
+html.tw-saver #view{cursor:none}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}

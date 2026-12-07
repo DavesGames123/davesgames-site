@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createBuild } from './kit.js';
 import { build, COL } from './scene.js';
+import './saver.js';   // sets window.snSaver; it reads window.twApp below
 import { Machine, keyFromEvent, PREVENT_DEFAULT, EXTRA, KEY_BY_CODE, BELL_COL, MAXCOL, T } from './mechanism.js';
 
 const $ = id => document.getElementById(id);
@@ -46,9 +47,9 @@ const B = createBuild(), sc = build(B);
 scene.add(B.root);
 setView('front');
 
-const M = new Machine();
+let M = new Machine();
 let speed = 1, iso = false, mute = false, labelsOn = !matchMedia('(max-width:700px)').matches, gotKey = false;
-let audio = null, bellT = -9, lastCode = 'KeyT';
+let audio = null, bellT = -9, lastCode = 'KeyT', saverOn = false;
 function fit() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -59,7 +60,7 @@ new ResizeObserver(fit).observe(canvas); fit();
 // ── sound: a synthesized bell and a soft key click, created on the first gesture
 function wake() { if (!audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch { audio = null; } } if (audio && audio.state === 'suspended') audio.resume(); }
 function ring() {
-  if (!audio || mute) return;
+  if (!audio || mute || saverOn) return;
   const t = audio.currentTime, out = audio.createGain(); out.gain.value = 0.18; out.connect(audio.destination);
   for (const [f, g, d] of [[1760, 1, 1.6], [2637, 0.6, 1.1], [4180, 0.35, 0.7], [5200, 0.2, 0.4]]) {
     const o = audio.createOscillator(), v = audio.createGain(); o.frequency.value = f; o.type = 'sine';
@@ -67,7 +68,7 @@ function ring() {
   }
 }
 function click() {
-  if (!audio || mute) return;
+  if (!audio || mute || saverOn) return;
   const n = audio.sampleRate * 0.03, b = audio.createBuffer(1, n, audio.sampleRate), d = b.getChannelData(0);
   for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
   const s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(); f.type = 'bandpass'; f.frequency.value = 1800; g.gain.value = 0.25;
@@ -167,25 +168,54 @@ function steps(S) {
   }
   stepEls.forEach((el, i) => el.classList.toggle('on', i === on));
 }
-M.strokesT0 = code => { const s = M.strokes.find(x => x.code === code); return s ? s.t0 : 0; };
+const withT0 = m => { m.strokesT0 = code => { const s = m.strokes.find(x => x.code === code); return s ? s.t0 : 0; }; return m; };
+withT0(M);
 
 // ── loop, stopped while the page is hidden
 let raf = 0, last = 0;
 function frame(now) {
   raf = requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+  if (app.onFrame) app.onFrame(dt);
   M.step(M.mt + dt * speed);
   drainEvents();
   const S = M.snapshot(M.mt);
   const k = M.mt - bellT; sc.setBell(k < 0.5 ? 0.35 * Math.sin(k * 60) * Math.exp(-k * 8) : 0);
   sc.apply(S);
   steps(S);
-  controls.update();
-  placeLabels();
+  if (!saverOn) { controls.update(); placeLabels(); }
   renderer.render(scene, camera);
 }
 function start() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
 function stop() { cancelAnimationFrame(raf); raf = 0; }
 document.addEventListener('visibilitychange', () => document.hidden ? stop() : start());
 start();
-window.__tw = { M, sc, press };
+
+// ── screensaver support (saver.js): the saver swaps in its own Machine and paper, then puts the visitor's back
+const paperCv = sc.paperTex.image;
+const app = {
+  THREE, canvas, camera, sc, onFrame: null,
+  get M() { return M; }, get speed() { return speed; }, set speed(v) { speed = v; },
+  setMachine(m) { M = withT0(m); },
+  saver(on) {
+    const root = document.documentElement;
+    if (on) {
+      app.saved = { M, speed, iso, labelsOn, ghost: $('ghost').getAttribute('aria-pressed') === 'true', scroll: scrollY, enabled: controls.enabled,
+        pos: camera.position.clone(), target: controls.target.clone(), msg: msg.textContent, ppos: $('pos').textContent, bellT,
+        paper: paperCv.getContext('2d').getImageData(0, 0, paperCv.width, paperCv.height) };
+      saverOn = true; controls.enabled = false; labelsOn = false; iso = false; sc.setIsolate(null);
+      for (const e of labelEls) e.el.hidden = true;
+      root.classList.add('tw-saver'); fit();
+    } else if (app.saved) {
+      const v = app.saved; app.saved = null; app.onFrame = null;
+      saverOn = false; M = v.M; speed = v.speed; iso = v.iso; labelsOn = v.labelsOn; bellT = v.bellT;
+      camera.clearViewOffset(); camera.position.copy(v.pos); controls.target.copy(v.target); controls.enabled = v.enabled;
+      sc.setGhost(v.ghost); sc.setIsolate(iso ? lastCode : null);
+      paperCv.getContext('2d').putImageData(v.paper, 0, 0); sc.paperTex.needsUpdate = true;
+      msg.textContent = v.msg; $('pos').textContent = v.ppos;
+      root.classList.remove('tw-saver'); fit(); controls.update(); scrollTo(0, v.scroll);
+    }
+  },
+};
+window.twApp = app;
+window.__tw = { get M() { return M; }, sc, press };
