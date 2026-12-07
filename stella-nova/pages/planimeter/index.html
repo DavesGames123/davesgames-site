@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>The Planimeter and Green's Theorem — Stella Nova · davesgames.io</title>
+<meta name="description" content="Trace a shape with a 3D polar or linear planimeter and watch the measuring wheel read its area. Green's theorem, the instrument's vector field, the swept-area proof and the zero circle, with diagrams and numbers.">
+<!--
+  PLANIMETER  ·  page shell. Static markup; main.js binds the ids.
+  LAYOUT  #hero > #stageWrap (.stage #view, .bar controls, .read readout)
+          sections 1-7 (.step): text, TeX in [data-tex] (MathJax SVG), figures in #fig*
+          data-stage-slot divs: the 3D stage moves there on "Show it in 3D here"
+  GREP MAP  grep -n 'id="view"'  canvas . 'id="shapes"' shape buttons . 'data-tex' formulas . 'id="fig' diagrams
+-->
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+<header class="top"><h1>The Planimeter and Green's Theorem</h1></header>
+<main>
+<div id="hero"><div id="stageWrap">
+  <div class="stage"><canvas id="view" aria-label="3D polar planimeter on a drawing board. Drag the pink tracer point around the blue shape."></canvas>
+    <div class="legend"><i style="background:#3b82c4"></i>pole arm <i style="background:#e8a43a;margin-left:6px"></i>tracer arm <i style="background:#e02a2a;margin-left:6px"></i>wheel index<br><i style="background:#f2a900"></i>roll <i style="background:#00a6c8;margin-left:6px"></i>slip</div></div>
+  <div class="read" aria-live="off">
+    <div><b>Drum (turns + division . vernier)</b><span id="rTurns">0</span></div>
+    <div><b>Instrument reads (L × roll)</b><span id="rRead">0</span></div>
+    <div><b>True area</b><span id="rTrue">0</span></div>
+    <div><b>Error after the closed loop</b><span id="rErr">open path</span></div>
+  </div>
+  <p id="msg" aria-live="polite"></p>
+  <div class="bar" role="group" aria-label="Shape"><span id="shapes" style="display:contents"></span><button id="bDraw" type="button" aria-pressed="false">Draw your own</button></div>
+  <div class="bar" role="group" aria-label="Run">
+    <button id="bTrace" type="button">Trace for me</button><button id="bDir" type="button">Counter-clockwise</button><button id="bLoops" type="button">1 loop</button>
+    <button id="bStart" type="button">Go to start</button><button id="bZero" type="button">Zero the wheel</button><span class="sep"></span>
+    <button id="mPolar" type="button" aria-pressed="true">Polar</button><button id="mLinear" type="button" aria-pressed="false">Linear (rail)</button>
+    <select id="sPole" aria-label="Pole position"><option value="left">Pole left</option><option value="right">Pole right</option><option value="below">Pole below</option></select>
+  </div>
+  <div class="bar" role="group" aria-label="View">
+    <button data-view="orbit" type="button" aria-pressed="true">Orbit</button><button data-view="top" type="button" aria-pressed="false">Top view</button><button data-view="close" type="button" aria-pressed="false">Wheel close-up</button>
+    <button id="tField" type="button" aria-pressed="false">Vector field</button><button id="tTrail" type="button" aria-pressed="false">Swept-arm trail</button><button id="bTop" type="button">Back to top</button>
+  </div>
+  <div class="bar" role="group" aria-label="Sliders">
+    <label class="sl"><span>Tracer arm length L: <span id="vArm"></span></span><input id="fArm" type="range" min="8" max="12" step="0.1" value="10"></label>
+    <label class="sl"><span>Wheel on the arm: <span id="vWheel"></span></span><input id="fWheel" type="range" min="0.1" max="0.9" step="0.01" value="0.6"></label>
+    <span id="rLim" hidden style="color:#ff9a8a;font-size:13px">The tracer is at the reach limit.</span>
+  </div>
+</div></div>
+
+<section class="step"><p>Drag the pink tracer point round the outline, or press <b>Trace for me</b>. The wheel on the tracer arm turns only when the arm moves sideways; it skids along the arm when the arm moves lengthwise. After one closed loop the drum shows the area, and the page compares it with the true area. Go round clockwise and the sign flips. Go round twice and the reading doubles. The arrows at the wheel show the <span style="color:#f2a900">roll</span> (the wheel turns) and the <span style="color:#00a6c8">slip</span> (it skids). The wheel is drawn larger than a real one so that its red index and its graduated drum can be seen; the lengths of the arms are true to the numbers on the page (cm). The drum turns with the wheel, and the white vernier plate beside it stays still. The small green disc counts whole turns.</p>
+<p class="note">This is a generic polar planimeter (the pole weight, the pole arm, the elbow, the tracer arm). The measurements are in centimetres on a 64 × 40 cm board.</p></section>
+
+<section class="step" id="s1"><h2>1. Area as a line integral</h2>
+<p>Green's theorem turns a sum over a region into a sum along its boundary. For a region R whose boundary C is traced counter-clockwise, and a field (P, Q):</p>
+<div class="sci-eq" data-tex="\oint_C \left(P\,dx+Q\,dy\right)=\iint_R\left(\frac{\partial Q}{\partial x}-\frac{\partial P}{\partial y}\right)dA"></div>
+<h3>Why it is true</h3>
+<p>Take one small cell, a rectangle from (x, y) to (x + dx, y + dy), and go round it counter-clockwise: along the bottom, up the right side, back along the top, down the left side.</p>
+<div class="sci-eq" data-tex="\oint = P(x,y)\,dx+Q(x+dx,y)\,dy-P(x,y+dy)\,dx-Q(x,y)\,dy=\left(\frac{\partial Q}{\partial x}-\frac{\partial P}{\partial y}\right)dx\,dy"></div>
+<p>Now glue the cells together. Two neighbouring cells share an edge, and they run along it in opposite directions, so the two contributions cancel. Only the edges on the outer boundary have no partner. The sum of all the cell loops is the loop round the boundary, and that is the theorem. Try it in the diagram: cut the blob into cells and cancel the inner edges. The boundary of the cell outline gives the same number as the sum of the cells.</p>
+<div class="cols"><div>
+<h3>Three ways to get an area</h3>
+<p>Choose P and Q so that the curl is 1. Then the double integral is the area A:</p>
+<div class="sci-eq" data-tex="A=\oint_C x\,dy\quad(P=0,\ Q=x),\qquad A=-\oint_C y\,dx\quad(P=-y,\ Q=0)"></div>
+<div class="sci-eq" data-tex="A=\tfrac12\oint_C\left(x\,dy-y\,dx\right)\quad(P=-\tfrac y2,\ Q=\tfrac x2)"></div>
+<p>Check on the unit circle, x = cos t, y = sin t: the half sum is ½∫(cos² t + sin² t) dt over 0 to 2π, and that is π. For a polygon the half sum is the shoelace formula, which the page uses for the true areas of the rectangle, the triangle and the L shape. The circle and ellipse use π r² and π a b; the blob and the lake use the shoelace formula on 2000 and 360 points.</p></div>
+<figure class="fig"><div id="figCells"></div><figcaption>Cells of one size. Orange edges have no partner: they make the boundary.</figcaption></figure></div></section>
+
+<section class="step" id="s2"><h2>2. The planimeter's vector field</h2>
+<p>Put the tracer at a point T = (x, y). The tracer arm has a direction u = (cos φ, sin φ), fixed by T once the elbow branch is chosen. The wheel rolls along n, the unit vector at right angles to the arm. So every point of the board has one unit vector F(T) = n = (−sin φ, cos φ). This is the field of the instrument.</p>
+<h3>The roll is a line integral of F</h3>
+<p>The wheel touches the board at W, a distance e = L − s behind the tracer, so W = T − e u. The arm turns at the rate dφ, and du = n dφ, so n·du = dφ.</p>
+<div class="sci-eq" data-tex="d(\mathrm{roll})=\mathbf n\cdot d\mathbf W=\mathbf n\cdot d\mathbf T-e\,\mathbf n\cdot d\mathbf u=\mathbf F\cdot d\mathbf T-e\,d\varphi"></div>
+<p>On a closed loop with the pole outside, the arm returns to its first angle, so the integral of dφ is 0 and the roll is the line integral of F along the path:</p>
+<div class="sci-eq" data-tex="\mathrm{roll}=\oint_C \mathbf F\cdot d\mathbf T"></div>
+<h3>The curl is constant</h3>
+<div class="sci-eq" data-tex="\operatorname{curl}\mathbf F=\frac{\partial F_y}{\partial x}-\frac{\partial F_x}{\partial y}=-\sin\varphi\,\varphi_x+\cos\varphi\,\varphi_y=\nabla\varphi\cdot\mathbf n"></div>
+<p>So the curl is the rate at which the arm angle changes when T moves at right angles to the arm. Write T = E + L u. When T moves by ε n, the elbow can only move along the tangent of its circle (polar) or along the rail (linear); call that move δE. Take the dot product of δT = δE + L n δφ with u. The left side is ε n·u = 0, so δE·u = 0, which for a general pose means δE = 0. The elbow stays put and only the arm turns: ε = L δφ.</p>
+<div class="sci-eq" data-tex="\varphi_n=\frac1L\quad\Rightarrow\quad\operatorname{curl}\mathbf F=\frac1L\ \text{(polar and linear)}"></div>
+<p>The linear planimeter shows it in closed form. With the rail at y = y₀ and y′ = y − y₀: sin φ = y′/L, so F = (−y′/L, √(1 − y′²/L²)), and ∂F_y/∂x = 0 while −∂F_x/∂y = 1/L. In the polar case the same 1/L comes out, with the arm angle φ = ψ − σγ (ψ is the direction from the pole to T, σ = ±1 is the elbow branch and cos γ = (L² + d² − a²) / (2 L d) with d = |T − P|). The checks in tests.mjs differentiate this field numerically at more than 100 random points, for both branches and both modes; they give 1/L to 2×10⁻⁵. Now Green's theorem finishes it:</p>
+<div class="sci-eq" data-tex="\mathrm{roll}=\oint_C\mathbf F\cdot d\mathbf T=\iint_R\frac1L\,dA=\frac AL\qquad\Rightarrow\qquad A=L\cdot\mathrm{roll}"></div>
+<figure class="fig"><div id="figField"></div><figcaption>Drag the pink tracer. The orange square shows that the circulation of F is its area divided by L, wherever it sits.</figcaption></figure>
+<button type="button" data-show="field" data-slot="slot2">Show the field in 3D here</button><div class="slot" id="slot2"></div></section>
+
+<section class="step" id="s3"><h2>3. The swept-area proof, no vector fields</h2>
+<p>The tracer arm is a segment of length L. When it moves, it sweeps out area. Let M be its midpoint. Every small move of the segment is a slide of M plus a turn about M. The turn about the midpoint sweeps equal and opposite slivers on the two halves, so it adds nothing. The slide sweeps a strip of length L and sideways width n·dM:</p>
+<div class="sci-eq" data-tex="dA_{\text{swept}}=\tfrac12(\mathbf T-\mathbf E)\times(d\mathbf T+d\mathbf E)=L\,\mathbf n\cdot d\mathbf M"></div>
+<p>(The cross product is the signed area of the thin quadrilateral E, T, T + dT, E + dE; with T − E = L u and u × w = n·w the second form follows.) The wheel is not at the midpoint. It is at W = M + (s − L/2) u, so</p>
+<div class="sci-eq" data-tex="\mathbf n\cdot d\mathbf W=\mathbf n\cdot d\mathbf M+\left(s-\tfrac L2\right)d\varphi\ \Rightarrow\ L\cdot\mathrm{roll}=A_{\text{swept}}+L\left(s-\tfrac L2\right)\Delta\varphi"></div>
+<p>The second term is the rotation term. On a closed loop the arm comes back to its start angle, so Δφ = 0 and it is gone. What is left is the area swept by the arm. Over a closed cycle the swept area splits into the area of the tracer's loop minus the area of the elbow's loop, because the cross terms of ½(T − E) × (dT + dE) form a total derivative, d(T × E) / 2:</p>
+<div class="sci-eq" data-tex="A_{\text{swept}}=\tfrac12\oint\mathbf T\times d\mathbf T-\tfrac12\oint\mathbf E\times d\mathbf E=A_T-A_E"></div>
+<p>With the pole outside, the elbow goes forth and back along one arc of its circle and encloses no area: A_E = 0, so L · roll = A_T. In the linear planimeter the elbow goes forth and back along the rail: the same. The test suite checks all four lines: the reading equals the swept area plus the rotation term, A_swept equals A_T − A_E to 0.5 %, and A_E is 0 to 1 %.</p>
+<figure class="fig"><div id="figSweep"></div><figcaption>Orange: swept counter-clockwise. Blue: swept back. The blue and orange overlap cancel; what remains is the lake.</figcaption></figure>
+<button type="button" data-show="sweep" data-slot="slot3">Show the swept trail in 3D here</button><div class="slot" id="slot3"></div></section>
+
+<section class="step" id="s4"><h2>4. Where the wheel sits does not matter</h2>
+<p>From the line above, the reading at wheel position s is a straight line in s:</p>
+<div class="sci-eq" data-tex="R(s)=\frac{A_{\text{swept}}}{L}+\left(s-\tfrac L2\right)\Delta\varphi"></div>
+<p>For an open path Δφ ≠ 0: the reading changes with s, in proportion to the angle that the arm turned through. For a closed loop Δφ = 0: the reading is flat. In the line integral, the term −e dφ is the total derivative of −eφ, and it integrates to zero round a loop. The slider <b>Wheel on the arm</b> in the 3D stage moves the wheel along the arm. Because roll(s) is linear in s, the reading is always the one the wheel would have made, so you can slide it in the middle of a trace.</p>
+<figure class="fig"><div id="figWheel"></div></figure>
+<button type="button" data-show="wheel" data-slot="slot4">Show the wheel in 3D here</button><div class="slot" id="slot4"></div>
+<p class="note">A wheel placed to one side of the arm, instead of under it, gives the same roll. A sideways offset w adds the term n·d(w n) = 0 to n·dW; it only changes the slip.</p></section>
+
+<section class="step" id="s5"><h2>5. The zero circle and the pole inside</h2>
+<p>Move the pole inside the curve and the elbow has to go all the way round its circle. Two terms change: the arm turns through Δφ = 2π, and the elbow encloses the area A_E = π a².</p>
+<div class="sci-eq" data-tex="L\cdot\mathrm{roll}=A-\pi a^2+2\pi L\left(s-\tfrac L2\right)\ \Rightarrow\ A=L\cdot\mathrm{roll}+A_0,\qquad A_0=\pi\left(a^2+L^2-2Ls\right)"></div>
+<p>A₀ is the area of the <b>zero circle</b>, centred on the pole, of radius ρ₀ = √(a² + L² − 2Ls). Trace it and the whole instrument turns rigidly about the pole: the wheel skids and does not roll, so the reading is 0. The test suite checks both: the reading of a curve round the pole is A − A₀ to 0.5 %, and the zero circle itself reads 0 (to 1 % of A₀). With s = L the wheel is at the tracer, and A₀ = π(a² − L²).</p>
+<figure class="fig"><div id="figZero"></div></figure>
+<button type="button" data-show="zero" data-slot="slot5">Show the zero circle in 3D here</button><div class="slot" id="slot5"></div></section>
+
+<section class="step" id="s6"><h2>6. Units and calibration</h2>
+<p>One wheel turn rolls a distance 2π r_w. Since A = L · roll, one wheel turn means</p>
+<div class="sci-eq" data-tex="A_{\text{turn}}=2\pi\,r_w\,L"></div>
+<p>The drum has 100 divisions and the vernier reads a tenth of a division, so the instrument reads A_turn / 1000. Worked example: r_w = 1.2 cm and L = 10 cm give 75.4 cm² per turn. To make one turn mean exactly 100 cm², set L = 100 / (2π · 1.2) = 13.26 cm, so one division is 1 cm². The circle in the 3D stage has area π · 4.5² = 63.62 cm². With this arm the wheel turns 0.6362 times: counter 0, drum 63, vernier 6. Longer arm, bigger area per turn: that is the whole scale of the instrument.</p>
+<figure class="fig"><div id="figCal"></div></figure></section>
+
+<section class="step" id="s7"><h2>7. A short history</h2>
+<p>Bavarian surveyor Johann Martin Hermann built the first planimeter; the Science Museum Group dates it to 1818 (other sources give an earlier year, so the date is not settled here). Johannes Oppikofer's instrument of 1827 followed; it was built on Cartesian coordinates and was bulky and costly. In 1854 the Swiss mathematician Jakob Amsler (later Amsler-Laffon) turned to precision instruments and devised the polar planimeter: a null circle takes the place of the axis, and the instrument is small and simple. He set up a workshop in 1854, and described the instrument in "Ueber das Polarplanimeter" (1856). By his death in 1912 the workshop had made about 50,000 polar planimeters.</p>
+<p><b>An aside: the hatchet planimeter.</b> Holger Prytz, a Danish mathematician and cavalry officer, invented a planimeter with no moving parts about 1875: a rod bent at both ends, one end a sharp point, the other a chisel edge like a hatchet. It measures a weighted mix of the area, the centroid and other moments, and it is best for regions that are small compared with its length.</p>
+<p class="note">Dates that sources do not agree on are left out. Sources:</p>
+<ul class="src">
+<li><a href="https://collection.sciencemuseumgroup.org.uk/objects/co59825/polar-planimeter-amslers">Science Museum Group: Amsler's polar planimeter</a> (Hermann 1818, Amsler 1854, 50,000 instruments)</li>
+<li><a href="https://www.encyclopedia.com/science/dictionaries-thesauruses-pictures-and-press-releases/amsler-later-amsler-laffon-jakob">Dictionary of Scientific Biography: Amsler (Later Amsler-Laffon), Jakob</a> (1854 workshop, Oppikofer 1827, null circle, "Ueber das Polarplanimeter" 1856, 50,000 by 1912)</li>
+<li><a href="https://en.wikipedia.org/wiki/Planimeter">Wikipedia: Planimeter</a> (Amsler 1854; Hermann 1818, citing the Smithsonian)</li>
+<li><a href="https://persweb.wabash.edu/facstaff/footer/Planimeter/Prytz/Prytz.htm">R. Foote, Wabash College: Prytz Planimeters</a> (Holger Prytz, about 1875)</li>
+<li><a href="https://arxiv.org/abs/math/9808070">R. Foote: Geometry of the Prytz Planimeter</a> (what the hatchet planimeter measures)</li></ul></section>
+</main>
+<script type="importmap">
+{ "imports": {
+  "three": "../../vendor/three@0.160.0/build/three.module.js",
+  "three/addons/": "../../vendor/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module" src="saver.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
