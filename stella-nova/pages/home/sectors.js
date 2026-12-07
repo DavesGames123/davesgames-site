@@ -84,6 +84,8 @@ const SEARCH_WORDS = {
   'roche-limit': 'roche limit tidal disruption rings saturn moon breakup shoemaker-levy comet rubble pile',
   'stem-splitter': 'stem separation source separation demucs htdemucs vocal remover karaoke instrumental acapella isolate vocals drums bass guitar piano unmix split stems ai music offline',
   'facet-head-model': 'facet parametric head model face 3d morphable model 3dmm pca regional pca rank flame facs action units blendshapes expression identity laplacian least squares unposing electronic arts ea siggraph asia arxiv paper',
+  'pengpt': 'pengpt handwriting generator cursive print pen strokes write a page letter note transformer greydanus svg png print ruled paper hands',
+  'pengpt-explained': 'pengpt explained handwriting transformer stroke tokens bpe byte-pair grid walk writer vector cross-attention ablation greydanus paper machine learning',
   'autoregressive-view-model': 'avm autoregressive view model world model video diffusion transformer novel view synthesis 3d scene generation camera control in-context learning retrieval kv cache flow matching distillation meta oxford arxiv paper',
   'thunder-acoustics': 'thunder lightning rumble thunderclap acoustics sound propagation flash to bang distance storm return stroke n-wave few spectrum shadow zone refraction temperature inversion echo fdtd wave equation air absorption iso 9613 spectrogram',
   'weather-map': 'weather forecast weather map live weather radar doppler nexrad satellite clouds cold front warm front stationary front occluded front isobars high pressure low pressure temperature fahrenheit celsius rain snow storm meteorology meteorologist tv weather news weatherman united states usa us map forecast 10 day hourly wpc nws noaa open-meteo screensaver',
@@ -136,6 +138,7 @@ const CREDITS = {
   'flip-fluid': TMP(18), 'julia-fractals': TMP(19), 'fire-simulation': TMP(21),
   'rigid-bodies': TMP(22), 'joints': TMP(25),
   particles4all: 'Particles4All by Ryo Matsuoka (MIT)',
+  pengpt: 'PenGPT model, sampler and weights by Sam Greydanus (Apache-2.0)',
   'pbf-boundary': 'Ten Minute Physics contribution by Sergii Biloshytskyi, for Matthias Müller (MIT)',
 };
 const PORTS = new Set(Object.keys(CREDITS));
@@ -426,6 +429,8 @@ const BLURBS = {
   'volume-noise': 'Tileable 3D Perlin-Worley noise for clouds, in WGSL.',
   halftone: 'Photos as halftone dots and rosettes, in WGSL.',
   'thread-art': 'A portrait drawn by one thread from peg to peg.',
+  'pengpt': 'Type a page of text and a 6 MB transformer writes it by hand, in 1,192 hands.',
+  'pengpt-explained': 'How a small transformer turns pen strokes into tokens and holds one hand steady over a page.',
   'refraction-table': 'Glass panels that bend, split and frost the light.',
   'fractal-flames': 'flam3 fractal flames on the GPU: mutate and morph.',
   'biome-parts': 'A 1.2M-parameter model builds CAD parts live, command by command.',
