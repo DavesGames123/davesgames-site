@@ -15,6 +15,7 @@ export function setRod(m, a, b) {
   m.position.copy(a).addScaledVector(d, 0.5);
   const r = m.userData.rad || 1; m.scale.set(r, len, r);
   m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(len));
+  if (m.userData.roll) m.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), m.userData.roll));   // roll about its own axis so facets of neighbours differ
 }
 
 export function createBuild() {

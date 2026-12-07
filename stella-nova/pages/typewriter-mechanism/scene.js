@@ -63,6 +63,12 @@ function labelTex(ch) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+// Link rods are 8-sided. Each key rolls its rods about their own axis by a small fixed
+// angle so the flat sides of neighbouring rods are not coplanar (no z-fighting).
+const SEED_K = 1;
+const rollOf = (code, seed, span) => { let h = seed + 1; for (const ch of code) h = (h * 31 + ch.charCodeAt(0)) % 9973; return (Math.sin(h * 12.9898 + seed) * 43758.5453 % 1 + 1) % 1 * span; };
+const ROLL_K = code => rollOf(code, SEED_K, Math.PI / 4);
+
 export function build(B) {
   const root = B.root, M = id => B.mat(id, COL[id], id === 'platen' ? { rough: 0.9, metal: 0 } : {});
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -114,12 +120,13 @@ export function build(B) {
     const G = new THREE.Group(); G.rotation.y = k.phi - Math.PI / 2; root.add(G); G.updateMatrixWorld(true);
     const mm = kitMats(k.code);
     const crank = new THREE.Group(); crank.position.set(GEO.CRANK[0], GEO.CRANK[1], 0); G.add(crank);
-    for (const [len, ang] of [[GEO.A1, GEO.A1_ANG], [GEO.A2, GEO.A2_ANG]]) { const m = B.box(crank, len, 3, 4, mm.crank, 'crank', 0, 0, 0); m.geometry.translate(len / 2, 0, 0); m.rotation.z = ang; }
+    for (const [len, ang, th, dz] of [[GEO.A1, GEO.A1_ANG, 4, 4], [GEO.A2, GEO.A2_ANG, 2.6, 3.4]]) { const m = B.box(crank, len + 1.5, th, dz, mm.crank, 'crank', 0, 0, 0); m.geometry.translate(len / 2 + 0.25, 0, 0); m.rotation.z = ang; }
     B.cyl(crank, 2.6, 5.4, mm.crank, 'crank', 0, 0, 0, 'z');
     const tb = new THREE.Group(); tb.position.set(GEO.PIV[0], GEO.SEG_Y - GEO.SEG_Y + GEO.PIV[1], 0); G.add(tb);
     B.add(tb, tbGeo, mm.bar, 'typebar'); B.add(tb, slugGeo, B.mat('slug', COL.slug, { rough: 0.4, metal: 0.6 }), 'typebar', GEO.L - 4, 0, 0);
     B.cyl(tb, 2.4, 6, mm.bar, 'typebar', 0, 0, 0, 'z');
     const rodH = B.rod(G, 0.8, mm.link, 'link'), rodK = B.rod(root, 0.6, mm.link, 'link');
+        rodK.userData.roll = ROLL_K(k.code); 
     K[k.code] = { k, lv, G, crank, tb, mm, rodH, rodK, wb: new THREE.Group() };
   }
   const extras = {};
