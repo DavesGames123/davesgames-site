@@ -11,10 +11,12 @@
 //    vocabulary figure .... "function drawVocab"
 //    hands, blend, temp ... "function rowsFigure"
 //    ablation bars ........ "function ablations"
+//    screensaver hook ..... "installSaver" (saver.js)
 // ============================================================================
 import { walk, merge, expand, tables, trace, special, DOWN, UP } from './tokens.js';
 import { ABLATIONS } from './data.js';
 import { strokesOf, pathD, bounds, SPACE } from '../pengpt/layout.js';
+import { installSaver } from './saver.js';
 
 const $ = (id) => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
@@ -46,6 +48,9 @@ const ready = new Promise((res, rej) => {
   };
   worker.onerror = (e) => rej(new Error(e.message || 'this browser cannot run the model'));
 });
+
+// The screensaver (saver.js) draws the figures again on its own canvas and asks this queue.
+installSaver({ ask, model: () => M });
 
 // ── one line of ink in an SVG ──────────────────────────────────────────────
 function handInk(name) {

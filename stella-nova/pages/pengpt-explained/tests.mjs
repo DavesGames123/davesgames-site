@@ -11,6 +11,8 @@
 //       the page text gives are true
 //    4. data.js against the meta record of the weights
 //    5. the page: ids, hidden rule, script order, links
+//    6. saver.js: the seeded shot plan, the cameras of the three shots in
+//       16:9 and 9:16, and each shot drawn with the real model on a stub context
 //  Usage: node stella-nova/pages/pengpt-explained/tests.mjs    Exit 1 on failure.
 // ============================================================================
 import fs from 'node:fs';
@@ -18,6 +20,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { walk, merge, expand, tables, trace, special, DOWN, UP, N_BASE } from './tokens.js';
 import { MODEL, DATA, ABLATIONS } from './data.js';
+import { planShots, makePlan, wordData, wordFollow, wordRect, wordScale, boxFit, drawWord, vocabTiles, vocabCols, vocabFollow, vocabRect, vocabBox, drawVocab, handsData, handsFollow, handsRect, handsScale, drawHands, VOCAB_COUNT, KINDS, WORDS, PHRASES } from './saver.js';
+import { viewOf, rectOnScreen, springStep, newCam, inkProgress } from '../pengpt/saver.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const VENDOR = path.resolve(HERE, '../../vendor/pengpt@1f53c20e');
@@ -83,6 +87,68 @@ ok(ABLATIONS.filter((r) => r.base).length === 1 && ABLATIONS.every((r) => r.base
   ok(/gpu-guard\.js"><\/script>\s*<script src="\.\.\/\.\.\/lib\/wishlist\.js"><\/script>\s*<script src="\.\.\/\.\.\/lib\/stats-beacon\.js">/.test(html), 'site scripts in order');
   ok(fs.existsSync(path.resolve(HERE, '../pengpt/index.html')) && fs.existsSync(path.resolve(HERE, '../pengpt/worker.js')) && fs.existsSync(path.resolve(HERE, '../pengpt/layout.js')), 'the showcase page, its worker and its layout exist');
   for (const n of ['495,590', '1,255', '1,192', '5.8 MB', '0.711', '45,000', '526']) ok(html.includes(n), 'the article gives ' + n);
+}
+
+// ── 6. the screensaver ───────────────────────────────────────────────────
+{
+  const hands = pen.writers.slice(1), A = planShots(4321, 45, hands), B = planShots(4321, 45, hands), C = planShots(777, 45, hands);
+  const key = (s) => s.kind + (s.word || s.from || s.phrase) + (s.hands || []).join();
+  ok(eq(A, B), 'saver: the same seed gives the same plan');
+  ok(!eq(A.map(key), C.map(key)), 'saver: a different seed gives a different order');
+  ok(A.concat(planShots(3, 60, hands, 0), planShots(3, 60, hands, 1)).every((s) => s.seconds >= 5 && s.seconds <= 12), 'saver: each shot lasts 5 to 12 s (calm 0 and 1 too)');
+  ok(A.every((s, i) => !i || (s.kind !== A[i - 1].kind)), 'saver: no shot repeats the kind of the one before');
+  ok(KINDS.every((k) => A.filter((s) => s.kind === k).length >= 10), 'saver: all three shots turn up (' + KINDS.map((k) => k + ' ' + A.filter((s) => s.kind === k).length).join(', ') + ')');
+  const same = (k, f) => { const l = A.filter((s) => s.kind === k).map(f); return l.every((x, i) => !i || x !== l[i - 1]); };
+  ok(same('word', (s) => s.word) && same('vocab', (s) => s.from) && same('hands', (s) => s.phrase), 'saver: a kind never shows the same word, range or phrase twice in a row');
+  ok(A.filter((s) => s.kind === 'hands').every((s) => new Set(s.hands).size === 4) && new Set(A.filter((s) => s.kind === 'hands').flatMap((s) => s.hands)).size >= 12, 'saver: each hands shot has four different hands, and many hands over a run');
+  ok(A.every((s) => s.kind !== 'word' || WORDS.includes(s.word)) && A.every((s) => s.kind !== 'vocab' || (s.from >= 0 && s.from + VOCAB_COUNT <= 512)) && A.every((s) => s.kind !== 'hands' || PHRASES.includes(s.phrase)), 'saver: words, token ranges and phrases are in range');
+  const pl = makePlan(5, ['sam']), f1 = pl.filler();
+  ok(f1.kind === 'vocab' && f1.seconds >= 5 && f1.seconds <= 12 && pl.next().n === 0, 'saver: a filler shot does not move the plan');
+
+  // Real data from the model, as the worker would send it.
+  const M = { merges, T, grid: pen.grid, writers: hands };
+  const toks = pen.tokens('hello', 'sam', [], 0, null, mulberry(0)), W = wordData({ tokens: toks, ink: toks.map((t) => pen.decode(t)) }, M);
+  const tiles = vocabTiles(M);
+  const rows = ['sam', hands[10], hands[200], hands[900]].map((h, i) => { const w = []; return { label: h, words: pen.tokens('a quick', h, [], 0.2, null, mulberry(0)).map((t) => pen.decode(t)) }; });
+  const H = handsData(rows);
+  ok(W.recs.length > 8 && W.ink.length >= 1 && W.tips.length === W.recs.length, `saver word: "hello" is ${W.recs.length} tokens with ${W.ink.length} ink strokes`);
+  ok(tiles.length === 512 && tiles.every((t) => t.segs.every((sg) => sg.every(([x, y]) => Math.abs(x) <= 0.45 && Math.abs(y) <= 0.45))), 'saver vocab: 512 tiles inside their cells');
+  ok(H.strokes.length > 8 && H.total > 300 && H.marks.length === 4 && H.marks.every((m, i) => !i || m.first > H.marks[i - 1].first), `saver hands: four rows, ${H.strokes.length} strokes, ${H.total} points`);
+
+  // Cameras: the subject sits inside the clear band, in 16:9 and 9:16.
+  const frames = [[1280, 800, { t: 190, b: 330 }], [720, 1280, { t: 250, b: 380 }], [1280, 800, null], [720, 1280, null], [1920, 1080, { t: 260, b: 400 }]];
+  const inside = (r, v, W) => r.y0 >= v.t - 1e-6 && r.y1 <= v.H - v.b + 1e-6 && r.x0 >= -1e-6 && r.x1 <= W + 1e-6;
+  for (const [FW, FH, band] of frames) {
+    const v = viewOf(FW, FH, band), tag = `${FW}x${FH}${band ? '' : ' no plate'}`;
+    let okWord = true, okFit = true, okVocab = true, okHands = true, okVFit = true, okHFit = true;
+    for (const tip of W.tips) { const tg = wordFollow(tip, v); okWord = okWord && inside(rectOnScreen(tg, v, wordRect(tip)), v, FW); }
+    const wf = boxFit(W.box, v, wordScale(v)); okFit = inside(rectOnScreen(wf, v, W.box), v, FW);
+    const cols = vocabCols(FW / FH);
+    for (let k = 0; k < 512; k += 7) { const tg = vocabFollow(k, cols, v); okVocab = okVocab && inside(rectOnScreen(tg, v, vocabRect(k, cols)), v, FW); }
+    for (const from of [0, 72, 440]) { const head = from + VOCAB_COUNT - 1, bx = vocabBox(from, VOCAB_COUNT, cols), tg = boxFit(bx, v, vocabFollow(head, cols, v).s); okVFit = okVFit && inside(rectOnScreen(tg, v, bx), v, FW) && tg.s <= vocabFollow(head, cols, v).s + 1e-9; }
+    for (let n = 0; n <= H.total; n += Math.floor(H.total / 30)) { const tip = inkProgress(H, n).tip, tg = handsFollow(tip, H, v); okHands = okHands && inside(rectOnScreen(tg, v, handsRect(tip)), v, FW); }
+    const hf = boxFit(H.box, v, handsScale(v));
+    okHFit = inside(rectOnScreen(hf, v, H.box), v, FW) && hf.s * 0.123 >= 5;
+    ok(okWord && okFit, `saver camera ${tag}: word follow and pull-back stay in the band`);
+    ok(okVocab && okVFit, `saver camera ${tag}: vocab follow and pull-back stay in the band`);
+    ok(okHands && okHFit, `saver camera ${tag}: hands follow and pull-back stay in the band (pull-back ${hf.s.toFixed(0)} px a unit)`);
+  }
+
+  // Each shot drawn on a stub context, with the real tokens, tiles and ink.
+  const calls = {};
+  const g = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...a) => { calls[k] = (calls[k] || 0) + 1; }), set: (t, k, v) => { t[k] = v; return true; } });
+  const v = viewOf(1280, 800, { t: 190, b: 330 }), tick = () => { const c = calls.stroke || 0; return c; };
+  let c0 = tick();
+  const tip = drawWord(g, W, W.recs.length / 2, newCam(wordFollow(W.tips[3], v)), v);
+  ok(eq(tip, W.tips[Math.floor(W.recs.length / 2) - 1]) && tick() > c0, 'saver draw: half of the word returns the tip of the newest token');
+  const head = drawVocab(g, tiles, 24, 72, VOCAB_COUNT, 30, newCam(vocabFollow(100, 24, v)), v);
+  ok(head === 72 + 30 - 1 && calls.rect > 20, 'saver draw: the vocab reveal returns the newest tile (' + head + ')');
+  const ht = drawHands(g, H, H.total / 2, newCam(handsFollow([2, 0.8], H, v)), v);
+  ok(ht.length === 2 && calls.fillText >= 1, 'saver draw: the hands shot draws the labels of the rows written so far');
+  const cam = newCam({ x: 0, y: 0, s: 10 });
+  let mx = 0;
+  for (let i = 0; i < 300; i++) { springStep(cam, { x: 4, y: 1, s: 14 }, 1 / 60); mx = Math.max(mx, cam.x); }
+  ok(mx <= 4.0001 && Math.abs(cam.x - 4) < 0.01, 'saver: the shared spring has no overshoot');
 }
 
 console.log((fails ? 'FAILED' : 'ok') + '  pengpt-explained tests: ' + passes + ' passed, ' + fails + ' failed');
