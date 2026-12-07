@@ -306,6 +306,8 @@ w.SN_NAV = [
 { id: "engineering", label: "Machines", constellations: [
   { id: "machines", label: "Engines & Drivetrains", short: "Engines", icon: "⚙", color: "#e6c27a", color2: "#f0b27a", groups: [
     { h: "Engines", p: [
+      ["typewriter-mechanism", "Typewriter Mechanism", "3D"],
+      ["typewriter", "Typewriter", "NEW"],
       ["stirling-engine", "Stirling Engine", "3D"],
       ["four-stroke-engine", "Four-Stroke Engine", "3D"],
       ["wankel-engine", "Wankel Rotary Engine", "3D"],
