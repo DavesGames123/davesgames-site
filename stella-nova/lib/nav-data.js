@@ -330,6 +330,8 @@ w.SN_NAV = [
   ] },
   { id: "clockwork", label: "Linkages & Clockwork", short: "Clockwork", icon: "◷", color: "#f0a868", color2: "#ffd98a", groups: [
     { h: "Linkages & Cams", p: [
+      ["phonebot-playground", "PhoneBot Playground", "NEW"],
+      ["phonebot-explained", "How PhoneBot Works", "NEW"],
       ["geneva-cams", "Geneva Drive & Cams", "3D"],
       ["linkages", "Linkages", "3D"],
       ["spirograph", "Spirograph", "NEW"],
