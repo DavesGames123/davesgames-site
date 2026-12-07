@@ -116,5 +116,86 @@ ok(/#0a0c12/i.test(css), 'background #0a0c12');
 for (const m of html.matchAll(/href="(https?:[^"]+)"/g)) { /* links are listed for the report */ }
 ok([...html.matchAll(/href="https?:[^"]+"/g)].length >= 6, 'at least 6 source links');
 
+
+section('screensaver (saver.js)');
+{
+  const S = await import('./saver.js');
+  const plan = S.planShots(1234, 0.7), again = S.planShots(1234, 0.7), other = S.planShots(98765, 0.7);
+  const sig = p => p.map(s => s.kind + s.v).join(',');
+  ok(plan.length >= 10, `plan has ${plan.length} shots`);
+  ok(sig(plan) === sig(again) && JSON.stringify(plan) === JSON.stringify(again), 'same seed gives the same plan');
+  ok(sig(plan) !== sig(other), 'a different seed gives a different order');
+  let seeds = new Set(); for (let s = 1; s <= 12; s++) seeds.add(sig(S.planShots(s * 977, 0.5)));
+  ok(seeds.size >= 10, `12 seeds give ${seeds.size} different orders`);
+  for (const calm of [0, 0.7, 1]) for (let s = 1; s <= 40; s++) {
+    const p = S.planShots(s, calm, 'fit');
+    if (!p.every(x => x.dur >= 5000 && x.dur <= 12000)) { ok(false, `shot length out of 5..12 s (seed ${s}, calm ${calm})`); }
+    if (!p.every((x, i) => i === 0 || x.kind !== p[i - 1].kind) || p[0].kind === 'fit') ok(false, `kind repeats back to back (seed ${s})`);
+  }
+  ok(true, 'every shot lasts 5 to 12 s and no kind repeats back to back (120 plans)');
+  ok(new Set(plan.map(x => x.kind + x.v)).size === plan.length, 'no variant is used twice in a plan');
+  ok(new Set(plan.map(x => x.kind)).size === 3, 'all three kinds appear');
+  // the exponent search
+  for (const v of S.EXP_VARIANTS) for (let s = 1; s <= 20; s++) {
+    const path = S.exponentPath(v.start, s), last = path[path.length - 1].s;
+    if (!P.unitsCancel(...last)) ok(false, 'path ends where the units cancel');
+    if (path.slice(0, -1).some(q => P.unitsCancel(...q.s))) ok(false, 'units cancel before the end');
+    for (let i = 1; i < path.length; i++) if (path[i].s.reduce((a, b, j) => a + Math.abs(b - path[i - 1].s[j]), 0) !== 1) ok(false, 'a step changes one exponent by one unit');
+  }
+  ok(true, 'every exponent path steps one unit at a time and locks only at its last state');
+  // the made-up points follow the slope
+  for (const v of S.FIT_VARIANTS) {
+    const d = S.fitData(v, 7), xs = d.pts.map(p => p.x), ys = d.pts.map(p => p.y), n = xs.length;
+    const mx = xs.reduce((a, b) => a + b) / n, my = ys.reduce((a, b) => a + b) / n;
+    let sxy = 0, sxx = 0; for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; }
+    ok(near(sxy / sxx, d.m, 0.06), `fit data slope ${(sxy / sxx).toFixed(3)} near ${d.m} (${v.form}, logE ${v.logE})`);
+  }
+  // framing: 1280x800 and 720x1280, with a plate band and with none
+  const frames = [[1280, 800, { t: 230, b: 300, w: 1280 }], [720, 1280, { t: 330, b: 420, w: 720 }], [1280, 800, null], [720, 1280, null], [1280, 800, { t: 300, b: 300, w: 450 }]];
+  let framed = 0, bad = '';
+  for (const [W, H, band] of frames) {
+    const R = S.clearRegion(W, H, band), cw = band ? Math.min(W, band.w) : W;
+    const t = band ? band.t : H * 0.18, b = band ? band.b : H * 0.18;
+    if (!(R.x >= (W - cw) / 2 && R.x + R.w <= (W + cw) / 2 + 1e-6 && R.y >= t && R.y + R.h <= H - b + 1e-6)) bad += ` region ${W}x${H}`;
+    if (Math.abs(R.cx - W / 2) > 1e-6) bad += ` centre ${W}x${H}`;
+    const px = (x, y) => x >= R.x - 1e-6 && x <= R.x + R.w + 1e-6 && y >= R.y - 1e-6 && y <= R.y + R.h + 1e-6;
+    // plot at the start: the whole plot box fits the region
+    for (const v of S.FIT_VARIANTS) {
+      const d = S.fitData(v, 3), c0 = S.fitCam(d, 0, R), B = d.B, a = S.fitProject(c0, R, B.x0, B.y0), z = S.fitProject(c0, R, B.x1, B.y1);
+      if (!(px(a.x, a.y) && px(z.x, z.y))) bad += ` plotbox ${W}x${H}`;
+      // while the camera follows the newest point, the point stays in the region
+      for (let u = 0; u <= 1; u += 0.01) { const c = S.fitCam(d, u, R), q = S.fitProject(c, R, c.tx, c.ty); if (!px(q.x, q.y)) { bad += ` target ${W}x${H} u=${u.toFixed(2)}`; break; } }
+    }
+    // circles: the whole outer circle stays in the region at every time
+    for (const v of S.FRONT_VARIANTS) for (let u = 0; u <= 1; u += 0.02) {
+      const cam = S.frontView(v, u, R), Rr = S.frontR(v.pair ? v.E * v.pair : v.E, S.frontT(u)) * cam.k;
+      if (!(Rr <= R.w / 2 + 1e-6 && Rr <= R.h / 2 + 1e-6 && Rr > 0)) { bad += ` circle ${W}x${H} u=${u.toFixed(2)}`; break; }
+    }
+    // exponent shot: the camera centre stays in the region and the zoomed layout keeps the cells in view
+    for (const v of S.EXP_VARIANTS) { const path = S.exponentPath(v.start, 5); for (let u = 0; u <= 1; u += 0.01) { const c = S.expCam(path, u, R); if (!px(c.cx, c.cy) || c.z < 1 || c.z > 1.6) { bad += ` expcam ${W}x${H}`; break; } } }
+    framed++;
+  }
+  ok(!bad, `framing holds for ${framed} frames (1280x800, 720x1280, with and without a band)${bad}`);
+  ok(Math.abs(S.frontT(0) - 0.01) < 1e-9 && Math.abs(S.frontT(1) - 1) < 1e-9, 'the clock runs from t = 0.01 to 1');
+  ok(near(S.frontR(32, 1) / S.frontR(1, 1), 2, 1e-12) && near(S.frontR(1024, 1) / S.frontR(1, 1), 4, 1e-12), 'energy ratio 32 gives twice the radius, 1024 gives four times');
+  ok([1, 2, 5].includes(Math.round(S.barLength(100, S.clearRegion(1280, 800, null)) / Math.pow(10, Math.floor(Math.log10(S.barLength(100, S.clearRegion(1280, 800, null))))))), 'scale bar length is 1, 2 or 5 times a power of ten');
+  // every draw function runs against a recording 2D context with only finite numbers
+  const mkCtx = () => { let badNum = 0, calls = 0; const st = {}; const g = new Proxy(st, { get(t, k) { if (k === '__bad') return badNum; if (k === '__calls') return calls; if (k === 'measureText') return s => ({ width: String(s).length * 7 }); if (k in t) return t[k]; return (...a) => { calls++; for (const x of a) if (typeof x === 'number' && !Number.isFinite(x)) badNum++; }; }, set(t, k, v) { t[k] = v; return true; } }); return g; };
+  let drawn = 0, dbad = 0;
+  for (const [W, H, band] of frames) for (const kind of S.KINDS) for (let vi = 0; vi < S.VARIANTS[kind].length; vi++) for (let u = 0; u <= 1; u += 0.05) {
+    const v = S.VARIANTS[kind][vi], R = S.clearRegion(W, H, band), g = mkCtx();
+    const shot = { kind, variant: v, dur: 8000 };
+    if (kind === 'fit') shot.data = S.fitData(v, 4); else if (kind === 'front') shot.dots = Array.from({ length: 50 }, (_, i) => ({ x: Math.cos(i), y: Math.sin(i), k: 0.7 })); else shot.path = S.exponentPath(v.start, 4);
+    (kind === 'fit' ? S.drawFit : kind === 'front' ? S.drawFront : S.drawExps)(g, shot, u, R);
+    drawn++; dbad += g.__bad + (g.__calls > 5 ? 0 : 1);
+  }
+  ok(dbad === 0, `${drawn} frames drawn on a recording context: no NaN, every frame draws`);
+  const src = readFileSync(path.join(HERE, 'saver.js'), 'utf8');
+  const hit = ['trinity', 'bomb', 'nuclear', 'weapon', 'kiloton', 'mushroom', 'fireball', 'flash', 'damage', 'casualt', 'fallout', 'yield', 'explosion', 'detonat'].filter(w => src.toLowerCase().includes(w));
+  ok(hit.length === 0, `saver.js has none of the words trinity, bomb, nuclear, weapon, kiloton, mushroom, fireball (also flash, damage, yield, explosion)${hit.length ? ': found ' + hit : ''}`);
+  ok(!/\bcity\b/i.test(src) && !/\bTaylor\b|\b19[45]\d\b/.test(src), 'saver.js names no city, no person and no year');
+  ok(/import '\.\/saver\.js'/.test(readFileSync(path.join(HERE, 'main.js'), 'utf8')), 'main.js imports saver.js');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

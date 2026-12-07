@@ -19,6 +19,7 @@
 // ============================================================================
 import * as P from './physics.js';
 import { typeset } from '../../lib/sci-math.js';
+import './saver.js';   // screensaver hook (window.snSaver)
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
