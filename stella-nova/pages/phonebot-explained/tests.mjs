@@ -110,5 +110,38 @@ ok(D.SOURCES.length === 4 && D.SOURCES.every((s) => /^https:\/\//.test(s.url) &&
   for (const f of ['index.html', 'style.css', 'main.js', 'data.js', 'logic.js', 'tests.mjs']) { const t = rd(f); ok(/^(<!DOCTYPE html>|\/\*|\/\/|#!)/.test(t) && /GREP MAP|grep -n|FIGURES|Usage/.test(t.slice(0, 2500)), 'header comment with a map in ' + f); }
 }
 
+// ── 4. saver.js: the screensaver hook (pure parts and a recording canvas, no browser) ──
+{
+  const V = await import('./saver.js');
+  const kinds = (p) => p.slice(0, 24).map((s) => s.kind).join();
+  const a = V.makePlan(11, 60), b = V.makePlan(11, 60), c = V.makePlan(12, 60), d = V.makePlan(13, 60);
+  ok(JSON.stringify(a) === JSON.stringify(b), 'saver: the same seed gives the same plan');
+  ok(kinds(a) !== kinds(c) && kinds(a) !== kinds(d) && kinds(c) !== kinds(d), 'saver: a different seed gives a different order');
+  ok(a.every((x) => x.dur >= 5 && x.dur <= 12), 'saver: every shot lasts 5 to 12 s');
+  let rep = 0; for (const p of [a, c, d]) for (let i = 1; i < p.length; i++) if (p[i].kind === p[i - 1].kind) rep++;
+  ok(rep === 0, 'saver: no shot repeats back to back');
+  ok(new Set(a.slice(0, 6).map((x) => x.kind)).size === 6, 'saver: six kinds, each once per bag');
+  const main = fs.readFileSync(path.join(HERE, 'main.js'), 'utf8');
+  ok(Object.entries(V.POS).every(([id, [x, y]]) => main.includes(id + ': [' + x + ', ' + y + ']')), 'saver: joint layout equals the one in main.js bodyFig');
+  ok(main.includes("import './saver.js'"), 'saver: main.js imports the hook');
+  const order = V.jointOrder('robotLegs').flat(), pairs = V.jointOrder('robotPairs');
+  ok(order.length === 13 && new Set(order).size === 13 && pairs.length === 7 && pairs.slice(0, 6).every((p, i) => p[0] === 'J' + (i + 1) && p[1] === 'J' + (i + 7)), 'saver: lights every joint once; pairs are J(i) with J(i+6)');
+  // framing: 16:9 and 9:16, with a plate band and without
+  let fit = 0, n = 0;
+  for (const [W, H, band] of [[1280, 720, { t: 150, b: 200, w: 1280 }], [1280, 720, null], [390, 844, { t: 210, b: 250, w: 390 }], [405, 720, { t: 160, b: 190, w: 405 }]]) {
+    const r = V.bandRect(W, H, band);
+    for (const sh of a.slice(0, 12)) { n++; if (V.fitsAtStart(sh, r) && r.h >= H * 0.3 - 1e-6 && r.x >= 0 && r.x + r.w <= W) fit++; }
+  }
+  ok(fit === n, 'saver: every figure fits the clear band at the start of its shot, 16:9 and 9:16 (' + fit + '/' + n + ')');
+  // draw every kind at several times on a recording 2D context: no throw, vectors only, inside the clip
+  const calls = {}; let clipped = 0, images = 0;
+  const g = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...args) => { calls[k] = (calls[k] || 0) + 1; if (k === 'clip') clipped++; if (/drawImage|putImageData/.test(String(k))) images++; }), set: (t, k, v) => { t[k] = v; return true; } });
+  let threw = '';
+  try { for (const kind of V.KIND_NAMES) { const sh = { ...a.find((x) => x.kind === kind) }; for (const u of [0, 0.2, 0.5, 0.8, 1]) V.drawShot(g, sh, u, u * sh.dur, V.bandRect(1280, 720, { t: 150, b: 200, w: 1280 })); } } catch (e) { threw = String(e && e.stack || e); }
+  ok(!threw, 'saver: all six figures draw at five times each ' + threw.slice(0, 200));
+  ok(calls.stroke > 100 && calls.fill > 50 && calls.fillText > 100 && images === 0 && clipped === 30, 'saver: drawn as vectors (strokes ' + calls.stroke + ', fills ' + calls.fill + ', texts ' + calls.fillText + ', no images), clipped to the band');
+  ok(V.poseOf(3).join() === V.poseOf(3).join() && V.poseOf(3).join() !== V.poseOf(4).join() && V.poseOf(3).length === 13, 'saver: poses are seeded');
+}
+
 console.log((fails ? 'FAILED' : 'ok') + '  phonebot-explained tests: ' + passes + ' passed, ' + fails + ' failed');
 process.exit(fails ? 1 : 0);
