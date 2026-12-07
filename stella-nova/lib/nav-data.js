@@ -253,6 +253,7 @@ w.SN_NAV = [
       ["zeta-and-primes", "How Zeta Knows the Primes", "MATH"]
     ] },
     { h: "Geometry & Tensors", p: [
+      ["blast-scaling", "Dimensional Analysis: The Blast Wave", "NEW"],
       ["hopf-fibration", "Hopf Fibration", "GPU"],
       ["tensor-calculus", "Tensor Calculus", "3D"],
       ["sudoku-geometry", "Sudoku Geometry", "MATH"],
@@ -454,6 +455,7 @@ w.SN_NAV = [
   ] },
   { id: "generative", label: "Generative Art", short: "Generative", icon: "❈", color: "#ff8fa8", color2: "#ffd27a", groups: [
     { h: "Pen & Ink", p: [
+      ["zigzag-needlepoint", "Zigzag Needlepoint", "NEW"],
       ["shan-shui", "Shan Shui", "SVG"],
       ["fishdraw", "Fishdraw", "SVG"],
       ["mushrooms", "Mushroom Draw", "SVG"],

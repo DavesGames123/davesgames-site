@@ -114,6 +114,7 @@
   <url><loc>https://davesgames.io/stella-nova/pages/basel-problem/</loc><lastmod>2026-12-03</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/riemann-zeta/</loc><lastmod>2026-12-03</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/zeta-and-primes/</loc><lastmod>2026-12-03</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/blast-scaling/</loc><lastmod>2026-12-07</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/hopf-fibration/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/tensor-calculus/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/sudoku-geometry/</loc><lastmod>2026-12-03</lastmod><priority>0.6</priority></url>
@@ -229,6 +230,7 @@
   <url><loc>https://davesgames.io/stella-nova/pages/presence-orbs/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/thinking-orbs/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/voxel-flythrough/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/zigzag-needlepoint/</loc><lastmod>2026-12-07</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/shan-shui/</loc><lastmod>2026-10-07</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/fishdraw/</loc><lastmod>2026-10-08</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/mushrooms/</loc><lastmod>2026-10-27</lastmod><priority>0.6</priority></url>
@@ -246,8 +248,8 @@
   <url><loc>https://davesgames.io/stella-nova/pages/thread-art/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/halftone/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/icon-forge/</loc><lastmod>2026-12-03</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/pengpt/</loc><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/pengpt-explained/</loc><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/pengpt/</loc><lastmod>2026-12-07</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/pengpt-explained/</loc><lastmod>2026-12-07</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/material-studio/</loc><lastmod>2026-11-21</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/sdf-lab/</loc><lastmod>2026-10-09</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/composition-bench/</loc><lastmod>2026-11-30</lastmod><priority>0.6</priority></url>

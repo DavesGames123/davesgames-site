@@ -128,7 +128,7 @@ A port is a page that runs or translates code that we did not write.
 ## Page table
 
 <!-- PAGES:BEGIN (written by tools/nav-sync.js; do not edit by hand) -->
-253 registered pages in 6 regions and 26 constellations.
+255 registered pages in 6 regions and 26 constellations.
 Columns: Home = how the home page uses the page (shown; search only for the EXCLUDED ports; directory only).
 Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb = thumbs/list.js names the key.
 
@@ -253,6 +253,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `basel-problem` | The Basel Problem | Mathematics > Analysis & Primes | MATH | Six proofs that 1 + 1/4 + 1/9 + ... = pi squared over 6. |  | shown | hook, tier 3, default | yes |
 | `riemann-zeta` | Riemann Zeta Function | Mathematics > Analysis & Primes | MATH | The zeta function in the complex plane: colour maps, zeros, Z(t). |  | shown | hook, tier 3, default | yes |
 | `zeta-and-primes` | How Zeta Knows the Primes | Mathematics > Analysis & Primes | MATH | From the Euler product to the explicit formula: zeros make primes. |  | shown | hook, tier 3, default | yes |
+| `blast-scaling` | Dimensional Analysis: The Blast Wave | Mathematics > Geometry & Tensors | NEW | How units alone give the energy of a point explosion: E is about rho R^5 / t^2. |  | shown | no | yes |
 | `hopf-fibration` | Hopf Fibration | Mathematics > Geometry & Tensors | GPU | The 3-sphere as linked circles, in 3D. |  | shown | hook, tier 4, default | yes |
 | `tensor-calculus` | Tensor Calculus | Mathematics > Geometry & Tensors | 3D | Tensor calculus in three linked views: the index equation, a 3D picture and its Penrose diagram, played step by step. |  | shown | hook, tier 4, default | yes |
 | `sudoku-geometry` | Sudoku Geometry | Mathematics > Geometry & Tensors | MATH | The Phistomefel ring and the set theory under every sudoku. |  | shown | hook, tier 3, default | yes |
@@ -378,6 +379,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `orbs` (pages/presence-orbs) | Presence Orbs | Rendering > Volumes | WGSL | Soft volumetric presence orbs. |  | shown | hook, tier 3, default | yes |
 | `thinking-orbs` | Thinking Orbs | Rendering > Volumes | WGSL | Dot orbs that spin, wave and morph. | thinking-orbs by RareFormLabs (MIT) | search only | no | yes |
 | `voxel` (pages/voxel-flythrough) | Voxel Flythrough | Rendering > Volumes | GPU | Fly through an endless voxel world. |  | shown | hook, tier 2, default | yes |
+| `zigzag-needlepoint` | Zigzag Needlepoint | Generative Art > Pen & Ink | NEW | A live needlepoint canvas and a tool that turns a picture into a stitch chart. | after zigzag by simpsoka (Apache-2.0); independent implementation, no zigzag code | shown | no | yes |
 | `shan-shui` | Shan Shui | Generative Art > Pen & Ink | SVG | An endless ink landscape scroll, drawn from a seed. | shan-shui-inf by Lingdong Huang (MIT) | search only | no | yes |
 | `fishdraw` | Fishdraw | Generative Art > Pen & Ink | SVG | Pen-line fish, one specimen or a full plate. | fishdraw by Lingdong Huang (MIT) | search only | hook, tier 3, default | yes |
 | `mushrooms` | Mushroom Draw | Generative Art > Pen & Ink | SVG | Procedural mushrooms as pen-plotter lines. |  | shown | hook, tier 3, default | yes |
