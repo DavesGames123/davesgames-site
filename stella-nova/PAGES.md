@@ -128,7 +128,7 @@ A port is a page that runs or translates code that we did not write.
 ## Page table
 
 <!-- PAGES:BEGIN (written by tools/nav-sync.js; do not edit by hand) -->
-255 registered pages in 6 regions and 26 constellations.
+257 registered pages in 6 regions and 26 constellations.
 Columns: Home = how the home page uses the page (shown; search only for the EXCLUDED ports; directory only).
 Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb = thumbs/list.js names the key.
 
@@ -289,6 +289,8 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 
 | Key | Title | Constellation > group | Badge | Blurb | Credit | Home | Saver | Thumb |
 |---|---|---|---|---|---|---|---|---|
+| `typewriter-mechanism` | Typewriter Mechanism | Engines & Drivetrains > Engines | 3D | A 3D manual typewriter: press a key and follow the lever, the typebar and the escapement. |  | shown | no | yes |
+| `typewriter` | Typewriter | Engines & Drivetrains > Engines | NEW | Type a page on a manual typewriter, with struck ink, overstrikes and a margin bell. |  | shown | no | yes |
 | `stirling-engine` | Stirling Engine | Engines & Drivetrains > Engines | 3D | A Stirling engine cut open, with a live P-V loop. |  | shown | hook, tier 3, default | yes |
 | `four-stroke-engine` | Four-Stroke Engine | Engines & Drivetrains > Engines | 3D | An inline four, exploded: crank, valves, Otto cycle. |  | shown | hook, tier 3, default | yes |
 | `wankel-engine` | Wankel Rotary Engine | Engines & Drivetrains > Engines | 3D | A Wankel rotor in its epitrochoid, three chambers live. |  | shown | hook, tier 3, default | yes |
