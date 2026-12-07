@@ -10,6 +10,7 @@
 //    section('terrain') . floors compile text, ramp height
 //    section('head') .... site head rules, [hidden], overflow, fonts, no CDN
 //    section('physics') . MuJoCo wasm: compile, 2 s under the controller, stays up
+//    section('saver') ... seeded plan, camera framing 16:9 and 9:16, push and slope shots stay up (saver.js)
 // ============================================================================
 import { readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
@@ -127,7 +128,7 @@ section('head');
   // hidden vs display rule: ids that carry [hidden]
   const hid = [...html.matchAll(/id="([^"]+)"[^>]*\bhidden\b/g)].map(m => m[1]);
   ok(hid.every(id => !new RegExp('#' + id + '\\s*\\{[^}]*display').test(css)), 'no display rule on hidden elements');
-  for (const f of ['model.js', 'terrain.js', 'controller.js', 'sim.js', 'main.js', 'tests.mjs']) {
+  for (const f of ['model.js', 'terrain.js', 'controller.js', 'sim.js', 'main.js', 'saver.js', 'tests.mjs']) {
     const t = await readFile(new URL(f, here), 'utf8');
     ok(/^\/\/ =+\n\/\/\s+PHONEBOT PLAYGROUND/.test(t) && /GREP MAP/.test(t.slice(0, 3000)), `${f}: header comment and grep map`);
     const chk = spawnSync(process.execPath, ['--check', new URL(f, here).pathname]); ok(chk.status === 0, `node --check ${f}`);
@@ -171,5 +172,74 @@ try {
   R.dispose(); void t0;
 } catch (e) { fails++; console.log('  FAIL physics threw', e && e.stack || e); }
 console.log(`physics: ${physics}`);
+
+section('saver');
+{
+  const S = await import('./saver.js');
+  const kinds = p => p.slice(0, 24).map(s => s.kind).join();
+  const a = S.makePlan(11, 60), b = S.makePlan(11, 60), c = S.makePlan(12, 60), d = S.makePlan(13, 60);
+  ok(JSON.stringify(a) === JSON.stringify(b), 'saver: the same seed gives the same plan');
+  ok(kinds(a) !== kinds(c) && kinds(a) !== kinds(d) && kinds(c) !== kinds(d), 'saver: a different seed gives a different order');
+  ok(a.every(s => s.dur >= 5 && s.dur <= 12), 'saver: every shot lasts 5 to 12 s');
+  let rep = 0; for (const p of [a, c, d]) for (let i = 1; i < p.length; i++) if (p[i].kind === p[i - 1].kind) rep++;
+  ok(rep === 0, 'saver: no shot repeats back to back');
+  ok(new Set(a.slice(0, 6).map(s => s.kind)).size === 6 && S.KIND_NAMES.length === 6, 'saver: six kinds, each once per bag');
+  ok(a.filter(s => s.kind === 'pose').every(s => s.poses.length === 4 && new Set(s.poses).size === 4 && s.poses.every(n => S.POSES[n])), 'saver: pose shots have four distinct known poses');
+  ok(Object.values(S.POSES).every(v => v.length === 13 && v.every((x, i) => x >= JOINTS[i].range[0] && x <= JOINTS[i].range[1])), 'saver: poses are inside the joint ranges');
+  // the spring has no jump and settles
+  const sp = { x: 0, v: 0 }; let prev = 0, jump = 0;
+  for (let i = 0; i < 300; i++) { S.spring(sp, 1, 1 / 60, 2.2); jump = Math.max(jump, Math.abs(sp.x - prev)); prev = sp.x; }
+  ok(Math.abs(sp.x - 1) < 1e-3 && jump < 0.04, `saver: camera spring settles without a snap (max step ${jump.toFixed(3)})`);
+  // framing: the subject fits the clear band in 16:9 and 9:16, with and without a plate
+  let fitFail = 0, worst = 9;
+  for (const fr of [{ aspect: 16 / 9, clear: 0.45 }, { aspect: 9 / 16, clear: 0.4 }, { aspect: 9 / 16, clear: 0.3 }, { aspect: 16 / 9, clear: 1 }]) for (const sh of a.slice(0, 12)) for (const u of [0, 0.5, 1]) {
+    const cam = S.shotCamera(sh, u, { pos: [0, 0, 0.3], yaw: 0, feet: [0, 0, 0.03] }, fr, 0.7);
+    if (!S.fits(cam.dist, S.KINDS[sh.kind].need, fr.aspect, fr.clear)) fitFail++;
+    ok(cam.az > -400 && cam.el < -2 && cam.el > -20 && cam.look.every(Number.isFinite), `saver camera ${sh.kind} u=${u}: finite, looks down a little`);
+    worst = Math.min(worst, cam.dist);
+  }
+  ok(fitFail === 0 && worst > 0.15, `saver: every shot fits 16:9 and 9:16 in the clear band (smallest distance ${worst.toFixed(2)} m)`);
+  // plate text and director with no browser (the real wasm below)
+  const { loadMuJoCo } = await import('../mujoco-lab/core/engine.js');
+  const { loadRobot } = await import('./sim.js');
+  const mj = await loadMuJoCo();
+  const shotOf = (kind, over = {}) => ({ ...S.makePlan(5, 40).find(s => s.kind === kind), ...over });
+  // run a whole shot at the fixed 2 ms step, scenario applied each step
+  const play = (terrain, shot) => {
+    const R = loadRobot(mj, { terrain }); R.reset(); const st = { done: new Set() }; let tilt = 0, minH = 9;
+    const steps = Math.round(shot.dur / R.dt);
+    for (let i = 0; i < steps; i++) { S.applyScenario(R, shot, R.d.time, st); R.substep(); if (i % 25 === 0) { const s = R.stats(); tilt = Math.max(tilt, s.tilt); minH = Math.min(minH, s.height); } }
+    const out = { fell: R.fell, tilt, minH, x: R.stats().x, pushes: st.done.size, height: R.stats().height }; R.dispose(); return out;
+  };
+  for (const sign of [-1, 1]) {
+    const sh = shotOf('push', { pushSign: sign, dur: 9 }), r = play('flat', sh);
+    ok(!r.fell && r.tilt < S.FALL_TILT && r.pushes === 2, `saver push shot (sign ${sign}, 9 s, two ${S.PUSH_IMPULSE} N s pushes) keeps it up (max tilt ${r.tilt.toFixed(2)})`);
+  }
+  const sl = play('slope', shotOf('slope', { dur: 11 }));
+  ok(!sl.fell && sl.tilt < S.FALL_TILT && sl.height > 0.3 && sl.x > 1, `saver slope shot (11 s) keeps it up and climbs (x ${sl.x.toFixed(2)} m, height ${sl.height.toFixed(3)} m, max tilt ${sl.tilt.toFixed(2)})`);
+  for (const kind of ['walkSide', 'turnFront', 'feet']) { const r = play('flat', shotOf(kind, { dur: KINDS_MAX(S, kind) })); ok(!r.fell && r.tilt < S.FALL_TILT, `saver ${kind} shot keeps it up (max tilt ${r.tilt.toFixed(2)})`); }
+  const pr = play('flat', shotOf('pose', { dur: 12 }));
+  ok(!pr.fell && pr.tilt < S.FALL_TILT, `saver pose shot (12 s) keeps it up (max tilt ${pr.tilt.toFixed(2)})`);
+  // the director itself: frames of 1/60 s, two cuts, wasm freed
+  const made = [];
+  const env = { robot: t => { const R = loadRobot(mj, { terrain: t }); made.push(R); return R; }, view: null, canvas: null };
+  const sv = S.startSaver(env, { seed: 3, fadeMs: 0, band: null });
+  const first = sv.shot.kind; let cuts = 0, lastKind = first, maxSteps = 0;
+  for (let i = 0; i < 60 * 20 && cuts < 2; i++) { sv.tick(1 / 60); const R = sv.robot; if (R) maxSteps = Math.max(maxSteps, R.lastSteps); if (sv.shot.kind !== lastKind) { cuts++; lastKind = sv.shot.kind; } }
+  ok(cuts === 2 && first === S.makePlan(3, 10)[0].kind, `saver director: cuts every shot in turn (${first} then ${sv.plan.slice(1, 3).map(s => s.kind).join(' then ')})`);
+  ok(maxSteps <= S.STEP_CAP && sv.plate() && sv.plate().title, 'saver director: step cap kept, plate has a title');
+  sv.dispose();
+  ok(made.every(R => R.S.disposed) && made.length >= 1, `saver director: dispose frees every robot (${made.length} made)`);
+  // a fall: a huge push after each reset must cut to the next shot within 0.5 s, not show a robot on the floor
+  {
+    const env2 = { robot: t => { const R = loadRobot(mj, { terrain: t }), r0 = R.reset; R.reset = () => { r0(); R.doPush([1, 0], 3); return R; }; return R; }, view: null, canvas: null };
+    const sv2 = S.startSaver(env2, { seed: 3, fadeMs: 0 }); let n0 = sv2.debug().n, frames = 0;
+    while (sv2.debug().n === n0 && frames < 120) { sv2.tick(1 / 60); frames++; }
+    ok(sv2.debug().n === n0 + 1 && frames < 30, `saver director: a fallen robot is reset and the shot is cut after ${frames} frames`);
+    sv2.dispose();
+  }
+}
+function KINDS_MAX(S, kind) { return S.KINDS[kind].dur[1]; }
+
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

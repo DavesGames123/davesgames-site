@@ -24,12 +24,14 @@
 //    function drawCurve ............ servo torque against speed
 //    function buildPose ............ 13 joint sliders (Pose mode)
 //    function release .............. pagehide cleanup
+//    import './saver.js' ........... screensaver hook, see saver.js
 // ============================================================================
 import { loadMuJoCo } from '../mujoco-lab/core/engine.js';
 import { createMjRenderer } from '../mujoco-lab/render/renderer.js';
 import { loadRobot } from './sim.js';
 import { JOINTS } from './model.js';
 import { TERRAINS } from './terrain.js';
+import './saver.js';             // the screensaver hook (window.snSaver); main.js frame() pauses on snSaverActive
 import { KEYMAP, PREVENT_KEYS, keyName, isFormTag, commandFromKeys, poseTargets, servoParams, torqueLimitAt } from './controller.js';
 
 const $ = id => document.getElementById(id);
