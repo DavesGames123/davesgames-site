@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="How G. I. Taylor found the energy of a strong point explosion from the radius of its front at one known time, using dimensional analysis alone: R = S (E t^2 / rho)^(1/5), so E is about rho R^5 / t^2. Exponent solver, log-log fit of Taylor's 1950 table, and a calculator.">
+<title>Dimensional Analysis: The Blast Wave — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   BLAST SCALING  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   A scrolling explainer of one derivation: the energy of a strong point
+   explosion from the radius of its front at a known time, by dimensional
+   analysis (G. I. Taylor, Sedov, von Neumann). The page has an expanding
+   front figure, an exponent solver, a log-log fit of Taylor's 1950 table,
+   and an energy calculator. It is mathematics and physics only. No GPU.
+
+   FILES
+     physics.js   units, exponent solver, formula, Taylor table, fit, presets (no DOM)
+     main.js      the five widgets and the TeX boxes
+     style.css    the article, widgets, phone layout
+     tests.mjs    node tests of physics.js, the quoted numbers, the page files
+
+   WIDGETS  (# marks a container main.js binds to)
+     #frontCv      the self-similar front, scrubbed in time
+     #expDemo      three exponent sliders and the leftover units
+     #solveDemo    the exponent equations, one step at a time
+     #fitCv        log-log plot of Taylor's table, drag the energy
+     #calc         calculator: rho, R, t to E, with presets
+
+   GREP MAP  (index.html)
+     grep -n 'id="s-'      the seven sections
+     grep -n 'id="sources"'  source list with links
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+
+<div class="topbar">
+  <div class="brand">Stella Nova</div>
+  <div class="pagetitle">Dimensional analysis: the blast wave</div>
+</div>
+
+<article id="doc">
+<header class="hero">
+  <h1>Dimensional analysis: the blast wave</h1>
+  <p class="lede">A strong explosion in a gas makes a sphere with a sharp edge. Its radius <i>R</i> grows with time <i>t</i>. If you know <i>R</i> at one time and the density of the gas, you know the energy that was released, to within about 15 percent, and you got there without solving a single equation of fluid flow. This page derives the formula from units alone.</p>
+  <div class="sci-eq big" data-tex="E\;\approx\;\frac{\rho\,R^{5}}{t^{2}}"></div>
+  <figure class="fig" id="frontFig">
+    <canvas id="frontCv" width="900" height="520" aria-label="An abstract expanding circle whose radius follows t to the two fifths, with a clock and a scale bar"></canvas>
+    <div class="ctl">
+      <button id="frontPlay" type="button" class="btn">Play</button>
+      <label class="rng"><span>time</span><input id="frontT" type="range" min="0" max="1000" value="600" aria-label="time"></label>
+    </div>
+    <figcaption id="frontRead" class="read"></figcaption>
+    <p class="note">An abstract front in a uniform gas: a circle with <i>R</i> ∝ <i>t</i><sup>2/5</sup>. The faint rings are the front at earlier times, equally spaced in log time. The scale bar is fixed, so you can see the growth slow down.</p>
+  </figure>
+</header>
+
+<section id="s-puzzle">
+  <h2>1 · The puzzle</h2>
+  <p>Take a photograph of a bright sphere expanding in air. The frame has a scale bar, so you can measure the radius, and a time stamp, so you know the time since the start. That is all the data. Nothing is known about what released the energy or how.</p>
+  <p>Is that enough to say how much energy it was? It looks like too little. The energy sits in a hot, violently moving gas, and the equations for that gas (the Euler equations with a shock) are nonlinear partial differential equations. Yet the answer comes out of a short argument about units. The rest of this page makes the argument and tests it on real photographs.</p>
+  <p class="note">The history, in short. In 1947 some photographs of the first atomic test in New Mexico, with a scale and the time of each frame, were published (J. E. Mack, 1947). G. I. Taylor had already worked out the theory during the war, and in 1950 he published his estimate from the published frames: 16,800 tons of TNT equivalent. The figure that was then classified was close to it. Sedov and von Neumann reached the same solution independently.</p>
+</section>
+
+<section id="s-dim">
+  <h2>2 · Dimensional analysis from zero</h2>
+  <p>Every quantity in mechanics is built from three base units: mass M, length L and time T. A formula must balance in these units, whatever system you measure in. Four quantities matter here.</p>
+  <table class="dimtab">
+    <thead><tr><th>quantity</th><th>meaning</th><th>units</th><th>exponents of (M, L, T)</th></tr></thead>
+    <tbody>
+      <tr><td><i>E</i></td><td>energy released</td><td>kg m² s⁻²</td><td>(1, 2, −2)</td></tr>
+      <tr><td><i>ρ</i></td><td>density of the undisturbed gas</td><td>kg m⁻³</td><td>(1, −3, 0)</td></tr>
+      <tr><td><i>t</i></td><td>time since the start</td><td>s</td><td>(0, 0, 1)</td></tr>
+      <tr><td><i>R</i></td><td>radius of the front</td><td>m</td><td>(0, 1, 0)</td></tr>
+    </tbody>
+  </table>
+  <p>The Buckingham Pi theorem says: if a physical law links <i>n</i> quantities that use <i>k</i> independent base units, the law can be written with <i>n</i> − <i>k</i> dimensionless groups. Here <i>n</i> = 4 and <i>k</i> = 3, so there is exactly one group, and the law is a statement that this one group is a constant.</p>
+  <div class="sci-eq" data-tex="\Pi=\frac{R}{E^{a}\rho^{b}t^{c}}\quad\text{has no units}\qquad\Longrightarrow\qquad R=S\,E^{a}\rho^{b}t^{c}"></div>
+  <p>The number <i>S</i> is a pure number. Units cannot say what it is, only that it does not depend on <i>E</i>, <i>ρ</i> or <i>t</i>. The exponents are fixed, because the right side must come out in metres.</p>
+
+  <h3>Find the exponents yourself</h3>
+  <p>Move the three exponents. The table shows the units left over in <i>E</i><sup><i>a</i></sup> <i>ρ</i><sup><i>b</i></sup> <i>t</i><sup><i>c</i></sup> after you divide by a length. When all three are zero, the units cancel and the formula balances.</p>
+  <div class="widget" id="expDemo">
+    <div class="sci-eq" id="expTex" data-tex="R\sim E^{0}\rho^{0}t^{0}"></div>
+    <div class="exprow" data-k="a"><span class="sym m1">exponent of E, a</span><button type="button" class="btn sq" data-d="-1" aria-label="a minus">−</button><input type="range" id="expA" min="-20" max="20" value="0" step="1" aria-label="exponent a"><button type="button" class="btn sq" data-d="1" aria-label="a plus">+</button><output id="expAv">0</output></div>
+    <div class="exprow" data-k="b"><span class="sym m2">exponent of ρ, b</span><button type="button" class="btn sq" data-d="-1" aria-label="b minus">−</button><input type="range" id="expB" min="-20" max="20" value="0" step="1" aria-label="exponent b"><button type="button" class="btn sq" data-d="1" aria-label="b plus">+</button><output id="expBv">0</output></div>
+    <div class="exprow" data-k="c"><span class="sym m3">exponent of t, c</span><button type="button" class="btn sq" data-d="-1" aria-label="c minus">−</button><input type="range" id="expC" min="-20" max="20" value="0" step="1" aria-label="exponent c"><button type="button" class="btn sq" data-d="1" aria-label="c plus">+</button><output id="expCv">0</output></div>
+    <div class="leftover" id="expLeft"></div>
+    <p class="verdict" id="expVerdict" role="status"></p>
+    <p class="note">One step is 1/20. The three leftover rows are the mass, length and time exponents of <i>E</i><sup>a</sup> <i>ρ</i><sup>b</sup> <i>t</i><sup>c</sup> divided by a length.</p>
+  </div>
+
+  <h3>The same thing as a linear system</h3>
+  <p>Matching the exponents of M, L and T gives three equations in three unknowns. Step through them.</p>
+  <div class="widget" id="solveDemo">
+    <div class="sci-eq" id="solveTex" data-tex=""></div>
+    <p class="steptext" id="solveText"></p>
+    <div class="ctl"><button type="button" class="btn" id="solvePrev">Back</button><button type="button" class="btn" id="solveNext">Next step</button><span class="dim" id="solveCount"></span></div>
+  </div>
+  <p>Result: the radius grows as the fifth root of the energy, shrinks with the fifth root of the density, and grows as the two-fifths power of time.</p>
+  <div class="sci-eq" data-tex="R=S\left(\frac{E\,t^{2}}{\rho}\right)^{1/5}\qquad\Longleftrightarrow\qquad E=\frac{1}{S^{5}}\,\frac{\rho R^{5}}{t^{2}}\approx\frac{\rho R^{5}}{t^{2}}"></div>
+</section>
+
+<section id="s-strong">
+  <h2>3 · Why the ambient pressure drops out</h2>
+  <p>The list of four quantities left something out. The air has a pressure <i>p</i><sub>0</sub> and a ratio of specific heats γ as well. Why are they not in the table?</p>
+  <p>Close to the start, the pressure behind the shock is enormously larger than <i>p</i><sub>0</sub>, so the gas ahead of the shock behaves as if it were at zero pressure. Then <i>p</i><sub>0</sub> has no say in the motion, and the only things left are <i>E</i> and <i>ρ</i> (plus γ, which is a pure number and goes into <i>S</i>). The pressure behind the front is about <i>ρ</i> (d<i>R</i>/d<i>t</i>)², so the strong-shock condition is that the front moves much faster than sound in the undisturbed gas.</p>
+  <div class="sci-eq" data-tex="\frac{dR}{dt}=\frac{2}{5}\frac{R}{t}\;\gg\;c_0\qquad(\text{Mach number}\;\gg 1)"></div>
+  <p>If you try to put <i>p</i><sub>0</sub> in, you get a second group, a length <i>r</i><sub>0</sub> = (<i>E</i>/<i>p</i><sub>0</sub>)<sup>1/3</sup>. The formula holds for <i>R</i> ≪ <i>r</i><sub>0</sub>.</p>
+  <h3>Where the formula stops being valid</h3>
+  <ul class="plain">
+    <li><b>Too late.</b> When the shock weakens until the pressure behind it is comparable to <i>p</i><sub>0</sub>, the flow is no longer self-similar and the formula fails.</li>
+    <li><b>Too early.</b> At the start the energy is not at a point. The formula needs <i>R</i> much larger than the size of the source, and a source that dumps a large mass into the gas also breaks the assumption that only the ambient density matters.</li>
+    <li><b>Energy that leaves.</b> The derivation assumes the energy stays in the flow. If much of it escapes, for example as radiation, the formula gives the part that stays.</li>
+    <li><b>Gas that changes.</b> The constant <i>S</i> depends on γ. If the effective γ changes with temperature, <i>S</i> changes a little.</li>
+  </ul>
+  <p>The calculator in section 6 prints the shock speed and the Mach number, so you can see whether a case is in range. In Taylor's table the Mach number ends near 3.5 at the last row and is huge at the first.</p>
+</section>
+
+<section id="s-fit">
+  <h2>4 · The fit</h2>
+  <p>If <i>R</i> ∝ <i>t</i><sup>2/5</sup>, then on log axes log <i>R</i> against log <i>t</i> is a straight line of slope 2/5, and the height of the line carries the energy.</p>
+  <div class="sci-eq" data-tex="\log R=\tfrac{2}{5}\log t+\tfrac{1}{5}\log\frac{E}{\rho}+\log S"></div>
+  <p>Taylor plotted it in a form that makes the line run at 45 degrees. Multiply by 5/2 and move the time over:</p>
+  <div class="sci-eq" data-tex="\tfrac{5}{2}\log_{10}R-\log_{10}t=\tfrac{1}{2}\log_{10}\frac{E}{\rho}+\tfrac{5}{2}\log_{10}S\;=\;\text{constant}"></div>
+  <p>Below are the 25 measurements from Taylor's Table 1 (radius of the luminous ball against time, from the 1947 published photographs). Drag the line up and down, or use the slider, to fit the energy. The readout shows the energy that goes with the line, for <i>S</i> = 1 and for <i>S</i> = 1.033, and how far the line misses the points.</p>
+  <div class="widget" id="fitDemo">
+    <div class="ctl"><button type="button" class="btn seg on" id="fitModeLog" data-m="log">log R against log t</button><button type="button" class="btn seg" id="fitModeTay" data-m="tay">Taylor's form, 5/2 log R</button><button type="button" class="btn" id="fitBest">Best fit</button></div>
+    <canvas id="fitCv" width="900" height="520" aria-label="Log-log plot of the radius of the front against time with a draggable line"></canvas>
+    <label class="rng wide"><span>log₁₀ of the energy in joules</span><input id="fitE" type="range" min="1000" max="1700" value="1300" step="1" aria-label="log10 of the energy in joules"></label>
+    <div class="readgrid" id="fitRead"></div>
+    <p class="note">Data: Taylor (1950), Proc. R. Soc. A 201, 175–186, Table 1, read from the scan and checked against a second transcription (see sources). Time <i>t</i> in seconds, radius <i>R</i> in metres, air density 1.25 kg m⁻³. These are measured values, not synthetic.</p>
+  </div>
+  <p>The least-squares line through all 25 points has a free slope of about 0.41, close to the predicted 0.4. Taylor drew his line by eye and got <i>R</i><sup>5</sup> <i>t</i><sup>−2</sup> = 6.67 × 10<sup>23</sup> cm⁵ s⁻²; a fit that keeps the slope at 2/5 and averages over the points gives a value within 4 percent of that. The earliest points sit a little off the line because the source is not yet a point, and the latest ones because the shock is weakening.</p>
+</section>
+
+<section id="s-S">
+  <h2>5 · The one number left over</h2>
+  <p>Dimensional analysis fixes the exponents but not the constant <i>S</i>. The constant needs the full flow: Taylor, Sedov and von Neumann each found the exact similarity solution of the equations for a point explosion. All the variables, pressure, density and velocity, are then functions of <i>r</i>/<i>R</i> alone, and the energy inside the front must equal <i>E</i> at every time. That condition fixes <i>S</i>.</p>
+  <div class="sci-eq" data-tex="E=\frac{\rho R^{5}}{t^{2}}\,K(\gamma),\qquad K=S^{-5},\qquad S(1.4)\approx1.033,\quad K(1.4)\approx0.85"></div>
+  <p>For air with γ = 1.4 the exact value is <i>S</i> = 1.033 (Díaz and Rigby, 2022; also the constant β in the standard account). Taylor's own Table 3 gives <i>K</i> = 0.856 for γ = 1.40, which is <i>S</i> = 0.856<sup>−1/5</sup> = 1.032. Larger values of <i>K</i> belong to smaller γ: 1.167 at γ = 1.30 and 1.727 at 1.20, and smaller to larger γ: 0.487 at 1.667.</p>
+  <p>This is why the result is approximate. Setting <i>S</i> = 1 gives <i>E</i> too large by the factor <i>S</i><sup>5</sup> = 1.17, about 15 percent, for air. The shape of the answer, the fifth root, makes the radius quite insensitive to the constant, so <i>S</i> is close to 1 for any reasonable γ. Taylor's own number, for γ = 1.40, is <i>E</i> = 0.856 × <i>ρ</i><i>R</i><sup>5</sup><i>t</i><sup>−2</sup>, which with his constants is 7.14 × 10<sup>20</sup> erg, that is 7.1 × 10<sup>13</sup> J, or 16,800 tons of TNT at his conversion of 4.25 × 10<sup>16</sup> erg per ton.</p>
+</section>
+
+<section id="s-else">
+  <h2>6 · The same law elsewhere</h2>
+  <p>Nothing in the derivation used air or a particular source. It needs a point release of energy into a gas of uniform density that is cold compared with the shock. That fits a wide range of sizes.</p>
+  <ul class="plain">
+    <li><b>A supernova remnant.</b> After a star explodes, the ejected material runs into the interstellar gas and sweeps it up. When the swept-up mass is larger than the ejected mass, and before the gas cools, the shell follows the Sedov–Taylor solution, <i>R</i> ∝ <i>t</i><sup>2/5</sup>. The energy is of order 10<sup>44</sup> J (10<sup>51</sup> erg), the density about one atom per cubic centimetre, and the radius some parsecs after a thousand years.</li>
+    <li><b>A laboratory spark.</b> A focused laser pulse makes a tiny hot spot in a gas. For the first microseconds the shock around it follows the same law, with a radius of millimetres. Experimenters fit the shock radius against time with this law to estimate the energy that went in (sources 4 and 8).</li>
+  </ul>
+  <p>The numbers in the presets below are round values chosen for illustration. They are not measurements of one object. Enter any density, radius and time in SI units. Numbers like 1.5e17 work.</p>
+  <div class="widget" id="calc">
+    <div class="ctl presets"><button type="button" class="btn" data-p="laser">Laboratory spark</button><button type="button" class="btn" data-p="snr">Supernova remnant</button><button type="button" class="btn" data-p="taylor">Taylor table row, 15 ms</button></div>
+    <div class="fields">
+      <label>density ρ (kg m⁻³)<input id="inRho" type="text" inputmode="decimal" autocomplete="off" value="1.25"></label>
+      <label>radius R (m)<input id="inR" type="text" inputmode="decimal" autocomplete="off" value="106.5"></label>
+      <label>time t (s)<input id="inT" type="text" inputmode="decimal" autocomplete="off" value="0.015"></label>
+      <label>sound speed c₀ (m s⁻¹)<input id="inC" type="text" inputmode="decimal" autocomplete="off" value="343"></label>
+    </div>
+    <div class="readgrid" id="calcOut" role="status"></div>
+    <p class="note" id="calcNote"></p>
+  </div>
+</section>
+
+<section id="sources">
+  <h2>7 · Sources</h2>
+  <ol class="src">
+    <li>G. I. Taylor, “The formation of a blast wave by a very intense explosion. II. The atomic explosion of 1945”, <i>Proc. R. Soc. Lond. A</i> <b>201</b>, 175–186 (1950). Table 1 (the radius and time data), eq. (1) and (2), Table 3 (<i>K</i> and the 16,800 ton figure). <a href="https://homepage.physics.uiowa.edu/~ghowes/teach/2023phys7729/docs/Taylor50b.pdf" target="_blank" rel="noopener">Scan (PDF)</a>.</li>
+    <li>G. I. Taylor, “The formation of a blast wave by a very intense explosion. I. Theoretical discussion”, <i>Proc. R. Soc. Lond. A</i> <b>201</b>, 159–174 (1950). <a href="https://www3.nd.edu/~powers/ame.60636/taylor1950a.pdf" target="_blank" rel="noopener">Scan (PDF)</a>.</li>
+    <li>Transcription of Taylor's Table 1 as a data file, used as a second check on the 25 rows: <a href="https://www.phys.uconn.edu/~rozman/Courses/P2200_25F/downloads/trinity-test.data" target="_blank" rel="noopener">University of Connecticut, P2200 course data</a>.</li>
+    <li>J. S. Díaz and S. E. Rigby, “Blast wave kinematics: theory, experiments, and applications”, <i>Shock Waves</i> (2022), <a href="https://arxiv.org/abs/2110.09488" target="_blank" rel="noopener">arXiv:2110.09488</a>. The value <i>S</i>(1.4) = 1.033, and blast data from nuclear tests, chemical charges and laser-induced shocks on one set of axes.</li>
+    <li><a href="https://en.wikipedia.org/wiki/Taylor%E2%80%93von_Neumann%E2%80%93Sedov_blast_wave" target="_blank" rel="noopener">Taylor–von Neumann–Sedov blast wave</a> (Wikipedia): the strong-shock condition, β = 1.033 for γ = 7/5, and the end of self-similarity.</li>
+    <li><a href="https://arxiv.org/abs/2403.19657" target="_blank" rel="noopener">“Revisiting Taylor and the Trinity Test”</a> (arXiv:2403.19657): a modern re-derivation, and a table that compares Taylor's 16.8 kt with Sedov and von Neumann (16.9 kt) and with the later released figures.</li>
+    <li><a href="https://en.wikipedia.org/wiki/Supernova_remnant" target="_blank" rel="noopener">Supernova remnant</a> (Wikipedia): the sweep-up stage that begins the Sedov–Taylor phase. The preset values are the page's own round numbers.</li>
+    <li>K. S. Budil et al., “Blast wave diagnostic for the Petawatt laser system”, <i>Rev. Sci. Instrum.</i> <b>70</b>, 1 (1999), <a href="https://www.osti.gov/biblio/295655-blast-wave-diagnostic-petawatt-laser-system" target="_blank" rel="noopener">OSTI 295655</a>: energy deposited by a laser read from a Taylor–Sedov blast wave.</li>
+  </ol>
+  <p class="note">The derivation, the figures and the code are the page's own. Dimensional analysis was formalised by E. Buckingham (1914). The 1947 photographs are J. E. Mack's, cited in source 1.</p>
+</section>
+</article>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+/* ============================================================================
+   BLAST SCALING  ·  stylesheet
+   ----------------------------------------------------------------------------
+   A dark scrolling article in one column with five widgets. Type comes from
+   lib/sci.css, loaded after this file: STIX Two Text for headings and math,
+   Inter for text and controls. One column, no horizontal scroll on a phone.
+
+     grep -n 'ARTICLE'   column, headings, notes, table, sources
+     grep -n 'WIDGET'    figure, exponent rows, canvases, readouts
+     grep -n 'TOUCH'     controls are at least 40 px high
+     grep -n 'PHONE'     narrow screen
+   ========================================================================== */
+:root{
+  --bg:#0a0c12; --bg2:#12151f; --ink:#dde2ee; --dim:#8a92a6;
+  --line:rgba(150,170,255,0.12); --line-b:rgba(160,180,255,0.28);
+  --acc:#8fd0ff; --acc2:#ffc46b; --ok:#7be0a0; --bad:#ff8a8a; --top:52px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);overflow-x:hidden}
+body{font-family:var(--sci-sans);color:var(--ink);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;line-height:1.62;min-width:0}
+button,input{font-family:inherit}
+button{cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:1px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+a{color:var(--acc)}
+
+.topbar{position:fixed;top:0;left:0;right:0;height:var(--top);z-index:30;display:flex;align-items:center;gap:18px;padding:0 22px;background:rgba(10,12,18,0.92);border-bottom:1px solid var(--line)}
+.brand{font-size:0.85rem;font-weight:500;color:var(--dim)}
+.pagetitle{font-family:var(--sci-serif);font-size:1.12rem;color:#f2f4fa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.in-frame{--top:0px}
+html.in-frame .topbar{display:none}
+
+/* ARTICLE */
+#doc{max-width:860px;margin:0 auto;padding:calc(var(--top) + 28px) 20px 90px}
+.hero h1{font-family:var(--sci-serif);font-weight:500;font-size:2.3rem;line-height:1.15;color:#f4f6fb;margin-bottom:12px}
+h2{font-family:var(--sci-serif);font-weight:500;font-size:1.6rem;color:#f0f3fa;margin-bottom:12px}
+h3{font-family:var(--sci-serif);font-weight:500;font-size:1.2rem;color:#e6ebf6;margin:22px 0 8px}
+section{margin-top:52px}
+p{margin:0 0 12px;max-width:740px}
+.lede{font-size:1.04rem;color:#cbd2e2}
+.note{font-size:0.86rem;color:var(--dim)}
+.dim{color:var(--dim);font-size:0.85rem}
+.sci-eq{margin:12px 0}
+.sci-eq.big{font-size:1.5rem;margin:16px 0}
+.plain{padding-left:1.2rem;max-width:740px;margin-bottom:12px}
+.plain li{margin-bottom:8px}
+.dimtab{border-collapse:collapse;margin:12px 0 16px;font-size:0.92rem;max-width:100%;display:block;overflow-x:auto}
+.dimtab th,.dimtab td{border-bottom:1px solid var(--line);padding:6px 14px 6px 0;text-align:left;white-space:nowrap}
+.dimtab th{color:var(--dim);font-weight:500}
+.src{padding-left:1.3rem;max-width:760px}
+.src li{margin-bottom:9px;font-size:0.92rem;overflow-wrap:anywhere}
+
+/* WIDGET */
+.widget,.fig{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:14px;margin:14px 0 18px}
+.fig{margin:18px 0 8px}
+canvas{display:block;width:100%;height:auto;max-width:100%;border-radius:8px;background:#0d1019;touch-action:none}
+#fitCv{cursor:ns-resize}
+.ctl{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0}
+.btn{min-height:44px;padding:0 16px;border-radius:9px;border:1px solid var(--line-b);background:#181c2a;color:var(--ink);font-size:0.9rem}
+.btn:hover{background:#202538}
+.btn.on{background:#243556;border-color:var(--acc);color:#fff}
+.btn.sq{min-width:44px;padding:0;font-size:1.2rem}
+.rng{display:flex;align-items:center;gap:10px;flex:1 1 220px;min-width:0;font-size:0.85rem;color:var(--dim)}
+.rng.wide{margin:10px 0}
+input[type=range]{flex:1;min-width:0;height:44px;accent-color:var(--acc);background:transparent;touch-action:pan-y}
+.read{font-size:0.92rem;color:#cbd2e2;font-variant-numeric:tabular-nums;min-height:1.4em}
+.exprow{display:flex;align-items:center;gap:8px;margin:6px 0}
+.exprow .sym{flex:0 0 150px;font-size:0.88rem}
+.exprow output{flex:0 0 56px;text-align:right;font-variant-numeric:tabular-nums;font-size:0.95rem}
+.m1{color:#ff9f7a}.m2{color:#7fe0c3}.m3{color:#b9a3ff}
+.leftover{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.cell{border:1px solid var(--line-b);border-radius:9px;padding:8px 10px;text-align:center;font-variant-numeric:tabular-nums}
+.cell b{display:block;font-size:1.15rem;font-weight:500}
+.cell small{color:var(--dim);font-size:0.78rem}
+.cell.zero{border-color:var(--ok);color:var(--ok)}
+.verdict{min-height:1.6em;font-size:0.95rem;color:var(--dim)}
+.widget.locked{border-color:var(--ok);box-shadow:0 0 0 1px rgba(123,224,160,0.35)}
+.widget.locked .verdict{color:var(--ok)}
+.steptext{min-height:3.2em;font-size:0.95rem;color:#cbd2e2}
+.readgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:10px 0}
+.rg{border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:#0f1320}
+.rg small{display:block;color:var(--dim);font-size:0.76rem}
+.rg b{font-weight:500;font-size:1.05rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rg.warn b{color:var(--acc2)}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:10px 0}
+.fields label{display:block;font-size:0.8rem;color:var(--dim)}
+.fields input{display:block;width:100%;height:44px;margin-top:4px;padding:0 10px;border-radius:8px;border:1px solid var(--line-b);background:#0d1019;color:var(--ink);font-size:1rem}
+.fields input.bad{border-color:var(--bad)}
+
+/* TOUCH */
+@media (pointer:coarse){.btn{min-height:46px}}
+
+/* PHONE */
+@media (max-width:620px){
+  .hero h1{font-size:1.75rem}
+  h2{font-size:1.35rem}
+  .topbar{padding:0 14px}
+  .brand{display:none}
+  .exprow{flex-wrap:wrap}
+  .exprow .sym{flex:1 0 100%}
+  .exprow input[type=range]{flex:1 1 120px}
+  .widget,.fig{padding:10px}
+}
