@@ -18,6 +18,7 @@ import * as S from './stitch.js';
 import { drawFabric, drawStitches } from './render.js';
 import { buildKey, chartSvg, tintOf } from './chart.js';
 import { SAMPLES } from './samples.js';
+import './saver.js';   // screensaver hook (window.snSaver)
 
 const $ = id => document.getElementById(id);
 const fill = (sel, items, val) => { sel.innerHTML = items.map(([v, t]) => `<option value="${v}">${t}</option>`).join(''); if (val != null) sel.value = val; };
