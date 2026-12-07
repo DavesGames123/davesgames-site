@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>How PhoneBot Works — Stella Nova · davesgames.io</title>
+<meta name="description" content="An explainer of PhoneBot (Hou, Wang, Koh and Hong, UCLA RoMeLa, 2026): a 48 cm, 1.8 kg humanoid whose brain is a smartphone. How it is built, how its walk is learned in simulation, and how a torque-limited servo model closes the sim-to-real gap.">
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   HOW PHONEBOT WORKS  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   The research page for PhoneBot (arXiv:2610.08737, UCLA RoMeLa). Plain-words
+   explainer. Every number is in data.js with its source. The figures are this
+   site's own drawings. The playground page is ../phonebot-playground.
+
+   FILES
+     data.js   the numbers, with sources     logic.js  figure maths (no DOM)
+     main.js   the figures                   style.css  tests.mjs  checks
+
+   FIGURES  (ids that main.js binds to)
+     #bodyFig    the robot and its 13 joints: #bodySvg #bodyRead
+     #flowFig    one control tick: #flowSvg #flowSteps #flowRead
+     #cmdFig     a velocity command: #cmdSvg #cmdDraw #cmdRead
+     #servoFig   the servo: #servoSvg #servoSpeed #servoErr #servoRoll #servoClear #servoRead
+     #mirrorFig  mirror augmentation: #mirrorSvg #mirrorNew #mirrorRead
+     #phoneFig   phone load: #phoneSel #phoneBars
+     #mirrorBars #pushBars #compareTable #sourceList   filled from data.js
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+</head>
+<body>
+<article class="article">
+  <p class="kicker">Research explainer · PhoneBot, UCLA RoMeLa, 2026</p>
+  <h1>How PhoneBot works</h1>
+  <p class="lede">PhoneBot is a small walking robot whose brain is an ordinary smartphone. It stands 48.3 cm tall, weighs 1.8 kg with the phone on board, and the authors put the cost of its hardware at about $400 without the phone. This page explains how it is built and how its walk is learned.</p>
+  <p><a class="cta" href="../phonebot-playground/index.html">Open the playground</a><a class="cta quiet" href="https://phonebot.dev" target="_blank" rel="noopener">Project site</a><a class="cta quiet" href="https://arxiv.org/abs/2610.08737" target="_blank" rel="noopener">Paper on arXiv</a></p>
+  <p class="note">This page explains the work of other people. PhoneBot, its paper and each number below are by Ruochen Hou, Quanyou Wang, Daniel Koh and Dennis W. Hong, of the Robotics and Mechanisms Laboratory (RoMeLa) at UCLA. The text and every figure on this page are this site's own drawings and words; no image, video or text of the authors is copied. The page explains the work and does not vouch for it. Section 8 lists the sources and their licences.</p>
+
+  <h2>1. What PhoneBot is, and why a phone</h2>
+  <p>A walking robot needs a computer, a sensor that feels tilt and turning, a camera, a radio and a battery. A smartphone already holds all of them in one cheap, mass-produced box. The authors' idea is to use the phone as the robot's torso and brain, so the legs need no separate vision computer and no custom sensor board.</p>
+  <p>In their design the phone is fixed to the trunk. Its motion sensor, the IMU, is then the body's motion sensor, and its camera is the robot's camera. An Android app on the phone reads the IMU, runs the trained walking controller, does object and human-pose detection, and shows a touchscreen. The authors name person following, spoken conversation through a laptop-hosted assistant, filming and telepresence among the uses. They tested the app on four Android phones, including three bought for about $50 to $80.</p>
+  <p>The phone does not plug into the robot. It sends its commands over Wi-Fi to a small single-board computer on the robot, which talks to the motors. The authors call this deliberate: it avoids wired-connector limits and lets many phone models work. Click through one control cycle:</p>
+  <figure class="fig" id="flowFig">
+    <svg id="flowSvg" viewBox="0 0 640 150" role="img" aria-label="Phone, Wi-Fi, small computer, 13 servos"></svg>
+    <div id="flowSteps"></div>
+    <p class="read" id="flowRead" role="status"></p>
+    <figcaption>Own drawing of the data path described in the paper (Sec. III-B and V). Tap a step.</figcaption>
+  </figure>
+
+  <h2>2. The body</h2>
+  <p>PhoneBot has 13 actuated joints: six in each leg and one that turns the torso. A leg has three hip joints (yaw, roll, pitch), one knee and two ankle joints, which lets it place a foot and tilt it in three dimensions. The thirteenth joint, torso yaw, turns the phone without turning the legs, so the camera can follow a person or look around. Every joint is one DYNAMIXEL XL430-W250-T servo, at $23.90 each the biggest single cost. The robot measures 483 by 183 by 125 mm (height, width, depth). It has no arms.</p>
+  <figure class="fig" id="bodyFig">
+    <svg id="bodySvg" viewBox="0 0 420 470" role="img" aria-label="Front-view schematic of PhoneBot with 13 joints"></svg>
+    <p class="read" id="bodyRead" role="status">Hover or tap a joint.</p>
+    <figcaption>Own schematic, not to scale; the joint positions are only indicative. Names and ranges are from the paper's Table II. The robot's right leg is on the left of a front view.</figcaption>
+  </figure>
+  <p>Most joints may swing 90 degrees either way. The two hip pitch joints have a larger range on one side (for example J3 from -90 to 123 degrees) that lets a thigh swing far forward, for deep crouches and recovery.</p>
+
+  <h2>3. How the walk is learned in simulation</h2>
+  <p>PhoneBot's walk is not hand-written. It is a neural network trained by reinforcement learning, which is trial and error with a score. The authors train in MuJoCo and its GPU version MJX, where thousands of simulated robots can try at once, using a method called PPO. The network is asked to follow a velocity command: forward speed, sideways speed and turn rate, drawn at random each time from the ranges of the figure below. One time in ten the command is zero, which teaches the robot to stand.</p>
+  <figure class="fig" id="cmdFig">
+    <svg id="cmdSvg" viewBox="0 0 420 220" role="img" aria-label="Velocity command sampler"></svg>
+    <div class="ctl"><button id="cmdDraw" type="button">Draw a command</button></div>
+    <p class="read" id="cmdRead" role="status"></p>
+    <figcaption>Own figure of the command ranges in Sec. IV-B. The dots are random draws made in your browser, not training data.</figcaption>
+  </figure>
+  <p>The network runs at 50 times a second. Each time it reads an observation and outputs 13 numbers, a small change to the target angle of each joint. The score it gets at each step is a sum of weighted terms. The rewards include tracking the commanded velocities, lifting each swinging foot in turn to about 3 cm, and a swing-time bonus. The penalties cover feet that are not flat to the floor, wasted effort, jerky actions, sliding feet, tilting and, notably, running a servo close to its torque limit.</p>
+  <p>The training is <em>asymmetric</em>: the part that acts (the actor) sees only what the real robot can sense, 52 numbers from the noisy IMU and the joint feedback, plus its own previous action and a gait clock. A second network that only grades the actor (the critic) also sees 68 more numbers that exist only in simulation, such as base height and foot contacts, 120 in all. The critic is thrown away after training, so the real robot never needs those inputs. The same recipe also trains a stand-up policy and a heading policy that points the phone's camera.</p>
+
+  <h2>4. The sim-to-real gap, and the servo model</h2>
+  <p>A policy that works in a simulator often fails on the real machine, because the simulator is too kind. For a small robot the kindest lie is about the motors. A simulated position motor will try to deliver whatever torque the controller asks for. A real XL430 has a stall torque of 1.4 N m, and the force it can give falls as it spins faster. A controller trained against the ideal motor asks for pushes the hardware cannot give.</p>
+  <p>The authors therefore put a torque-aware servo model into the simulator, following ToddlerBot's Dynamixel model. In words: the controller asks for a torque in proportion to how far the joint is from its target. The model then clips that request. While speeding up, the torque limit is 0.93 N m up to 2.0 rad/s, then falls in a straight line to 0.08 N m at the no-load speed of 5.97 rad/s. Braking is allowed a larger fixed 1.4 N m. The model also adds a gearbox stiffening term when the motor is pushed backwards, friction and backlash in the position the policy sees. Try the clip:</p>
+  <figure class="fig" id="servoFig">
+    <svg id="servoSvg" viewBox="0 0 520 280" role="img" aria-label="Servo torque limit against speed"></svg>
+    <div class="ctl">
+      <label>Joint speed <input id="servoSpeed" type="range" min="0" max="6.5" step="0.05" value="1"></label>
+      <label>Position error <input id="servoErr" type="range" min="-1" max="1" step="0.01" value="0.6"></label>
+    </div>
+    <div class="ctl"><button id="servoRoll" type="button">Add a random servo</button><button id="servoClear" type="button">Clear</button></div>
+    <p class="read" id="servoRead" role="status"></p>
+    <figcaption>Own figure of Eq. 2, 4 and 5 of the paper (back-drive stiffening left out). Bold: the nominal servo. Faint: random servos drawn with the paper's ranges, see below.</figcaption>
+  </figure>
+  <p>Two more methods close the gap. First, <em>domain randomisation</em>: in every training episode the servo is changed a little. The paper scales the gains by 0.7 to 1.3, the torque limits by 0.75 to 1.1, the speed breakpoints by 0.9 to 1.1 and the stiffening ratio by 0.5 to 1.5, shifts the joint zero by up to 0.05 rad, and sets the encoder backlash between 0.02 and 0.1 rad. A policy that works for all of those is less likely to depend on one exact motor. The faint curves in the figure are such draws. Second, the actor sees noisy IMU and joint readings.</p>
+  <p>The third method is <em>symmetry</em>. PhoneBot's left and right legs are mirror images. The authors found that without help the walk could settle into a lopsided habit, one foot always forward and one leg carrying most of the load. So each training update also uses a left-right mirrored copy of the collected experience: swap the legs and negate the angles. The advantages are computed on the real data only.</p>
+  <figure class="fig" id="mirrorFig">
+    <svg id="mirrorSvg" viewBox="0 0 520 250" role="img" aria-label="Joint angles and their mirrored copy"></svg>
+    <div class="ctl"><button id="mirrorNew" type="button">New lopsided pose</button></div>
+    <p class="read" id="mirrorRead" role="status"></p>
+    <figcaption>Own figure of the mirror rule of Sec. IV-C. The angles are random numbers made in your browser, not a real gait.</figcaption>
+  </figure>
+
+  <h2>5. What was measured</h2>
+  <p>The paper's locomotion test compares the same walking policy trained with and without mirroring, from scratch, on five random seeds each, on flat ground. It reports that mirrored training raised the score earlier, to a higher level and with less spread between seeds. After 5 x 10<sup>8</sup> simulated steps, with randomisation and noise off and a 0.5 m/s forward command, the left-right differences fell as follows.</p>
+  <div id="mirrorBars"></div>
+  <p class="src">Source: paper, Sec. VI-A (simulation). Orange: no mirroring. Green: mirroring.</p>
+  <p>The paper states that the policies were run on the physical robot, and shows walking, human tracking and standing up from face-down. It gives no table of hardware speeds or success rates. The phone tests are a CPU-load table. Pick a phone:</p>
+  <figure class="fig" id="phoneFig">
+    <div class="ctl"><label>Phone <select id="phoneSel"></select></label></div>
+    <div id="phoneBars"></div>
+    <figcaption>Table IX of the paper: percent CPU use while each function runs. A cross in the paper means that ARCore SLAM does not run on that phone.</figcaption>
+  </figure>
+  <p>The paper compares PhoneBot with five other small research humanoids:</p>
+  <div class="tw"><table id="compareTable"></table></div>
+  <p class="src">Source: paper, Table I. The price of PhoneBot excludes the phone.</p>
+  <p>An independent author has since rebuilt the training in simulation, without the authors' code, and published it as an unofficial project. It reports, in its own tests of push recovery, that random 0.6 m/s pushes made the robot fall 84% of the time at the start and 28% after seven policy versions. These are one person's simulation results, not the authors' and not on a real robot.</p>
+  <div id="pushBars"></div>
+
+  <h2>6. Limits and open questions</h2>
+  <ul>
+    <li>The authors say the platform has no arms, and the locomotion policies were trained on flat terrain.</li>
+    <li>They say the limited torque of the low-cost servos constrains payload and dynamic motion.</li>
+    <li>Spoken dialogue uses an external laptop backend; the authors name running a language model on the phone as future work.</li>
+    <li>The paper gives no hardware speed or success rate; the walking evidence on the robot is a demonstration figure. The independent reimplementation lists a real-servo test and a robot deployment as not yet done.</li>
+    <li>The training curves are simulation results. How much of the walk survives on the floor depends on how well the servo model matches the hardware.</li>
+  </ul>
+
+  <h2>7. Try it</h2>
+  <p><a class="cta" href="../phonebot-playground/index.html">Open the playground</a></p>
+
+  <h2>8. Sources and licences</h2>
+  <ul id="sourceList"></ul>
+  <p class="src">This page's own text, code and drawings are this site's. Numbers were read on 7 December 2026.</p>
+</article>
+<script type="module" src="main.js"></script>
+</body>
+</html>

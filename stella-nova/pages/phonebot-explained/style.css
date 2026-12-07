@@ -1,0 +1,67 @@
+/* ============================================================================
+   HOW PHONEBOT WORKS  ·  style.css
+   ----------------------------------------------------------------------------
+   GREP MAP
+     grep -n 'TOKENS'    colours
+     grep -n 'ARTICLE'   the text column
+     grep -n 'FIGURES'   figure frames, controls, svg parts
+     grep -n 'TABLES'    tables and bars
+     grep -n 'PHONE'     narrow screens
+   ========================================================================== */
+/* TOKENS */
+:root{--bg:#0a0c12;--panel:#111723;--edge:rgba(150,200,255,.16);--ink:#eef3fb;--text:#c3d0e0;--dim:#8394ae;--blue:#96c8ff;--good:#86dc7c;--bad:#ff9a62;--gold:#f2c76b}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--text);font:16px/1.62 var(--sci-sans,Inter,system-ui,sans-serif);overflow-x:hidden}
+body{margin:0}
+a{color:var(--blue)}
+code{font:.88em var(--sci-mono,ui-monospace,Menlo,monospace);color:var(--ink)}
+
+/* ARTICLE */
+.article{max-width:780px;margin:0 auto;padding:30px clamp(16px,4vw,28px) 70px}
+h1{font:600 2.15rem/1.15 var(--sci-serif,Georgia,serif);color:var(--ink);margin:.2em 0 .3em}
+h2{font:600 1.5rem/1.2 var(--sci-serif,Georgia,serif);color:var(--ink);margin:2.3em 0 .5em}
+.lede{font-size:1.1rem}
+.kicker{color:var(--dim);font-size:.9rem;margin:0}
+.note{border-left:3px solid var(--edge);padding:2px 0 2px 14px;color:var(--dim);font-size:.93rem}
+.cta{display:inline-block;margin:6px 12px 6px 0;padding:9px 16px;border:1px solid #3d6ea8;border-radius:999px;background:#1c3a63;color:var(--ink);text-decoration:none;min-height:44px;line-height:24px}
+.cta.quiet{background:none;border-color:var(--edge)}
+ul{padding-left:1.2em}
+li{margin:.25em 0}
+
+/* FIGURES */
+.fig{margin:1.4em 0;padding:14px;background:var(--panel);border:1px solid var(--edge);border-radius:12px}
+.fig svg{display:block;width:100%;height:auto;touch-action:manipulation}
+.fig figcaption{color:var(--dim);font-size:.88rem;margin-top:8px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:8px 0}
+.ctl label{display:flex;align-items:center;gap:8px;color:var(--text);font-size:.92rem;min-height:40px}
+.ctl input[type=range]{min-width:150px;flex:1;min-height:40px;accent-color:#6aa8ff}
+button,.btn{font:inherit;color:var(--ink);background:#1c2a44;border:1px solid #3d6ea8;border-radius:8px;min-height:40px;padding:6px 14px;cursor:pointer;touch-action:manipulation}
+button[aria-pressed=true],button.on{background:#2a5a99;border-color:#8cc0ff}
+.read{min-height:3.2em;color:var(--ink);font-size:.95rem;margin:6px 0 0}
+.read b{color:var(--gold);font-weight:600}
+.ax{stroke:#44526b;stroke-width:1}
+.tick{fill:var(--dim);font:11px var(--sci-sans,Inter,sans-serif)}
+.lab{fill:var(--text);font:12px var(--sci-sans,Inter,sans-serif)}
+.joint{fill:#27456f;stroke:#96c8ff;stroke-width:1.5;cursor:pointer}
+.joint:hover,.joint.sel{fill:#f2c76b;stroke:#fff}
+.joint.t{fill:#4a2f6b;stroke:#d3a8ff}
+.body{fill:#182237;stroke:#4a6385;stroke-width:1.5}
+.step{display:block;width:100%;text-align:left;margin:4px 0}
+.node{fill:#182237;stroke:#4a6385;stroke-width:1.5}
+.node.on{fill:#2a5a99;stroke:#8cc0ff}
+
+/* TABLES */
+table{border-collapse:collapse;width:100%;font-size:.9rem;margin:.6em 0}
+th,td{padding:6px 8px;border-bottom:1px solid var(--edge);text-align:left;vertical-align:top}
+th{color:var(--ink);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tw{overflow-x:auto}
+.bar{display:grid;grid-template-columns:minmax(110px,34%) 1fr 64px;gap:4px 10px;align-items:center;margin:6px 0;font-size:.88rem}
+.bar .track{height:14px;background:#0d1320;border-radius:7px;position:relative;overflow:hidden}
+.bar .fill{position:absolute;left:0;top:0;bottom:0;border-radius:7px}
+.fill.a{background:#ff9a62}.fill.b{background:#86dc7c}.fill.c{background:#6aa8ff}
+.src{color:var(--dim);font-size:.85rem}
+
+/* PHONE */
+@media(max-width:560px){h1{font-size:1.75rem}.bar{grid-template-columns:1fr 64px}.bar>span:first-child{grid-column:1/-1}}
