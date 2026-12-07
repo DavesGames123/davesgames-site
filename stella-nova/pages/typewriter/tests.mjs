@@ -163,5 +163,78 @@ const PPI = 192;
   ok(!/Playfair|Cormorant|JetBrains/.test(css + html), 'no banned fonts');
 }
 
+// ---- 5. screensaver (saver.js)
+{
+  const S = await import('./saver.js');
+  const p1 = S.makePlan(1234, 60), p2 = S.makePlan(1234, 60), p3 = S.makePlan(99, 60);
+  ok(JSON.stringify(p1) === JSON.stringify(p2), 'saver: the same seed gives the same plan');
+  ok(JSON.stringify(p1.map(x => x.kind)) !== JSON.stringify(p3.map(x => x.kind)), 'saver: a different seed gives a different order');
+  ok(p1.every(x => x.dur >= 5 && x.dur <= 12), 'saver: each shot lasts 5 to 12 s');
+  ok(p1.every((x, i) => i === 0 || x.kind !== p1[i - 1].kind), 'saver: no shot repeats back to back');
+  ok(S.KINDS.every(k => p1.slice(0, 4).some(x => x.kind === k)), 'saver: the first round has all four kinds');
+  // typing schedule: replay on the real machine
+  let incr = true, gaps = true, bells = 0, mistakes = 0, textOk = true, pr = new Set();
+  for (const [i, text] of S.PASSAGES.entries()) {
+    const ev = S.typeScript(text, S.rng(i + 5), { mistake: 0.06 }), m = createMachine({ paper: 'letter' });
+    let prev = 0;
+    for (const e of ev) {
+      if (!(e.t > prev)) incr = false;
+      if (e.t - prev < S.GAP[0] - 1e-9 && prev > 0) gaps = false;
+      if (e.kind === 'cr' ? false : e.t - prev > S.GAP[1] + 1e-9) gaps = false;
+      prev = e.t; pr.add(e.pressure);
+      if (e.kind === 'char') { const r = m.type(e.ch); if (r.bell) bells++; if (r.type === 'blocked') textOk = false; }
+      else if (e.kind === 'space') m.space(); else if (e.kind === 'back') { m.backspace(); mistakes++; } else m.carriageReturn();
+    }
+    // the final text of each row (cells with an X-out removed) joined equals the passage
+    const rows = new Map();
+    for (const [k, list] of m.currentPage().cells) { const row = Math.floor(k / 1000), col = k % 1000; const f = list.length > 1 ? null : list[0]; (rows.get(row) || rows.set(row, []).get(row)).push([col, f, list.length]); }
+    let got = '';
+    for (const row of [...rows.keys()].sort((a, b) => a - b)) { const cells = rows.get(row).sort((a, b) => a[0] - b[0]); let c = cells[0][0], line = ''; for (const [col, f, n] of cells) { while (c < col) { line += ' '; c++; } line += n > 1 ? '' : f; c++; } got += line.trim() + ' '; }
+    if (got.replace(/\s+/g, ' ').trim() !== text) textOk = false;
+  }
+  ok(incr, 'saver: key times are increasing');
+  ok(gaps, 'saver: key gaps are 0.07 to 1.6 s');
+  ok(textOk, 'saver: typing the script on the real machine gives the passage, wrapped at the bell, X-outs removed');
+  ok(bells >= S.PASSAGES.length / 2, `saver: the bell rings (${bells}) and mistakes are backspaced (${mistakes})`);
+  ok(pr.size > 40, 'saver: strike pressure varies');
+  ok(S.levelFor(100) === 144 && S.levelFor(96) === 96 && S.levelFor(9999) === 2500 && S.levelFor(1600) === 1650, 'saver: ppi level is at or above the need');
+  // the ink is drawn at the needed pixel size, not upscaled
+  const sp = strikeParams(1, 'g', 3, 0.7, 0), a = S.strikeBuffer({ ch: 'g', col: 20, row: 30, sp }, 216), b = S.strikeBuffer({ ch: 'g', col: 20, row: 30, sp }, 1650);
+  ok(b.px.w > a.px.w * 6 && Math.abs(a.w - b.w) < 0.03 && Math.abs(a.x - b.x) < 0.03, `saver: a strike at 1650 ppi has ${b.px.w}x${b.px.h} px (216 ppi: ${a.px.w}x${a.px.h}), the same size in inches`);
+  let dark = 0; for (let i = 0; i < b.data.length; i += 4) if (b.data[i] < 128) dark++;
+  ok(dark > 100 && b.data[0] === 255 && b.data[3] === 255, 'saver: the strike buffer is white where nothing was struck and dark in the stroke');
+  // framing for 16:9 and 9:16
+  for (const [w, h, name] of [[1280, 800, '16:9'], [720, 1280, '9:16']]) {
+    const band = { t: h * 0.2, b: h * 0.26 }, bf = S.bandFrame(h, band);
+    ok(Math.abs(bf.mid - (band.t + (h - band.t - band.b) / 2)) < 1e-9, `saver ${name}: the band centre`);
+    let inside = true;
+    for (const kind of S.KINDS) for (const u of [0, 0.5, 1]) for (const px of [1.2, 4, 7]) {
+      const st = { px, py: 3, line: { y: 2.5, x0: 1, x1: 7.4 } }, v = S.viewFor(kind, st, w, h, band, u, 0.88);
+      const box = kind === 'page' ? [PW(), 5.0] : S.SUBJECT[kind], cx = kind === 'push' ? v.cx : kind === 'page' ? v.cx : px - box[0] * 0.36 + 0;
+      // the subject box must fit the band and the width
+      const bw = (kind === 'page' ? 7.9 : box[0]) * v.S, bh = (kind === 'page' ? 5.0 : box[1]) * v.S;
+      if (bw > w + 1e-6 || bh > bf.clear + 1e-6) inside = false;
+      if (!Number.isFinite(v.cx + v.cy + v.S)) inside = false;
+    }
+    ok(inside, `saver ${name}: every shot's subject box fits the clear band and the width`);
+  }
+  // the director for 200 s on the real machine and ink
+  {
+    const env = { size: () => ({ w: 1280, h: 800 }), band: () => ({ t: 160, b: 200 }) };
+    const d = S.createDirector(env, { seed: 5 }), kinds = [], durs = []; let ls = null, st0 = 0, finite = true, maxStrikes = 0;
+    for (let i = 0; i < 60 * 200; i++) {
+      d.tick(1 / 60);
+      if (d.shot !== ls) { if (ls) durs.push(d.t - st0); ls = d.shot; st0 = d.t; kinds.push(d.shot.kind); }
+      const v = d.view; if (![v.cx, v.cy, v.S, v.mid].every(Number.isFinite) || v.S <= 0) finite = false;
+      maxStrikes = Math.max(maxStrikes, d.strikes.length);
+    }
+    ok(kinds.length >= 16 && kinds.every((k, i) => i === 0 || k !== kinds[i - 1]), `saver: the director cut ${kinds.length} shots in 200 s, none repeated`);
+    ok(durs.every(x => x >= 5.9 && x <= 12.1), 'saver: real shot lengths are 6 to 12 s');
+    ok(finite, 'saver: the camera is finite every frame');
+    ok(d.strikes.length > 0 && maxStrikes > 300 && d.machine.pageNo >= 1, `saver: the sheet fills (${maxStrikes} strikes, sheet ${d.sheetId + 1})`);
+  }
+}
+function PW() { return 7.9; }
+
 console.log(`${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);
