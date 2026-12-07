@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>PenGPT Page Writer — Stella Nova · davesgames.io</title>
+<meta name="description" content="Type a page of text and watch PenGPT, a 6 MB transformer by Sam Greydanus, write it by hand in any of 1,192 hands. The model runs in your browser. Save the page as SVG or PNG, or print it.">
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   PENGPT PAGE WRITER  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   The showcase page for PenGPT (Sam Greydanus, 2026, Apache-2.0,
+   github.com/greydanus/pengpt). The visitor types text, and the handwriting
+   model writes it on ruled sheets of paper: lines, margins, paragraphs and
+   page breaks. The model runs in a worker on the device. No GPU is used.
+
+   FILES
+     worker.js   the model: vendor/pengpt@1f53c20e/pen.js + hand.npz
+     layout.js   words of ink onto sheets (no DOM)
+     main.js     controls, the sheets, the pen animation, save and print
+     style.css   the desk, the panel, the phone layout, the print layout
+     tests.mjs   node tests: layout, vendor pins, the model on a short text
+
+   IDS that main.js binds to
+     #text #preset #hand #another #loose #lines #wander #speed #paper #size
+     #ink #nib #follow #rewrite #pause #saveSvg #savePng #print #status
+     #desk #wait #waitBar #waitText
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<link rel="stylesheet" href="style.css">
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>PenGPT Page Writer</h1>
+    <p class="sub">A 6 MB transformer writes your page by hand, one pen stroke at a time, on your device.</p>
+  </div>
+  <nav class="links">
+    <a href="../pengpt-explained/index.html">How it works</a>
+    <a href="https://github.com/greydanus/pengpt" target="_blank" rel="noopener">PenGPT source</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <section class="panel" aria-label="Controls">
+    <label class="field wide" for="text">Your text
+      <textarea id="text" rows="9" spellcheck="true" placeholder="Type or paste the text for the page"></textarea>
+    </label>
+    <label class="field wide" for="preset">Start from
+      <select id="preset"></select>
+    </label>
+
+    <div class="row">
+      <label class="field grow" for="hand">Hand
+        <select id="hand" disabled><option>sam</option></select>
+      </label>
+      <button id="another" type="button" disabled>Another hand</button>
+    </div>
+
+    <label class="field slide" for="loose"><span>Neat</span>
+      <input id="loose" type="range" min="0" max="0.7" step="0.05" value="0.25" aria-label="How loose the writing is">
+      <span>Loose</span></label>
+    <label class="field slide" for="wander"><span>Straight lines</span>
+      <input id="wander" type="range" min="0" max="1" step="0.05" value="0.5" aria-label="How much the lines drift">
+      <span>Drift</span></label>
+    <label class="field slide" for="speed"><span>Slow pen</span>
+      <input id="speed" type="range" min="0" max="6" step="1" value="3" aria-label="Pen speed">
+      <span>Instant</span></label>
+
+    <div class="grid2">
+      <label class="field" for="lines">Writing size
+        <select id="lines">
+          <option value="18">Large (18 lines)</option>
+          <option value="24">Medium (24 lines)</option>
+          <option value="30" selected>Normal (30 lines)</option>
+          <option value="36">Small (36 lines)</option>
+          <option value="44">Tiny (44 lines)</option>
+        </select></label>
+      <label class="field" for="size">Sheet
+        <select id="size"><option value="a4" selected>A4</option><option value="letter">US Letter</option></select></label>
+      <label class="field" for="paper">Paper
+        <select id="paper">
+          <option value="ruled" selected>Ruled</option>
+          <option value="plain">Plain</option>
+          <option value="grid">Squared</option>
+          <option value="dots">Dotted</option>
+          <option value="cream">Cream, ruled</option>
+        </select></label>
+      <label class="field" for="ink">Ink
+        <select id="ink">
+          <option value="hand" selected>The ink of the hand</option>
+          <option value="#1a237e">Blue</option>
+          <option value="#1d1d1f">Black</option>
+          <option value="#8a1c1c">Red</option>
+          <option value="#1b4332">Green</option>
+          <option value="#5b5f66">Pencil</option>
+        </select></label>
+    </div>
+    <label class="field slide" for="nib"><span>Fine nib</span>
+      <input id="nib" type="range" min="0.6" max="2" step="0.1" value="1" aria-label="Pen width">
+      <span>Broad</span></label>
+    <label class="check"><input id="follow" type="checkbox" checked> Follow the pen</label>
+
+    <div class="buttons">
+      <button id="rewrite" type="button" class="primary" disabled>Write it again</button>
+      <button id="pause" type="button" disabled>Pause</button>
+      <button id="saveSvg" type="button" disabled>Save SVG</button>
+      <button id="savePng" type="button" disabled>Save PNG</button>
+      <button id="print" type="button" disabled>Print</button>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite">Loading the model.</p>
+  </section>
+
+  <section class="desk" id="desk" aria-label="The written pages">
+    <div id="wait" class="wait">
+      <p id="waitText">Downloading the handwriting model (5.8 MB)</p>
+      <div class="bar"><i id="waitBar"></i></div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>The model, its sampler and its weights are <a href="https://github.com/greydanus/pengpt" target="_blank" rel="noopener">PenGPT</a> by Sam Greydanus (2026), used under the Apache License 2.0. This site hosts a copy at commit <code>1f53c20e</code>. The page layout, the paper and this page are by Dave. Nothing that you type leaves your device.</p>
+  <p>The sample texts are in the public domain: Lincoln, the Gettysburg Address (1863); Homer, the Iliad, translated by Samuel Butler (1898); Austen, Pride and Prejudice (1813); Shakespeare, Sonnet 18 (1609).</p>
+</footer>
+<script type="module" src="main.js"></script>
+</body>
+</html>
