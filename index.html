@@ -28,8 +28,11 @@
 // The shell registers it too (stella-nova/lib/offline.js). Not on file://.
 // Local servers (localhost, 127.0.0.1) do not register it: see lib/offline.js.
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
-location.replace('/stella-nova/' + location.hash);
+// The hash is the page: /#blackhole opens /stella-nova/#blackhole. The meta
+// refresh is for a browser with no script only. Outside noscript, the meta
+// refresh started a second navigation with no hash, and the home page opened.
+location.replace('/stella-nova/' + location.search + location.hash);
 </script>
-<meta http-equiv="refresh" content="0;url=/stella-nova/">
+<noscript><meta http-equiv="refresh" content="0;url=/stella-nova/"></noscript>
 </head>
 </html>

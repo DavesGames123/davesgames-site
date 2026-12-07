@@ -259,6 +259,7 @@ body.sb-collapsed #tb-wishlist{display:inline-flex}
 <script src="lib/stats-beacon.js"></script>
 <!-- share: the Share button (#tb-share) and window.snShare, the share URL /stella-nova/<key>/ -->
 <script src="lib/share-url.js"></script>
+<script src="lib/link-resolve.js"></script>
 <script>
 /* ── nav ──────────────────────────────────────────────────────────────
    lib/nav-data.js is the one page registry. buildNav writes the sidebar
@@ -349,7 +350,19 @@ function mountTab(id){var wrap=document.getElementById('frame-wrap');var iframe=
 function doSwap(){swapBusy=true;var wrap=document.getElementById('frame-wrap');var olds=Array.prototype.slice.call(wrap.querySelectorAll('iframe'));var done=false;var go=function(){if(done)return;done=true;wrap.innerHTML='';var mount=function(){var q=SWAP_QUIET_MS-(Date.now()-swapLastClick);if(swapBurst&&q>0){setTimeout(mount,q);return}swapBurst=false;var id=pendingTab;pendingTab=null;mountTab(id);setTimeout(function(){swapBusy=false;if(pendingTab!==null)doSwap()},SWAP_SETTLE_MS)};mount()};if(!olds.length){go();return}var left=olds.length;olds.forEach(function(f){f.style.visibility='hidden';releaseFrame(f);f.addEventListener('load',function(){if(--left===0)go()},{once:true});try{f.contentWindow.location.replace('about:blank')}catch(e){try{f.src='about:blank'}catch(e2){if(--left===0)go()}}});setTimeout(go,SWAP_UNLOAD_MS)}
 function switchTab(id,sub,mode){if(!PAGES[id])id='home';sub=sub||'';markTab(id);activeTab=id;activeSub=sub;closeSidebar();setHistory(tabHash(id,sub),mode||'push');swapLastClick=Date.now();if(swapBusy)swapBurst=true;pendingTab=id;if(!swapBusy)doSwap()}
 window.switchTab=switchTab;
-function routeFromHash(){var r=parseShellHash(location.hash);if(!PAGES[r.id])r={id:'home',sub:''};var f=currentFrame();if(r.id===activeTab&&f&&!swapBusy&&pendingTab===null){if(r.sub===activeSub)return;activeSub=r.sub;try{var w=f.contentWindow;w.location.replace(w.location.href.split('#')[0]+'#'+r.sub)}catch(e){switchTab(r.id,r.sub,'none')}return}switchTab(r.id,r.sub,activeTab===null?'replace':'none')}
+/* A hash that is not an exact key goes through lib/link-resolve.js
+   (#black-hole, #BlackHole, #blackhole?utm=x), and the URL gets the key.
+   A hash that names no page opens home. Such a hash can be a page that is
+   newer than a shell from the offline cache. So the shell keeps the hash in
+   sessionStorage 'sn-want' and asks the service worker to look for an
+   update; lib/offline.js reloads on a new worker, and the first route of
+   the new shell takes the kept hash. It is taken one time only, so a hash
+   that no shell knows cannot cause a loop.
+   grep -n targets: "function wantedHash", "function resolveRoute" */
+var WANT_KEY='sn-want';
+function wantedHash(){var h=null;try{h=sessionStorage.getItem(WANT_KEY);sessionStorage.removeItem(WANT_KEY)}catch(e){}return h}
+function resolveRoute(hash){var r=parseShellHash(hash);if(PAGES[r.id])return r;var k=window.snLink?snLink.resolve(r.id,PAGES,LABELS):null;return k?{id:k,sub:r.sub,fixed:true}:{id:'home',sub:'',lost:r.id!=='home'}}
+function routeFromHash(){var first=activeTab===null;var r=resolveRoute(location.hash);if(first){var want=wantedHash();if(want&&r.id==='home'){var r2=resolveRoute(want);if(r2.id!=='home'){r2.fixed=true;r=r2}}}if(r.lost){try{sessionStorage.setItem(WANT_KEY,location.hash)}catch(e){}try{navigator.serviceWorker.getRegistration().then(function(g){if(g)g.update()}).catch(function(){})}catch(e){}}if(r.fixed)setHistory(tabHash(r.id,r.sub),'replace');var f=currentFrame();if(r.id===activeTab&&f&&!swapBusy&&pendingTab===null){if(r.sub===activeSub)return;activeSub=r.sub;try{var w=f.contentWindow;w.location.replace(w.location.href.split('#')[0]+'#'+r.sub)}catch(e){switchTab(r.id,r.sub,'none')}return}switchTab(r.id,r.sub,first?'replace':'none')}
 window.addEventListener('popstate',routeFromHash);window.addEventListener('hashchange',routeFromHash);routeFromHash();
 /* ── drawer mode ─────────────────────────────────────────────────────────
    drawerMode() is the CSS drawer query. openSidebar opens the drawer,
