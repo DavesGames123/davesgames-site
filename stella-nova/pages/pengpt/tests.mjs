@@ -10,6 +10,8 @@
 //       each word, on the baseline, and the same seed gives the same ink
 //    4. the page: each id that main.js reads is in index.html; hidden rule;
 //       site scripts in order
+//    5. saver.js: the seeded shot plan, the camera maths in 16:9 and 9:16,
+//       and one frame drawn with the real ink on a stub 2D context
 //  --render FILE.svg writes one written page as SVG (the thumbnail source).
 //  Usage: node stella-nova/pages/pengpt/tests.mjs      Exit 1 on any failure.
 // ============================================================================
@@ -19,6 +21,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { clean, parse, geometry, Flow, bounds, strokesOf, pathD, LINE, LONG_WORD } from './layout.js';
 import { TEXTS } from './texts.js';
+import { planShots, makePlan, shotSeconds, layoutPassage, viewOf, followScale, followTarget, fitTarget, penRect, rectOnScreen, springStep, newCam, inkProgress, drawSheet, sheetGeo } from './saver.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const VENDOR = path.resolve(HERE, '../../vendor/pengpt@1f53c20e');
@@ -98,6 +101,51 @@ async function ink(text, writer, t, seed) { const out = []; for await (const p o
   ok(/\[hidden\]\{display:none!important\}/.test(css), 'style.css has the hidden rule');
   ok(/gpu-guard\.js"><\/script>\s*<script src="\.\.\/\.\.\/lib\/wishlist\.js"><\/script>\s*<script src="\.\.\/\.\.\/lib\/stats-beacon\.js">/.test(html), 'site scripts in order');
   ok(fs.existsSync(path.resolve(HERE, '../pengpt-explained/index.html')), 'the "How it works" link has a page');
+}
+
+// ── 5. the screensaver ───────────────────────────────────────────────────
+{
+  const hands = pen.writers.slice(1), A = planShots(1234, 40, hands), B = planShots(1234, 40, hands), C = planShots(98765, 40, hands);
+  ok(JSON.stringify(A) === JSON.stringify(B), 'saver: the same seed gives the same plan');
+  ok(JSON.stringify(A.map((s) => s.hand + s.start)) !== JSON.stringify(C.map((s) => s.hand + s.start)), 'saver: a different seed gives a different order');
+  ok(A.every((s) => s.seconds >= 5 && s.seconds <= 12) && planShots(5, 60, hands, 0).concat(planShots(5, 60, hands, 1)).every((s) => s.seconds >= 5 && s.seconds <= 12), 'saver: each shot lasts 5 to 12 s (calm 0 and 1 too)');
+  ok(A.every((s, i) => !i || (s.hand !== A[i - 1].hand && s.textId !== A[i - 1].textId && s.passage !== A[i - 1].passage)), 'saver: no shot repeats the one before (hand, text, passage)');
+  ok(new Set(A.map((s) => s.hand)).size >= 20 && new Set(A.map((s) => s.textId)).size === TEXTS.length, 'saver: many hands and every text in 40 shots (' + new Set(A.map((s) => s.hand)).size + ' hands)');
+  ok(A.every((s) => { const n = parse(s.passage).words.length; return n >= 7 && n <= 18 && n === s.words; }), 'saver: a passage has 7 to 18 words');
+  ok(A.every((s) => TEXTS.find((t) => t.id === s.textId) && parse(TEXTS.find((t) => t.id === s.textId).text).words.join(' ').includes(parse(s.passage).words.join(' '))), 'saver: each passage is a run of words of its public domain text');
+  ok(A.some((s) => s.kind === 'pull') && A.some((s) => s.kind === 'follow'), 'saver: both pull-back and follow shots');
+  ok(makePlan(1, ['sam']).next().hand === 'sam' && planShots(1, 3, ['sam']).length === 3, 'saver: one hand only still plans');
+
+  // The camera: the pen line and the pulled-back ink stay inside the clear band.
+  const pts = (await ink(parse(A[0].passage).words.join(' '), A[0].hand, A[0].temperature, A[0].seed));
+  const frames = [[1280, 800, { t: 190, b: 330 }], [720, 1280, { t: 250, b: 380 }], [1280, 800, null], [720, 1280, null], [1920, 1080, { t: 260, b: 400 }]];
+  for (const [W, H, band] of frames) {
+    const v = viewOf(W, H, band), L = layoutPassage(A[0].passage, pts, W / H, A[0].seed), tag = `${W}x${H}${band ? '' : ' no plate'}`;
+    let worst = 0, inband = true;
+    for (let n = 0; n <= L.total; n += Math.max(1, Math.floor(L.total / 40))) {
+      const tip = inkProgress(L, n).tip, tg = followTarget(tip, v, 1.1), r = rectOnScreen(tg, v, penRect(tip));
+      inband = inband && r.y0 >= v.t - 1e-6 && r.y1 <= H - v.b + 1e-6 && Math.abs((r.y0 + r.y1) / 2 - v.mid) < 1e-6;
+      worst = Math.max(worst, (r.y1 - r.y0) / v.bh);
+    }
+    ok(inband && worst <= 0.62, `saver camera ${tag}: the pen line sits in the band (${(worst * 100).toFixed(0)}% of it)`);
+    const fit = fitTarget(L.box, v, followScale(v, 1.1)), r = rectOnScreen(fit, v, L.box);
+    ok(r.y0 >= v.t - 1e-6 && r.y1 <= H - v.b + 1e-6 && r.x0 >= 0 && r.x1 <= W, `saver camera ${tag}: all the ink sits in the band (y ${r.y0.toFixed(0)} to ${r.y1.toFixed(0)}, band ${v.t.toFixed(0)} to ${(H - v.b).toFixed(0)})`);
+    ok(fit.s <= followScale(v, 1.1) + 1e-9 && followScale(v, 1) * 0.55 * 1.1 > 8, `saver camera ${tag}: pull-back is never closer than follow; the text is large enough to read`);
+  }
+  // The spring: no overshoot, no jump.
+  const cam = newCam({ x: 0, y: 0, s: 100 }), tgt = { x: 5, y: 2, s: 150 };
+  let maxX = 0, maxStep = 0, px = 0;
+  for (let i = 0; i < 400; i++) { springStep(cam, tgt, 1 / 60); maxX = Math.max(maxX, cam.x); maxStep = Math.max(maxStep, Math.abs(cam.x - px)); px = cam.x; }
+  ok(maxX <= 5.0001 && Math.abs(cam.x - 5) < 0.01 && Math.abs(cam.s - 150) < 0.5 && maxStep < 0.1, 'saver spring: arrives with no overshoot and no jump');
+
+  // One frame, drawn with the real ink on a stub context.
+  const L = layoutPassage(A[0].passage, pts, 1280 / 800, A[0].seed), calls = {};
+  const g = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...a) => { calls[k] = (calls[k] || 0) + 1; }), set: (t, k, v) => { t[k] = v; return true; } });
+  const v = viewOf(1280, 800, { t: 190, b: 330 }), cam2 = newCam(followTarget(inkProgress(L, L.total / 2).tip, v, 1));
+  const shot = { layout: L, paper: A[0].paper, ink: A[0].ink }, half = drawSheet(g, shot, cam2, v, L.total / 2), moves = calls.moveTo || 0;
+  const full = drawSheet(g, shot, cam2, v, L.total);
+  ok(L.strokes.length > 5 && L.total > 500 && half.full < full.full && (calls.moveTo || 0) > moves && calls.lineTo > L.total / 3, `saver draw: ${L.strokes.length} strokes, ${L.total} points drawn as vectors; half the ink then all of it`);
+  ok(sheetGeo(1.6).W > sheetGeo(0.56).W && L.geo.H > L.geo.top && L.geo.nLines >= 2, 'saver layout: a narrower sheet in a portrait frame; the lines of the passage');
 }
 
 // ── render ───────────────────────────────────────────────────────────────

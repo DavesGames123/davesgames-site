@@ -19,9 +19,11 @@
 //    pen animation ........ "function frame"
 //    sheet and rules ...... "function sheetFor"
 //    save and print ....... "function svgFile"
+//    screensaver hold ..... "installSaver" (saver.js is the hook; `hold` and `held` stop the page run)
 // ============================================================================
 import { parse, geometry, Flow, strokesOf, pathD } from './layout.js';
 import { TEXTS } from './texts.js';
+import { installSaver } from './saver.js';
 
 const $ = (id) => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
@@ -35,6 +37,14 @@ const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'modu
 let ready = false, fast = false, run = 0, seed = 0, busy = false, paused = false, timer = 0, last = 0, lastFollow = 0;
 let parsed = { words: [], brk: [] }, geo = geometry(), flow = null;
 let shown = [], before = [], queue = [], sheets = [], t0 = 0;
+// The screensaver (saver.js) uses the same worker. While it runs, the page does not
+// start a model run (write() is held); release() runs the page again if it was cut off.
+let hold = false, held = false, writers = [];
+installSaver({
+  worker, ready: () => ready, writers: () => writers,
+  hold() { hold = true; held = busy; if (busy) { busy = false; worker.postMessage({ cancel: true }); } },
+  release() { hold = false; if (held) { held = false; write(); } },
+});
 
 // ── ink ────────────────────────────────────────────────────────────────────
 // Each hand has an ink of its own: a hash of its name along six inks.
@@ -132,7 +142,7 @@ function reflow() {
 function frame(now) {
   const ms = Math.min(now - last, 100), speed = SPEEDS[+$('speed').value];
   last = now;
-  let budget = paused ? 0 : speed === Infinity ? Infinity : Math.max(1, Math.round(ms * speed));
+  let budget = paused || hold ? 0 : speed === Infinity ? Infinity : Math.max(1, Math.round(ms * speed));
   let tip = null;
   while (budget > 0 && queue.length) {
     const s = queue[0], take = Math.min(budget, s.stroke.length - s.n);
@@ -179,6 +189,7 @@ function setPause(on) {
 
 function write() {
   if (!ready) return;
+  if (hold) { held = true; return; }
   clearTimeout(timer);
   setPause(false);
   parsed = parse(el.text.value);
@@ -202,8 +213,10 @@ worker.onmessage = ({ data: m }) => {
     $('waitBar').style.width = Math.round(100 * m.progress.got / m.progress.total) + '%';
     return;
   }
+  if (m.id >= 1e6) return;                       // a job of the screensaver
   if (m.ready) {
     ready = true;
+    writers = m.ready.writers;
     fast = m.ready.fast;
     $('wait').hidden = true;
     el.hand.replaceChildren();
