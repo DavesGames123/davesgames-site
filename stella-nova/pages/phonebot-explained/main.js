@@ -11,8 +11,10 @@
 //    servo .......... "function servoFig"
 //    mirror ......... "function mirrorFig"
 //    tables, bars ... "function bars"  "function tables"
+//    screensaver .... import './saver.js'  (the hook lives there)
 // ============================================================================
 import { JOINTS, SERVO, TRAIN, RESULTS, PHONES, COMPARE, UNOFFICIAL, SOURCES } from './data.js';
+import './saver.js';                // the screensaver hook (window.snSaver): canvas versions of these figures
 import { rng, torqueLimit, servoTorque, scaledServo, curve, mirror, sampleCommand, isStand, cpuBars } from './logic.js';
 
 const $ = (id) => document.getElementById(id);
