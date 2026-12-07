@@ -128,7 +128,7 @@ A port is a page that runs or translates code that we did not write.
 ## Page table
 
 <!-- PAGES:BEGIN (written by tools/nav-sync.js; do not edit by hand) -->
-257 registered pages in 6 regions and 26 constellations.
+259 registered pages in 6 regions and 26 constellations.
 Columns: Home = how the home page uses the page (shown; search only for the EXCLUDED ports; directory only).
 Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb = thumbs/list.js names the key.
 
@@ -303,6 +303,8 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `universal-joints` | Universal & CV Joints | Engines & Drivetrains > Transmissions & Joints | 3D | Cardan joints, their ripple, and a Rzeppa CV joint. |  | shown | hook, tier 3, default | yes |
 | `pumps` | Positive-Displacement Pumps | Engines & Drivetrains > Pumps | 3D | Gear, vane and Roots pumps move fluid pockets. |  | shown | hook, tier 3, default | yes |
 | `swashplate-pump` | Swashplate Piston Pump | Engines & Drivetrains > Pumps | 3D | An axial piston pump on a tilted swashplate. |  | shown | hook, tier 3, default | yes |
+| `phonebot-playground` | PhoneBot Playground | Linkages & Clockwork > Linkages & Cams | NEW | Drive, push and pose a small phone-driven biped in live MuJoCo physics. |  | shown | no | yes |
+| `phonebot-explained` | How PhoneBot Works | Linkages & Clockwork > Linkages & Cams | NEW | How a $400 humanoid uses a phone as its brain, and how its walk is learned. |  | shown | no | yes |
 | `geneva-cams` | Geneva Drive & Cams | Linkages & Clockwork > Linkages & Cams | 3D | Turn steady rotation into steps: a Geneva drive and a disc cam in 3D. |  | shown | hook, tier 3, default | yes |
 | `linkages` | Linkages | Linkages & Clockwork > Linkages & Cams | 3D | Bars and pins that draw curves, a true straight line, and a walking step. |  | shown | hook, tier 3, default | yes |
 | `spirograph` | Spirograph | Linkages & Clockwork > Linkages & Cams | NEW | Toothed gears draw hypotrochoids and epitrochoids. |  | shown | hook, tier 2, default | yes |
