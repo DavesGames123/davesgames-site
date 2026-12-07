@@ -5,7 +5,9 @@
 //  Covers: key map and typebars, shift characters, stroke order (key lever,
 //  typebar, print, escapement), carriage column after Space / Backspace /
 //  Enter, the margin lock, the margin bell column, the jam rule, the
-//  keyboard event mapping.
+//  keyboard event mapping, and the screensaver (saver.js): the seeded shot
+//  plan, the typing schedule, the framing in 1280x800 and 720x1280, and a
+//  full run of the director on the real Machine.
 //
 //  GREP MAP
 //    keymap ....... "key map"
@@ -13,6 +15,7 @@
 //    carriage ..... "carriage column"
 //    bell ......... "margin bell"
 //    jam .......... "jam rule"
+//    saver ........ "saver"
 // ============================================================================
 import { KEYS, KEY_BY_CODE, EXTRA, NBARS, Machine, T, MAXCOL, BELL_COL, PITCH, charFor, keyFromEvent, strokeAt,
   carriageX, GEO, typebarAngle, timeToP, KIND } from './mechanism.js';
@@ -193,6 +196,93 @@ eq(KIND('KeyA'), 'char', 'kind char'); eq(KIND('Space'), 'space', 'kind space');
   // two keys close together both animate
   const m4 = new Machine(); m4.keyDown('KeyA', 0); m4.keyDown('KeyL', 0.02); m4.step(0.05);
   ok(m4.snapshot().strokes.length === 2 && m4.snapshot().strokes.every(s => s.lev > 0), 'two keys pressed together both move');
+}
+
+// ── saver: plan, typing schedule, framing, director on the real Machine
+{
+  const S = await import('./saver.js');
+  const p1 = S.makePlan(1234, 60), p2 = S.makePlan(1234, 60), p3 = S.makePlan(99, 60);
+  ok(JSON.stringify(p1) === JSON.stringify(p2), 'saver: the same seed gives the same plan');
+  ok(JSON.stringify(p1.map(x => x.kind)) !== JSON.stringify(p3.map(x => x.kind)), 'saver: a different seed gives a different order');
+  ok(new Set([1, 2, 3, 4, 5, 6, 7, 8].map(sd => S.makePlan(sd, 6).map(x => x.kind).join())).size > 4, 'saver: eight seeds give several different first rounds');
+  ok(p1.every(x => x.dur >= 5 && x.dur <= 12), 'saver: each shot lasts 5 to 12 s');
+  ok(p1.every((x, i) => i === 0 || x.kind !== p1[i - 1].kind), 'saver: no shot repeats back to back');
+  ok(S.KINDS.every(k => p1.slice(0, 6).some(x => x.kind === k)), 'saver: the first round shows all six kinds');
+  // typing schedule
+  let incr = true, gapsOk = true, fits = true, mapped = true, endsOk = true;
+  for (const sd of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) for (const x of S.makePlan(sd, 30)) {
+    if (!x.keys.length) { fits = false; continue; }
+    for (let i = 1; i < x.keys.length; i++) {
+      const g = x.keys[i].t - x.keys[i - 1].t;
+      if (!(g > 0)) incr = false;
+      if (g < S.GAP[0] - 1e-9 || g > S.GAP[1] + 1e-9) gapsOk = false;
+    }
+    if (x.keys[0].t < 0.2) gapsOk = false;
+    const last = x.keys[x.keys.length - 1].t;
+    if ((last + 0.4) / x.speed > x.dur + 1e-9) fits = false;                  // the last key and its stroke finish inside the shot
+    if (x.kind === 'return' && x.keys[x.keys.length - 1].code !== 'Enter') endsOk = false;
+    if (x.kind === 'bar' && x.keys.length > 5) endsOk = false;                // one typebar at a time, in slow motion
+    if (x.keys.some(k => !(KEY_BY_CODE[k.code] || EXTRA[k.code]))) mapped = false;
+  }
+  ok(incr, 'saver: key times are increasing');
+  ok(gapsOk, 'saver: key gaps are 0.11 to 0.8 s, the first key comes after the lead');
+  ok(fits, 'saver: the text of a shot fits its duration (machine time / speed)');
+  ok(mapped && endsOk, 'saver: every key exists; the return shot ends with Enter; the bar shot is short');
+  ok(S.PHRASES.every(t => [...t].every(c => S.charKey(c))), 'saver: every phrase character is on the machine');
+  ok(S.makePlan(5, 12).filter(x => x.kind === 'bar').every(x => x.speed < 0.3 && x.iso), 'saver: the bar shot is slow motion with one typebar');
+  // framing: project a sphere through the pose for two frames
+  const fovT = Math.tan(S.FOV * Math.PI / 360);
+  for (const [w, h, name] of [[1280, 800, '16:9'], [720, 1280, '9:16']]) {
+    const band = { t: h * 0.2, b: h * 0.26 };   // a plate: text on top and bottom
+    const bf = S.bandFrame(h, band);
+    ok(Math.abs(bf.dy - (band.b - band.t) / 2) < 1e-9 && bf.clear >= h * 0.3, `saver ${name}: the band frame`);
+    let inside = true, worst = 0;
+    for (const kind of S.KINDS) for (const live of [{ carX: 95, keyX: 0, u: 0 }, { carX: -60, keyX: 120, u: 1 }, { carX: 20, keyX: -110, u: 0.5 }]) {
+      const aim = S.aimOf(kind, live), d = S.fitDistance(aim.r, S.FOV, w, h, bf.clear);
+      for (const az of [-80, 0, 40, 180]) for (const el of [10, 30, 50]) {
+        const pos = S.cameraPose(aim, az, el, d);
+        const f = [aim.c.x - pos.x, aim.c.y - pos.y, aim.c.z - pos.z], fl = Math.hypot(...f);
+        for (let i = 0; i < 90; i++) {
+          // sphere surface points
+          const th = i * 2.399, ph = Math.acos(1 - 2 * (i + 0.5) / 90), q = [aim.c.x + aim.r * Math.sin(ph) * Math.cos(th), aim.c.y + aim.r * Math.cos(ph), aim.c.z + aim.r * Math.sin(ph) * Math.sin(th)];
+          const v = [q[0] - pos.x, q[1] - pos.y, q[2] - pos.z];
+          const fz = (v[0] * f[0] + v[1] * f[1] + v[2] * f[2]) / fl;            // depth along the view axis
+          const up0 = [0, 1, 0], rx = [f[1] * up0[2] - f[2] * up0[1], f[2] * up0[0] - f[0] * up0[2], f[0] * up0[1] - f[1] * up0[0]], rl = Math.hypot(...rx);
+          const R = rx.map(c => c / rl), U = [R[1] * f[2] / fl - R[2] * f[1] / fl, R[2] * f[0] / fl - R[0] * f[2] / fl, R[0] * f[1] / fl - R[1] * f[0] / fl];
+          const sx = (v[0] * R[0] + v[1] * R[1] + v[2] * R[2]) / fz / fovT * (h / 2) + w / 2;
+          const sy = h / 2 - (v[0] * U[0] + v[1] * U[1] + v[2] * U[2]) / fz / fovT * (h / 2) - bf.dy;
+          if (sx < 0 || sx > w || sy < band.t * 0.99 || sy > h - band.b * 1.01) inside = false;
+          worst = Math.max(worst, Math.max(Math.abs(sx - w / 2) / (w / 2), Math.abs(sy - (h / 2 - bf.dy)) / (bf.clear / 2)));
+        }
+      }
+    }
+    ok(inside, `saver ${name}: every shot's subject sphere sits inside the clear band and the width (worst ${worst.toFixed(2)})`);
+  }
+  // the director on the real Machine, no browser: a fake env
+  {
+    let M = new Machine(), cleared = 0, iso = null, ghost = null, sp = 1, cams = 0, camOk = true;
+    const env = { machine: () => M, setMachine: m => { M = m; }, clearPaper: () => { cleared++; }, setIsolate: c => { iso = c; }, setGhost: g => { ghost = g; }, setSpeed: v => { sp = v; },
+      carriageX: () => carriageX(M.pos()), size: () => ({ w: 1280, h: 800 }), setCamera: c => { cams++; if (![c.pos.x, c.pos.y, c.pos.z, c.dy].every(Number.isFinite)) camOk = false; } };
+    const run = S.startSaver(env, { seed: 77 });
+    const plan = S.makePlan(77, 90), kinds = [], printed = [], want = [];
+    let nShots = 0, lastShot = null, shotT = 0, durs = [];
+    for (let i = 0; i < 60 * 150; i++) {
+      const dt = 1 / 60;
+      run.tick(dt); M.step(M.mt + dt * sp);
+      if (run.shot !== lastShot) { if (lastShot) durs.push(shotT); lastShot = run.shot; shotT = 0; kinds.push(run.shot.kind); }
+      shotT += dt;
+      for (const e of M.drain()) if (e.type === 'print') printed.push(e.ch);
+    }
+    ok(kinds.length >= 12, `saver: the director cut ${kinds.length} shots in 150 s`);
+    ok(kinds.every((k, i) => k === plan[i % plan.length].kind), 'saver: the director follows the plan order');
+    ok(durs.every((d, i) => d >= 5.9 && d <= 12.1), 'saver: real shot lengths are 6 to 12 s (' + durs.slice(0, 5).map(d => d.toFixed(1)) + ')');
+    ok(M.jams === 0, 'saver: no typebar jam while typing');
+    ok(printed.length > 150, `saver: the machine printed ${printed.length} characters`);
+    ok(cleared >= 2 && run.resets() >= 2, `saver: the paper was cleared when full (${run.resets()} times)`);
+    ok(M.line <= 26 && M.col < MAXCOL, 'saver: the carriage stays inside the margin stop');
+    ok(camOk && cams > 1000, 'saver: the camera is finite every frame');
+    run.dispose();
+  }
 }
 
 console.log(fails ? `${fails} of ${n} checks FAILED` : `all ${n} checks passed`);
