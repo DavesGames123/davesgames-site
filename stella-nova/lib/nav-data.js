@@ -314,6 +314,7 @@ w.SN_NAV = [
       ["radial-engine", "Radial Engine", "3D"]
     ] },
     { h: "Gears", p: [
+      ["planimeter", "The Planimeter and Green's Theorem", "NEW"],
       ["gear-types", "Gear Types", "3D"],
       ["planetary-gearbox", "Planetary Gearbox", "3D"],
       ["differential", "Differential", "3D"]

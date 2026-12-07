@@ -128,7 +128,7 @@ A port is a page that runs or translates code that we did not write.
 ## Page table
 
 <!-- PAGES:BEGIN (written by tools/nav-sync.js; do not edit by hand) -->
-259 registered pages in 6 regions and 26 constellations.
+260 registered pages in 6 regions and 26 constellations.
 Columns: Home = how the home page uses the page (shown; search only for the EXCLUDED ports; directory only).
 Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb = thumbs/list.js names the key.
 
@@ -253,7 +253,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `basel-problem` | The Basel Problem | Mathematics > Analysis & Primes | MATH | Six proofs that 1 + 1/4 + 1/9 + ... = pi squared over 6. |  | shown | hook, tier 3, default | yes |
 | `riemann-zeta` | Riemann Zeta Function | Mathematics > Analysis & Primes | MATH | The zeta function in the complex plane: colour maps, zeros, Z(t). |  | shown | hook, tier 3, default | yes |
 | `zeta-and-primes` | How Zeta Knows the Primes | Mathematics > Analysis & Primes | MATH | From the Euler product to the explicit formula: zeros make primes. |  | shown | hook, tier 3, default | yes |
-| `blast-scaling` | Dimensional Analysis: The Blast Wave | Mathematics > Geometry & Tensors | NEW | How units alone give the energy of a point explosion: E is about rho R^5 / t^2. |  | shown | no | yes |
+| `blast-scaling` | Dimensional Analysis: The Blast Wave | Mathematics > Geometry & Tensors | NEW | How units alone give the energy of a point explosion: E is about rho R^5 / t^2. |  | shown | hook, tier 4, default | yes |
 | `hopf-fibration` | Hopf Fibration | Mathematics > Geometry & Tensors | GPU | The 3-sphere as linked circles, in 3D. |  | shown | hook, tier 4, default | yes |
 | `tensor-calculus` | Tensor Calculus | Mathematics > Geometry & Tensors | 3D | Tensor calculus in three linked views: the index equation, a 3D picture and its Penrose diagram, played step by step. |  | shown | hook, tier 4, default | yes |
 | `sudoku-geometry` | Sudoku Geometry | Mathematics > Geometry & Tensors | MATH | The Phistomefel ring and the set theory under every sudoku. |  | shown | hook, tier 3, default | yes |
@@ -289,12 +289,13 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 
 | Key | Title | Constellation > group | Badge | Blurb | Credit | Home | Saver | Thumb |
 |---|---|---|---|---|---|---|---|---|
-| `typewriter-mechanism` | Typewriter Mechanism | Engines & Drivetrains > Engines | 3D | A 3D manual typewriter: press a key and follow the lever, the typebar and the escapement. |  | shown | no | yes |
-| `typewriter` | Typewriter | Engines & Drivetrains > Engines | NEW | Type a page on a manual typewriter, with struck ink, overstrikes and a margin bell. |  | shown | no | yes |
+| `typewriter-mechanism` | Typewriter Mechanism | Engines & Drivetrains > Engines | 3D | A 3D manual typewriter: press a key and follow the lever, the typebar and the escapement. |  | shown | hook, tier 4, default | yes |
+| `typewriter` | Typewriter | Engines & Drivetrains > Engines | NEW | Type a page on a manual typewriter, with struck ink, overstrikes and a margin bell. |  | shown | hook, tier 4, default | yes |
 | `stirling-engine` | Stirling Engine | Engines & Drivetrains > Engines | 3D | A Stirling engine cut open, with a live P-V loop. |  | shown | hook, tier 3, default | yes |
 | `four-stroke-engine` | Four-Stroke Engine | Engines & Drivetrains > Engines | 3D | An inline four, exploded: crank, valves, Otto cycle. |  | shown | hook, tier 3, default | yes |
 | `wankel-engine` | Wankel Rotary Engine | Engines & Drivetrains > Engines | 3D | A Wankel rotor in its epitrochoid, three chambers live. |  | shown | hook, tier 3, default | yes |
 | `radial-engine` | Radial Engine | Engines & Drivetrains > Engines | 3D | A radial aero engine cut away: master and link rods. |  | shown | hook, tier 3, default | yes |
+| `planimeter` | The Planimeter and Green's Theorem | Engines & Drivetrains > Gears | NEW | Trace a shape with a 3D planimeter and see why its wheel reads the area: Green's theorem. |  | shown | hook, tier 4, default | yes |
 | `gear-types` | Gear Types | Engines & Drivetrains > Gears | 3D | Spur, helical, bevel, worm and rack gears in 3D. |  | shown | hook, tier 3, default | yes |
 | `planetary-gearbox` | Planetary Gearbox | Engines & Drivetrains > Gears | 3D | Hold the sun, carrier or ring; then a Simpson set. |  | shown | hook, tier 3, default | yes |
 | `differential` | Differential | Engines & Drivetrains > Gears | 3D | A rear axle opened up: open, clutch and Torsen units. |  | shown | hook, tier 3, default | yes |
@@ -303,8 +304,8 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `universal-joints` | Universal & CV Joints | Engines & Drivetrains > Transmissions & Joints | 3D | Cardan joints, their ripple, and a Rzeppa CV joint. |  | shown | hook, tier 3, default | yes |
 | `pumps` | Positive-Displacement Pumps | Engines & Drivetrains > Pumps | 3D | Gear, vane and Roots pumps move fluid pockets. |  | shown | hook, tier 3, default | yes |
 | `swashplate-pump` | Swashplate Piston Pump | Engines & Drivetrains > Pumps | 3D | An axial piston pump on a tilted swashplate. |  | shown | hook, tier 3, default | yes |
-| `phonebot-playground` | PhoneBot Playground | Linkages & Clockwork > Linkages & Cams | NEW | Drive, push and pose a small phone-driven biped in live MuJoCo physics. |  | shown | no | yes |
-| `phonebot-explained` | How PhoneBot Works | Linkages & Clockwork > Linkages & Cams | NEW | How a $400 humanoid uses a phone as its brain, and how its walk is learned. |  | shown | no | yes |
+| `phonebot-playground` | PhoneBot Playground | Linkages & Clockwork > Linkages & Cams | NEW | Drive, push and pose a small phone-driven biped in live MuJoCo physics. |  | shown | hook, tier 4, default | yes |
+| `phonebot-explained` | How PhoneBot Works | Linkages & Clockwork > Linkages & Cams | NEW | How a $400 humanoid uses a phone as its brain, and how its walk is learned. |  | shown | hook, tier 3, default | yes |
 | `geneva-cams` | Geneva Drive & Cams | Linkages & Clockwork > Linkages & Cams | 3D | Turn steady rotation into steps: a Geneva drive and a disc cam in 3D. |  | shown | hook, tier 3, default | yes |
 | `linkages` | Linkages | Linkages & Clockwork > Linkages & Cams | 3D | Bars and pins that draw curves, a true straight line, and a walking step. |  | shown | hook, tier 3, default | yes |
 | `spirograph` | Spirograph | Linkages & Clockwork > Linkages & Cams | NEW | Toothed gears draw hypotrochoids and epitrochoids. |  | shown | hook, tier 2, default | yes |
@@ -383,7 +384,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `orbs` (pages/presence-orbs) | Presence Orbs | Rendering > Volumes | WGSL | Soft volumetric presence orbs. |  | shown | hook, tier 3, default | yes |
 | `thinking-orbs` | Thinking Orbs | Rendering > Volumes | WGSL | Dot orbs that spin, wave and morph. | thinking-orbs by RareFormLabs (MIT) | search only | no | yes |
 | `voxel` (pages/voxel-flythrough) | Voxel Flythrough | Rendering > Volumes | GPU | Fly through an endless voxel world. |  | shown | hook, tier 2, default | yes |
-| `zigzag-needlepoint` | Zigzag Needlepoint | Generative Art > Pen & Ink | NEW | A live needlepoint canvas and a tool that turns a picture into a stitch chart. | after zigzag by simpsoka (Apache-2.0); independent implementation, no zigzag code | shown | no | yes |
+| `zigzag-needlepoint` | Zigzag Needlepoint | Generative Art > Pen & Ink | NEW | A live needlepoint canvas and a tool that turns a picture into a stitch chart. | after zigzag by simpsoka (Apache-2.0); independent implementation, no zigzag code | shown | hook, tier 4, default | yes |
 | `shan-shui` | Shan Shui | Generative Art > Pen & Ink | SVG | An endless ink landscape scroll, drawn from a seed. | shan-shui-inf by Lingdong Huang (MIT) | search only | no | yes |
 | `fishdraw` | Fishdraw | Generative Art > Pen & Ink | SVG | Pen-line fish, one specimen or a full plate. | fishdraw by Lingdong Huang (MIT) | search only | hook, tier 3, default | yes |
 | `mushrooms` | Mushroom Draw | Generative Art > Pen & Ink | SVG | Procedural mushrooms as pen-plotter lines. |  | shown | hook, tier 3, default | yes |
@@ -411,8 +412,8 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `thread-art` | Thread Art | Studio Tools > Pattern & Print | WGSL | A portrait drawn by one thread from peg to peg. |  | shown | hook, tier 4, default | yes |
 | `halftone` | Halftone | Studio Tools > Pattern & Print | WGSL | Photos as halftone dots and rosettes, in WGSL. | glsl-halftone (MIT) | search only | hook, tier 3, default | yes |
 | `icon-forge` | Icon Forge | Studio Tools > Pattern & Print | NEW | Pick one of 8 icon styles and make a set of 153 icons. Export SVG, sprite, CSS, icon-style.json or React. |  | shown | hook, tier 3, default | yes |
-| `pengpt` | PenGPT Page Writer | Studio Tools > Pattern & Print | NEW | Type a page of text and a 6 MB transformer writes it by hand, in 1,192 hands. | PenGPT model, sampler and weights by Sam Greydanus (Apache-2.0) | shown | no | yes |
-| `pengpt-explained` | How PenGPT Writes | Studio Tools > Pattern & Print | NEW | How a small transformer turns pen strokes into tokens and holds one hand steady over a page. |  | shown | no | yes |
+| `pengpt` | PenGPT Page Writer | Studio Tools > Pattern & Print | NEW | Type a page of text and a 6 MB transformer writes it by hand, in 1,192 hands. | PenGPT model, sampler and weights by Sam Greydanus (Apache-2.0) | shown | hook, tier 4, default | yes |
+| `pengpt-explained` | How PenGPT Writes | Studio Tools > Pattern & Print | NEW | How a small transformer turns pen strokes into tokens and holds one hand steady over a page. |  | shown | hook, tier 4, default | yes |
 | `matlab` (pages/material-studio) | PBR Material Studio | Studio Tools > 3D & Materials | TOOL | Author PBR materials with a live sphere. |  | shown | hook, tier 3, default | yes |
 | `sdf-lab` | SDF Modeller | Studio Tools > 3D & Materials | TOOL | Model with distance fields, Forge style. |  | shown | generic, tier 4 | yes |
 | `bench` (pages/composition-bench) | Composition Bench | Studio Tools > 3D & Materials | NODES | Wire nodes from every table together. |  | shown | generic, tier 4 | yes |
