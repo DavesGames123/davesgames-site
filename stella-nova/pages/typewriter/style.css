@@ -1,0 +1,71 @@
+/* ============================================================================
+   TYPEWRITER  ·  style.css
+   ----------------------------------------------------------------------------
+   GREP MAP
+     grep -n 'TOKENS'   colours       grep -n 'STAGE'  the machine and the hint
+     grep -n 'PANEL'    controls      grep -n 'PHONE'  one column under 900 px
+     grep -n 'PRINT'    one sheet per printed page
+   ========================================================================== */
+/* TOKENS */
+:root{--bg:#0a0c12;--panel:#111723;--edge:rgba(150,200,255,.16);--ink:#eef3fb;--text:#c0cfe0;--dim:#7f91ad;--blue:#96c8ff;--red:#e07b6c;
+  --sans:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--text);font:15px/1.5 var(--sans);overflow-x:hidden}
+body{margin:0;min-height:100vh}
+a{color:var(--blue)}
+button,select{font:inherit}
+
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;padding:20px clamp(12px,3vw,34px) 4px}
+.top h1{margin:0;font-size:1.5rem;font-weight:650;color:var(--ink)}
+.sub{margin:4px 0 0;color:var(--dim);max-width:46em}
+.links{font-size:.92rem}
+.in-frame .top{padding-top:10px}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start;padding:12px clamp(12px,3vw,34px) 28px}
+
+/* STAGE */
+.stage{position:relative;min-width:0;max-width:1000px;width:100%;margin:0 auto}
+#scene{display:block;width:100%;height:340px;border-radius:12px 12px 0 0;background:#121520;touch-action:manipulation;cursor:text}
+#typer{position:absolute;left:0;top:0;width:100%;height:340px;opacity:0;font-size:16px;border:0;padding:0;margin:0;background:transparent;color:transparent;caret-color:transparent;resize:none;outline:none;z-index:2;cursor:text}
+.hint{position:absolute;left:50%;top:104px;transform:translateX(-50%);z-index:3;pointer-events:none;background:rgba(10,12,18,.82);color:var(--ink);padding:8px 16px;border-radius:20px;border:1px solid var(--edge);font-size:.95rem;white-space:nowrap}
+.keywrap{background:linear-gradient(#1b2030,#141722);padding:8px 0 4px;border-left:1px solid var(--edge);border-right:1px solid var(--edge)}
+#keys{display:block;width:100%;height:230px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px;background:#141722;border:1px solid var(--edge);border-top:0;border-radius:0 0 12px 12px}
+.bar button{flex:1 1 90px}
+.status{min-height:1.4em;margin:6px 4px 0;color:var(--dim);font-size:.88rem}
+.status.warn{color:var(--red)}
+
+/* PANEL */
+button,select{background:#1a2233;color:var(--ink);border:1px solid var(--edge);border-radius:8px;padding:9px 12px;min-height:40px;cursor:pointer}
+button:hover,select:hover{border-color:rgba(150,200,255,.4)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button[aria-pressed="true"],.seg button[aria-checked="true"]{background:#24406b;border-color:var(--blue)}
+button.primary{background:#2a4a7c}
+.panel{display:flex;flex-direction:column;gap:12px;padding:16px;background:var(--panel);border:1px solid var(--edge);border-radius:12px}
+.field{display:flex;flex-direction:column;gap:5px;font-size:.8rem;color:var(--dim)}
+.seg{display:flex;gap:0}
+.seg button{flex:1;border-radius:0;margin-left:-1px}
+.seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}
+.seg button:last-child{border-radius:0 8px 8px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{flex:1 1 90px}
+.readout{margin:0;padding:8px 10px;background:#0c1019;border-radius:8px;font:13px ui-monospace,Menlo,Consolas,monospace;color:var(--ink)}
+.notes{margin:0;padding-left:18px;font-size:.82rem;color:var(--dim)}
+.notes li{margin:4px 0}
+
+/* PHONE */
+@media (max-width:900px){
+  .wrap{grid-template-columns:minmax(0,1fr)}
+  #scene,#typer{height:300px}
+  .hint{top:90px}
+  #keys{height:200px}
+}
+
+/* PRINT */
+.print-sheet{display:none}
+@media print{
+  html,body{background:#fff;overflow:visible}
+  body>*:not(.print-sheet){display:none!important}
+  .print-sheet{display:block;width:100%;max-height:100vh;object-fit:contain}
+  @page{margin:0}
+}
