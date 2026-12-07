@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Typewriter — Stella Nova · davesgames.io</title>
+<meta name="description" content="Type on a manual typewriter. Each key is struck through a fabric ribbon onto paper: permanent letters, overstrikes, a bell before the margin, a carriage that moves as you type. Black, red or stencil. Save the page as PNG or print it.">
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   TYPEWRITER  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   A manual typewriter you type on. Our own generic machine, no maker name.
+   Typewriter rules: 10 pitch, 6 lines an inch, permanent letters, Backspace
+   only moves the carriage (so you can overstrike), margin bell and lock,
+   margin release, tab stops, carriage return, a new sheet when the page is
+   full. The ink is built strike by strike (ink.js).
+
+   FILES
+     glyphs.js   the typeface, drawn as strokes (our own, no licence needed)
+     ink.js      the look of one strike: ribbon weave, pressure, wear, paper
+     machine.js  carriage, margins, tabs, bell, lock, page feed, overstrikes
+     sound.js    synthesized clack, thunk, zip, bell
+     main.js     scene drawing, keys, input (keyboard, phone), PNG, print
+     style.css   dark page, controls, phone layout, print layout
+     tests.mjs   node tests
+
+   IDS that main.js binds to
+     #stage #scene #keys #typer #hint #ribbon #spacing #paperSel #newRibbon
+     #newSheet #savePng #print #mute #readout #status #btnShift #btnCaps
+     #btnBack #btnTab #btnReturn #btnRelease #printImg
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<link rel="stylesheet" href="style.css">
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Typewriter</h1>
+    <p class="sub">Click the paper and type. Every letter is struck through a ribbon, and it stays.</p>
+  </div>
+  <nav class="links">
+    <a href="../typewriter-mechanism/index.html">See how the mechanism works</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <section class="stage" id="stage" aria-label="Typewriter">
+    <canvas id="scene" aria-label="A sheet of paper in a typewriter carriage"></canvas>
+    <input id="typer" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="enter" aria-label="Type here: each key is struck on the paper" value="">
+    <div id="hint" class="hint" role="status">Click the paper, then type</div>
+    <div class="keywrap">
+      <canvas id="keys" aria-label="Typewriter keys. Tap or click a key to strike it."></canvas>
+    </div>
+    <div class="bar" role="group" aria-label="Machine keys">
+      <button id="btnShift" type="button" aria-pressed="false">Shift</button>
+      <button id="btnCaps" type="button" aria-pressed="false">Caps lock</button>
+      <button id="btnBack" type="button">Backspace</button>
+      <button id="btnTab" type="button">Tab</button>
+      <button id="btnRelease" type="button">Margin release</button>
+      <button id="btnReturn" type="button" class="primary">Return</button>
+    </div>
+    <p id="status" class="status" aria-live="polite"></p>
+  </section>
+
+  <section class="panel" aria-label="Settings">
+    <div class="field"><span>Ribbon</span>
+      <div class="seg" id="ribbon" role="radiogroup" aria-label="Ribbon">
+        <button type="button" role="radio" aria-checked="true" data-v="black">Black</button>
+        <button type="button" role="radio" aria-checked="false" data-v="red">Red</button>
+        <button type="button" role="radio" aria-checked="false" data-v="stencil">Stencil</button>
+      </div>
+    </div>
+    <div class="field"><span>Line spacing</span>
+      <div class="seg" id="spacing" role="radiogroup" aria-label="Line spacing">
+        <button type="button" role="radio" aria-checked="true" data-v="1">1</button>
+        <button type="button" role="radio" aria-checked="false" data-v="1.5">1.5</button>
+        <button type="button" role="radio" aria-checked="false" data-v="2">2</button>
+      </div>
+    </div>
+    <label class="field" for="paperSel"><span>Paper</span>
+      <select id="paperSel"><option value="letter">US Letter</option><option value="a4">A4</option></select>
+    </label>
+    <div class="row">
+      <button id="newRibbon" type="button">New ribbon</button>
+      <button id="newSheet" type="button">New sheet</button>
+    </div>
+    <div class="row">
+      <button id="savePng" type="button">Save as PNG</button>
+      <button id="print" type="button">Print</button>
+      <button id="mute" type="button" aria-pressed="false">Sound on</button>
+    </div>
+    <p id="readout" class="readout">Sheet 1 · line 1 of 55 · column 1</p>
+    <ul class="notes">
+      <li>Letters are permanent. Backspace only moves the carriage back, so a second letter lands on the first: type x over a word to cross it out.</li>
+      <li>The bell rings 8 columns before the right margin. At the margin the keys lock: press Margin release, or return the carriage.</li>
+      <li>Hard, fast strokes print darker. The ribbon wears as you type; New ribbon renews it.</li>
+      <li>Esc leaves the typewriter so Tab moves between the controls.</li>
+      <li>Nothing you type leaves this device. It is kept in memory only and is gone when you close the page.</li>
+    </ul>
+  </section>
+</main>
+<img id="printImg" class="print-sheet" alt="The typed sheet">
+<script type="module" src="main.js"></script>
+</body>
+</html>
