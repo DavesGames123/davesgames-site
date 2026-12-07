@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>How PenGPT Writes — Stella Nova · davesgames.io</title>
+<meta name="description" content="An explainer of PenGPT (Sam Greydanus, 2026): how a 6 MB transformer turns pen strokes into tokens, writes in 1,192 hands and holds one hand steady over a page. With live figures that run the real model in your browser.">
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   HOW PENGPT WRITES  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   The research page for PenGPT (Sam Greydanus, 2026, Apache-2.0). It explains
+   the handwriting model: the stroke tokenizer, the decoder, what the model is
+   told, how long text is written, and what the paper's ablations found. The
+   figures run the real model through ../pengpt/worker.js. The showcase page
+   is ../pengpt. No GPU is used.
+
+   FILES
+     tokens.js   the tokenizer: grid walk, BPE merges, token geometry (no DOM)
+     data.js     each number that the page quotes, with its source
+     main.js     the figures
+     style.css   the article and the figures
+     tests.mjs   node tests: tokenizer against upstream fixtures and against
+                 the model, data against the weights, page ids
+     walk-fixtures.json   strokes and the tokens that the upstream numpy code
+                 gives for them
+
+   FIGURES  (ids that main.js binds to)
+     #heroFig    one line written by the model
+     #tokFig     a word as tokens: #tokText #tokWrite #tokDraw #tokMerges
+                 #tokStep #tokPlay #tokRead
+     #vocabFig   the 512 learned tokens: #vocabRead
+     #handsFig   one phrase in six hands: #handsText #handsShuffle
+     #blendFig   between two hands: #blendA #blendB
+     #tempFig    neat to loose
+     #ablFig     the ablation bars
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+</head>
+<body>
+<article class="article">
+  <p class="kicker">Research explainer · PenGPT, Sam Greydanus, 2026</p>
+  <h1>How PenGPT writes</h1>
+  <p class="lede">PenGPT is a small transformer that holds a pen. A language model emits the next word. PenGPT emits the next short piece of a pen stroke. The handwriting model has about 6 million parameters, its file is 5.8 MB, and it writes any text in 1,192 different hands. Each figure on this page runs that model in your browser.</p>
+  <div class="hero"><svg id="heroFig" viewBox="0 0 8 0.9" role="img" aria-label="A line of handwriting from the model"></svg></div>
+  <p id="wait" class="wait" role="status">Downloading the handwriting model (5.8 MB) for the figures.</p>
+  <p><a class="cta" href="../pengpt/index.html">Write a full page</a><a class="cta quiet" href="https://github.com/greydanus/pengpt" target="_blank" rel="noopener">PenGPT on GitHub</a></p>
+  <p class="note">This page explains the work of another person. The model, the method and each measured number are from Sam Greydanus's PenGPT repository and paper. The figures and the text of this page are by Dave. The page covers the handwriting model only. PenGPT also has a larger model that draws sketches from typed words.</p>
+
+  <h2>1. Ink becomes a walk on a grid</h2>
+  <p>A pen stroke is a list of points. A transformer needs a list of symbols from a fixed set. PenGPT makes the change in the simplest way that works. Each pen point goes to the nearest cell of a grid, 0.02 units wide, where the height of a small letter is 0.123 units. The motion from cell to cell is then a walk of single steps in eight compass directions. Two more symbols say when the pen goes down and when it lifts. That is the full base alphabet: ten symbols.</p>
+  <p>A walk of single steps is long. A short word needs more than a hundred steps. So the second stage is byte-pair encoding, the method that language models use on text. Training finds the pair of symbols that occurs most often and gives the pair one new symbol. It does this 512 times. After the merges, one token is a short piece of a stroke: a hook, a loop, a long line.</p>
+
+  <figure>
+    <div class="controls">
+      <input id="tokText" type="text" value="hello" maxlength="18" aria-label="A word for the model to write">
+      <button id="tokWrite" type="button" disabled>Write this word</button>
+      <button id="tokDraw" type="button" aria-pressed="false">Draw your own</button>
+    </div>
+    <canvas id="tokFig" height="260" role="img" aria-label="A word shown as stroke tokens on the grid"></canvas>
+    <div class="controls" style="margin:10px 0 0">
+      <label class="grow">Merges <input id="tokMerges" type="range" min="0" max="512" step="1" value="512" aria-label="Number of merges applied"></label>
+      <label class="grow">Tokens written <input id="tokStep" type="range" min="0" max="1" step="1" value="1" aria-label="Tokens written so far"></label>
+      <button id="tokPlay" type="button">Play</button>
+    </div>
+    <p id="tokRead" class="read" role="status"></p>
+    <figcaption>Each colour is one token. The dot is where a token starts. The grey band is the smooth ink that the walk stands for. A dashed grey line is motion with the pen up. Move <em>Merges</em> to zero to see the single steps of the base walk. Press <em>Draw your own</em> and write in the box: the page runs the same tokenizer on your strokes.</figcaption>
+  </figure>
+
+  <p>The model learned these 512 tokens from the handwriting data. Each tile below is one token, drawn as the ink that it makes. The first tokens are short and general. The later tokens are longer and more specific.</p>
+  <figure>
+    <canvas id="vocabFig" height="300" role="img" aria-label="The 512 merged tokens, each drawn as a small stroke"></canvas>
+    <p id="vocabRead" class="read" role="status">Point at a tile to see the token.</p>
+    <figcaption>The 512 merged tokens of the released handwriting model, in the order that training found them. A red dot is a pen-down inside the token. With the ten base symbols and four control symbols, the vocabulary is 526 tokens.</figcaption>
+  </figure>
+
+  <p>When the model writes, the walk goes back to ink. The corners of the walk shape a smooth curve that keeps sharp turns. The staircase of grid steps is not visible in the result.</p>
+  <p class="note">The paper measured whether the merges matter. They do not change quality much. A model with no merges scored a little better (0.706 against 0.716 nats per pen move) for about twice the compute. A vocabulary 60 times larger did not help. The merges make the model cheaper, not better.</p>
+
+  <h2>2. A decoder that predicts the next stroke token</h2>
+  <p>The model is a decoder-only transformer in the style of current small GPT models: rotary positions, RMS normalisation, normalised queries and keys, squared-ReLU layers, and no biases. Each block has self-attention over the stroke tokens written so far and cross-attention over what the model was told. The model also gets the position of its pen: sines and cosines of the pen offset are added to each token.</p>
+  <table>
+    <tr><th>Layers, heads</th><td>8 layers, 4 heads</td></tr>
+    <tr><th>Width</th><td>192 in the paper's base recipe (5.2M parameters); 208 in the released model (6.1M parameters)</td></tr>
+    <tr><th>Window</th><td>256 stroke tokens</td></tr>
+    <tr><th>Vocabulary</th><td>526: ten base symbols, 512 merges, four control symbols</td></tr>
+    <tr><th>Prompt</th><td>the bytes of the text, up to 50, and one learned vector for the writer</td></tr>
+    <tr><th>Training</th><td>45,000 steps, about 8 minutes on eight A100 GPUs (released model)</td></tr>
+    <tr><th>File</th><td>5.8 MB at 8 bits a weight; the packing costs 0.001 nats a token</td></tr>
+    <tr><th>Held-out score</th><td>0.711 nats per pen move (released model, lower is better)</td></tr>
+  </table>
+  <p>The paper also opened the model to see how it reads. The cross-attention heads divide the text among themselves by position. One head in layer 4 puts 81% of its attention on the letter that the pen is writing now. Other heads read the next letter, and the rest read a wide window. A crossed t is read two times: one time for its stem and one time for its cross.</p>
+
+  <h2>3. What the model is told: the letters and the hand</h2>
+  <p>The prompt has two parts. The first part is the text, as bytes. The second part is one learned vector for the writer. The training data has 1,255 writers. The model has a vector for each of the 1,192 writers that it trained on, and 63 writers were held out to test new hands. The same text with a different vector gives a different hand.</p>
+  <figure>
+    <div class="controls">
+      <input id="handsText" type="text" value="a quick brown fox" maxlength="40" aria-label="A phrase to write in six hands">
+      <button id="handsShuffle" type="button" disabled>Six other hands</button>
+    </div>
+    <div id="handsFig" class="rows"></div>
+    <figcaption>One phrase in six of the 1,192 hands. The label is the name of the hand in the model. Each hand gets an ink of its own.</figcaption>
+  </figure>
+  <p>The vector is a point in a space, so two hands have points between them. The figure below mixes the vectors of two writers. The model was not trained on these mixtures.</p>
+  <figure>
+    <div class="controls">
+      <label>From <select id="blendA" disabled></select></label>
+      <label>to <select id="blendB" disabled></select></label>
+    </div>
+    <div id="blendFig" class="rows"></div>
+    <figcaption>The same phrase at five points on the line between two writer vectors. This figure is an experiment of this page, not a result of the paper.</figcaption>
+  </figure>
+  <p>The model gives a probability for each next token. Sampling can take the most likely token each time, or it can draw from the probabilities. The sampling temperature sets how far the draw goes from the most likely ink.</p>
+  <figure>
+    <div id="tempFig" class="rows"></div>
+    <figcaption>The same phrase in one hand, from temperature 0 (the most likely ink) to 1. The page writer keeps the temperature between 0 and 0.7.</figcaption>
+  </figure>
+
+  <h2>4. A steady hand over a full page</h2>
+  <p>The window of the model is 256 tokens, and the prompt is 50 bytes. A page of text has about 300 words, so the page does not fit in one call. The answer is in how the model was trained. Each training sequence has up to four words by one writer, with a separator token between them. The model learned that later words look like earlier words.</p>
+  <p>For a long text, the sampler writes two words in each call. Each call starts from the last word of the call before: the model reads that word again as ink that is already on the paper, then continues. The hand stays the same from the first line to the last.</p>
+  <div class="calls" aria-label="Three calls of the sampler">
+    <div>Call 1: <b>Four score</b></div>
+    <div>Call 2: <i>score</i> <b>and seven</b></div>
+    <div>Call 3: <i>seven</i> <b>years ago</b></div>
+  </div>
+  <p>The orange word is read, not written again. The ablation in the paper shows how much this training method matters: a model trained on one word a sequence was much worse at continuing the hand of a new writer (style rank 6.0 of 16, against 1.9).</p>
+  <p>The model writes words. It does not know about lines, margins or pages. The <a href="../pengpt/index.html">page writer</a> on this site adds that part: it wraps the words into lines, keeps paragraphs, starts new sheets, and adds a small drift to each line.</p>
+
+  <h2>5. Where the quality comes from</h2>
+  <p>The paper changes one part of the recipe at a time and trains again. The bars show how much the held-out score got worse (to the right) or better (to the left) for each change. The largest effects are from the data and the training setup: the writer vectors, the quantity of words, augmentation, and several words a sequence. Pen-position features, the merges and the model size change little.</p>
+  <figure>
+    <div id="ablFig" class="abl"></div>
+    <figcaption>Handwriting ablations, from Table 1 of the paper. Score is nats per pen move on held-out words (lower is better). The bar is the change against the base recipe, 0.716. Legible is the share of sampled words that the TrOCR reader reads exactly; real held-out ink scores 66% on the same test.</figcaption>
+  </figure>
+
+  <h2>6. The data</h2>
+  <p>The handwriting model trained on 495,590 words by 1,255 writers from seven sources: two research collections (CSAFE and the CEDAR letter), letters and diaries from the Internet Archive and the Library of Congress, study notes from public GitHub repositories, and the trackpad words of the earlier Cursive Transformer project. Most of the data began as scanned pages. The pages were cut into words, and a second model (InkSight) traced each word image back into pen strokes. Then a hard filter kept between a third and a half of the words. The dataset is not released.</p>
+
+  <h2>7. Limits</h2>
+  <ul>
+    <li>The model is not always legible. In the paper's test, a reader model read 54% of sampled words exactly, against 66% for real ink. A higher temperature gives more errors.</li>
+    <li>The kept training words lean short and neat: the paper says that two thirds of them have four letters or fewer. Long and rare words are harder for the model.</li>
+    <li>The training text is English. The prompt is bytes, so other characters go in, but the ink for them is not reliable.</li>
+    <li>Each hand is the handwriting style of a real person, learned from the training sources. The names of the hands are opaque codes.</li>
+  </ul>
+
+  <h2>Sources and licences</h2>
+  <ul>
+    <li>Sam Greydanus, <a href="https://github.com/greydanus/pengpt" target="_blank" rel="noopener">PenGPT</a> (2026): code, paper source and weights, Apache License 2.0. This site hosts a copy of the browser sampler and the handwriting weights from commit <code>1f53c20e</code> and release <code>models-2026-11-16</code>, with the licence text.</li>
+    <li>Sam Greydanus, <a href="https://greydanus.github.io/2026/11/12/pengpt/" target="_blank" rel="noopener">PenGPT: A Generative Transformer for Handwriting and Sketches</a> (blog post, 12 November 2026), and the author's <a href="https://greydanus.github.io/pengpt/" target="_blank" rel="noopener">own demo page</a>.</li>
+    <li>Each number on this page is from the repository README, the paper source (<code>paper/pengpt.tex</code>) or the record inside the weights file. The cursive model and dataset of the earlier project are by Sam Greydanus and Zachary Wimpee.</li>
+  </ul>
+</article>
+<script type="module" src="main.js"></script>
+</body>
+</html>
