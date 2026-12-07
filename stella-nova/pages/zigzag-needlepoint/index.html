@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Zigzag Needlepoint: a live needlepoint canvas with stitch types, tartan and fades, and an image processor that turns your picture into a stitch chart with a colour key and finished size. After the zigzag embroidery editor.">
+<title>Zigzag Needlepoint: live stitches and a picture-to-chart processor — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   ZIGZAG NEEDLEPOINT  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   A showcase of github.com/simpsoka/zigzag (Apache-2.0, a Rust embroidery
+   editor). The library is Rust and has no browser build, so this page does
+   NOT contain or run its code. Everything here is our own JavaScript,
+   an independent implementation of ideas that zigzag is about: stitch
+   types, cross-stitch on a cell grid, tartan stripes, fades, photo to
+   stitches. No vendor folder.
+
+   FILES
+     quantize.js  colour reduction, chart and size arithmetic (no DOM)
+     stitch.js    stitch geometry, shapes, colour fields (no DOM)
+     render.js    stitches onto a canvas context or into SVG
+     chart.js     symbols, colour names, key, SVG chart (no DOM)
+     samples.js   three procedural sample pictures (no DOM)
+     main.js      controls, live canvas, image processor, exports
+     style.css    the page
+     tests.mjs    node checks
+
+   GREP MAP
+     grep -n 'id="live"'    the live canvas section
+     grep -n 'id="lab"'     the image processor section
+     grep -n 'id="about"'   what zigzag is, credit, licence
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+
+<main id="page">
+  <header class="hero">
+    <p class="kicker">Studio Tools · needlepoint · after zigzag</p>
+    <h1>Zigzag Needlepoint</h1>
+    <p class="lede">Watch real-looking stitches build a needlepoint canvas as you move the sliders, then drop in a picture and get a chart you can stitch from.</p>
+    <p class="byline">Inspired by <a href="https://github.com/simpsoka/zigzag" target="_blank" rel="noopener">zigzag</a> by simpsoka, an open-source embroidery editor. This page is an independent implementation after zigzag. <a href="#about">What that means</a>.</p>
+    <nav class="jump" aria-label="Sections"><a href="#live">Live canvas</a><a href="#lab">Picture to chart</a><a href="#about">About zigzag</a></nav>
+  </header>
+
+  <section id="live" class="panel" aria-labelledby="live-h">
+    <h2 id="live-h">Live canvas</h2>
+    <p class="sub">Every control redraws the canvas at once. Each stitch is a thread laid hole to hole across the mesh, with its own thickness, slant and shading. <span id="lv-hint"></span></p>
+    <div class="split">
+      <div class="stage"><canvas id="lv-canvas" width="640" height="640" aria-label="Needlepoint canvas, stitched live"></canvas>
+        <p class="stats" id="lv-stats" aria-live="polite"></p></div>
+      <div class="controls" id="lv-controls">
+        <label>Stitch<select id="lv-type"></select></label>
+        <label>Slant<select id="lv-slant"></select></label>
+        <label>Shape<select id="lv-shape"></select></label>
+        <label>Colour pattern<select id="lv-pattern"></select></label>
+        <label>Thread colours<select id="lv-palette"></select></label>
+        <label>Canvas colour<select id="lv-ground"></select></label>
+        <label>Mesh (holes per inch)<select id="lv-mesh"></select></label>
+        <label>Size <output id="o-lv-size"></output><input id="lv-size" type="range" min="12" max="64" value="36"></label>
+        <label>Thread thickness <output id="o-lv-thick"></output><input id="lv-thick" type="range" min="30" max="110" value="90"></label>
+        <label>Pattern angle <output id="o-lv-angle"></output><input id="lv-angle" type="range" min="0" max="90" value="0"></label>
+        <label>Stripe width <output id="o-lv-scale"></output><input id="lv-scale" type="range" min="50" max="250" value="100"></label>
+        <label>Fade to bare canvas <output id="o-lv-fade"></output><input id="lv-fade" type="range" min="0" max="100" value="0"></label>
+        <label class="check"><input id="lv-plaid" type="checkbox" checked> Plaid (stripes in both directions)</label>
+        <label class="check"><input id="lv-mesh-on" type="checkbox" checked> Show the mesh</label>
+        <button type="button" id="lv-png">Save picture (PNG)</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="lab" class="panel" aria-labelledby="lab-h">
+    <h2 id="lab-h">Picture to chart</h2>
+    <p class="sub">Drop a picture or pick one. It is read and processed in this browser only: nothing is uploaded, and the page keeps no copy.</p>
+    <div class="split">
+      <div class="controls" id="pr-controls">
+        <div class="drop" id="pr-drop" tabindex="0" role="button" aria-label="Choose or drop a picture">
+          <strong>Drop a picture here</strong><span>or tap to choose a file</span>
+          <input id="pr-file" type="file" accept="image/*" hidden>
+        </div>
+        <div class="samples" id="pr-samples" role="group" aria-label="Sample pictures"></div>
+        <label>Stitches across <output id="o-pr-width"></output><input id="pr-width" type="range" min="16" max="160" value="72"></label>
+        <label>Thread colours <output id="o-pr-colors"></output><input id="pr-colors" type="range" min="2" max="40" value="12"></label>
+        <label>Reduce with<select id="pr-method"><option value="median">Median cut</option><option value="kmeans">K-means</option></select></label>
+        <label>Dithering<select id="pr-dither"><option value="none">None (flat colour)</option><option value="floyd">Floyd-Steinberg</option></select></label>
+        <label>Mesh (holes per inch)<select id="pr-mesh"></select></label>
+        <label>Stitch<select id="pr-type"><option value="tent">Tent</option><option value="half">Half-cross</option><option value="cross">Cross stitch</option></select></label>
+        <label>Canvas colour<select id="pr-ground"></select></label>
+        <label class="check"><input id="pr-mesh-on" type="checkbox" checked> Show the mesh</label>
+        <p class="note" id="pr-status" aria-live="polite"></p>
+      </div>
+      <div class="results">
+        <div class="size-box" id="pr-size" aria-live="polite"></div>
+        <h3>Stitched preview</h3>
+        <div class="stage"><canvas id="pr-preview" width="640" height="480" aria-label="Stitched preview of your picture"></canvas></div>
+        <div class="btns"><button type="button" id="pr-png">Preview PNG</button></div>
+        <h3>Symbol chart</h3>
+        <div class="chart-bar"><label>View<select id="pr-zoom"><option value="fit">Fit to width</option><option value="1">Full size (scroll)</option></select></label>
+          <button type="button" id="pr-chart-png">Chart PNG</button><button type="button" id="pr-chart-svg">Chart SVG</button></div>
+        <div class="chart-wrap" id="pr-chart-wrap"><canvas id="pr-chart" width="320" height="240" aria-label="Symbol chart"></canvas></div>
+        <h3>Colour key</h3>
+        <div class="table-wrap"><table id="pr-key"><thead><tr><th>Symbol</th><th>Colour</th><th>Name</th><th class="num">Stitches</th><th class="num">Share</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="about" class="panel prose" aria-labelledby="about-h">
+    <h2 id="about-h">About zigzag, and what this page is</h2>
+    <p><a href="https://github.com/simpsoka/zigzag" target="_blank" rel="noopener">zigzag</a> is a visual embroidery editor written in Rust, by simpsoka. It turns artwork into machine stitches (fill, satin, running, contour, cross-stitch, tartan and a photo mode that sews a picture as rows) and writes PES, DST, EXP, JEF and VP3 files for embroidery machines.</p>
+    <p>It is a desktop program and a command-line tool, not a browser library, and it needs a Rust build. So this page does not run it. The code on this page is our own JavaScript and an <strong>independent implementation after zigzag</strong>: it borrows the ideas of a cross-stitch fill on a cell grid, tartan stripes from a mirrored sett, a fade to bare cloth and a picture turned into stitches, and applies them to hand needlepoint. <strong>This page does not contain zigzag's code.</strong> It is not by, or endorsed by, the zigzag author, and zigzag itself is not a needlepoint tool.</p>
+    <p>Licence of zigzag: Apache License 2.0 (the repository's <a href="https://github.com/simpsoka/zigzag/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE</a> file). Get the real thing from the <a href="https://github.com/simpsoka/zigzag" target="_blank" rel="noopener">repository</a> or <a href="https://zigzag.diy/" target="_blank" rel="noopener">zigzag.diy</a>.</p>
+    <h3>Notes on the maths</h3>
+    <ul>
+      <li>Finished size is stitches divided by mesh count (holes per inch), times 2.54 for centimetres. Buy canvas with a margin on each side, often 2 inches.</li>
+      <li>A tent stitch is a diagonal over one mesh crossing, so a thread about 0.7 of a cell wide fills a diagonal row. That is the full thickness setting.</li>
+      <li>Colour names are plain words (Red, Sky blue). The page ships no thread-brand table, so match the key colours to your own threads.</li>
+      <li>Pictures are averaged down to the stitch grid, then reduced to your colour count by median cut or k-means, with optional Floyd-Steinberg dithering.</li>
+    </ul>
+  </section>
+  <p class="noscript" id="noscript">The canvas and the processor are drawn by a JavaScript module. If you can read this line for more than a moment, the module did not run in this browser.</p>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
