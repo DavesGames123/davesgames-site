@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Typewriter Mechanism — Stella Nova · davesgames.io</title>
+<meta name="description" content="A 3D manual typewriter you can type on: press a key and watch the key lever, link, bell crank, typebar, ribbon, escapement and carriage move in order.">
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   TYPEWRITER MECHANISM  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   Static markup. main.js binds the ids below; mechanism.js holds the logic
+   (key map, timing, carriage state), scene.js the 3D machine, kit.js the
+   mesh helpers, tests.mjs the node tests.
+
+   LAYOUT  (# marks an element id)
+     #view ........ the 3D canvas (tabindex 0: focus it, then type)
+     #labelLayer .. part names projected over the canvas
+     #steps ....... the seven steps of one stroke, lit as they happen
+     #hint ........ "click the model, then type" until the first key
+     .bar ......... the controls under the canvas (never over the model)
+     .text ........ plain-words steps, why the basket is a semicircle,
+                    why early machines jammed, the legend of parts
+
+   GREP MAP
+     grep -n 'id="view"'    the canvas
+     grep -n 'class="bar"'  the controls
+     grep -n 'id="legend"'  the colour legend
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<link href="../../vendor/fonts/inter+stix-two-text.c614b9ad.css" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+<header class="top">
+  <h1>Typewriter Mechanism</h1>
+  <a class="go" href="../typewriter/index.html">Type a page on it</a>
+</header>
+<main>
+  <div class="stage">
+    <canvas id="view" aria-label="3D typewriter mechanism. Press keys on your keyboard to move its parts."></canvas>
+    <div id="labelLayer" aria-hidden="true"></div>
+    <ol id="steps" aria-label="Steps of one stroke">
+      <li>1 Key lever</li><li>2 Link, bell crank</li><li>3 Typebar swings</li><li>4 Ribbon lifts</li><li>5 Print</li><li>6 Escapement</li><li>7 Springs return</li>
+    </ol>
+    <div id="hint">Click the model, then type. Tap a 3D key on a phone.</div>
+    <div id="pos" aria-live="off"></div>
+  </div>
+  <p id="msg" aria-live="polite"></p>
+  <div class="bar" role="group" aria-label="Controls">
+    <button id="slow" type="button" aria-pressed="false">Slow motion</button>
+    <button id="iso" type="button" aria-pressed="false">One typebar only</button>
+    <button id="ghost" type="button" aria-pressed="false">See-through body</button>
+    <button id="labels" type="button" aria-pressed="true">Labels</button>
+    <button id="mute" type="button" aria-pressed="false">Sound on</button>
+    <button id="clear" type="button">Clear paper</button>
+    <span class="sep"></span>
+    <button data-view="front" type="button">Front</button>
+    <button data-view="side" type="button">Side</button>
+    <button data-view="top" type="button">Top</button>
+    <button data-view="close" type="button">Close in</button>
+  </div>
+  <section class="text">
+    <h2>What happens when you press a key</h2>
+    <ol>
+      <li><b>Key lever.</b> Your finger pushes the key down. The lever turns about a rod at its back end.</li>
+      <li><b>Link and bell crank.</b> A thin link pulls on a bell crank. The crank turns the pull sideways and makes it longer, so a small push throws the typebar a long way.</li>
+      <li><b>Typebar.</b> The typebar swings up and in, through the type guide, which lines every bar up on one spot.</li>
+      <li><b>Ribbon.</b> Just before the slug arrives, the ribbon vibrator lifts the ribbon between the slug and the paper.</li>
+      <li><b>Print.</b> The slug hits the ribbon against the paper on the platen. The bar bounces back at once, so the ribbon is free again.</li>
+      <li><b>Escapement.</b> The same key stroke rocks a pair of dogs (small pawls) on the rack. The carriage, pulled by the mainspring, moves half a tooth as the key goes down and half a tooth as it comes up: one pitch in all.</li>
+      <li><b>Return.</b> Springs and gravity bring the bar, the lever and the vibrator home. The carriage waits for the next key.</li>
+    </ol>
+    <p><b>Space</b> only works the escapement. <b>Shift</b> lifts the segment so the other character on each slug meets the paper. <b>Backspace</b> frees the rack and pushes the carriage one pitch back. <b>Enter</b> works the carriage return lever: it turns the platen one line, then the carriage runs to the right. Near the right end the margin bell rings, and at the margin stop the typebars lock.</p>
+    <h2>Why the type basket is a semicircle</h2>
+    <p>Every slug must reach the same point on the platen. If all bars have the same length and swing about pivots on a circle around that point, then each one arrives at the same place whatever its pivot. A half circle of bars in front of the platen also puts about 40 pivots, links and keys in a small space.</p>
+    <h2>Why early machines jammed</h2>
+    <p>All the bars pass through the one narrow type guide. Two bars that arrive together, and are next to each other in the basket, meet there and lock. In this model, two neighbouring typebars pressed within about 45 ms of each other jam, then clear after a moment. Letters that often follow each other, such as t and h, were put far apart in the basket, and people typed at a speed that the bars could keep up with. That is a main reason for the QWERTY layout.</p>
+    <h2>Legend of parts</h2>
+    <ul id="legend">
+      <li><i style="background:#d9a441"></i>Key lever</li><li><i style="background:#e0644f"></i>Bell crank</li><li><i style="background:#c9d1da"></i>Links</li>
+      <li><i style="background:#8fa8c8"></i>Typebar (amber when active, red if jammed)</li><li><i style="background:#6d7f95"></i>Segment</li><li><i style="background:#b27cff"></i>Type guide</li>
+      <li><i style="background:#c23a3a"></i>Ribbon</li><li><i style="background:#34d6a0"></i>Ribbon vibrator</li><li><i style="background:#1d1d22;border:1px solid #666"></i>Platen</li>
+      <li><i style="background:#d8a24a"></i>Escapement rack</li><li><i style="background:#ff5a5a"></i>Dogs (pawls)</li><li><i style="background:#9a7cf0"></i>Rocker</li><li><i style="background:#7fd0ff"></i>Universal bar</li>
+      <li><i style="background:#4fb9e8"></i>Mainspring drum</li><li><i style="background:#e8e8e8"></i>Draw band</li><li><i style="background:#4a6ea8"></i>Carriage</li>
+      <li><i style="background:#4fd18b"></i>Carriage return lever</li><li><i style="background:#ffd54a"></i>Bell</li><li><i style="background:#ff8c42"></i>Margin stop</li>
+    </ul>
+    <p class="note">The model is a generic machine. Small parts are drawn larger than real ones so that you can see them. Keys: letters, digits, - = ; ' , . / , Space, Shift, Backspace and Enter.</p>
+    <p><a class="go" href="../typewriter/index.html">Type a page on it</a></p>
+  </section>
+</main>
+<script type="importmap">
+{ "imports": {
+  "three": "../../vendor/three@0.160.0/build/three.module.js",
+  "three/addons/": "../../vendor/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
