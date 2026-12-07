@@ -486,7 +486,9 @@ w.SN_NAV = [
       ["pattern-animator", "Animated Pattern Designer", "NEW"],
       ["thread-art", "Thread Art", "WGSL"],
       ["halftone", "Halftone", "WGSL"],
-      ["icon-forge", "Icon Forge", "NEW"]
+      ["icon-forge", "Icon Forge", "NEW"],
+      ["pengpt", "PenGPT Page Writer", "NEW"],
+      ["pengpt-explained", "How PenGPT Writes", "NEW"]
     ] },
     { h: "3D & Materials", p: [
       ["matlab", "PBR Material Studio", "TOOL", "material-studio"],

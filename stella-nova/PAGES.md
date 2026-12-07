@@ -128,7 +128,7 @@ A port is a page that runs or translates code that we did not write.
 ## Page table
 
 <!-- PAGES:BEGIN (written by tools/nav-sync.js; do not edit by hand) -->
-251 registered pages in 6 regions and 26 constellations.
+253 registered pages in 6 regions and 26 constellations.
 Columns: Home = how the home page uses the page (shown; search only for the EXCLUDED ports; directory only).
 Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb = thumbs/list.js names the key.
 
@@ -258,7 +258,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `sudoku-geometry` | Sudoku Geometry | Mathematics > Geometry & Tensors | MATH | The Phistomefel ring and the set theory under every sudoku. |  | shown | hook, tier 3, default | yes |
 | `print-gallery` | Escher's Print Gallery | Mathematics > Geometry & Tensors | MATH | The conformal twist in Escher's Print Gallery, live on the GPU. |  | shown | hook, tier 3, default | yes |
 | `non-euclidean` | Non-Euclidean Worlds | Mathematics > Geometry & Tensors | GPU | Walk through impossible spaces joined by portals, and build your own. |  | shown | hook, tier 3, default | yes |
-| `non-euclidean-v2` | Non-Euclidean Worlds II | Mathematics > Geometry & Tensors | GPU | Walk generated impossible estates in four themes, with doors that turn, scale and mirror. |  | shown | no | yes |
+| `non-euclidean-v2` | Non-Euclidean Worlds II | Mathematics > Geometry & Tensors | GPU | Walk generated impossible estates in four themes, with doors that turn, scale and mirror. |  | shown | hook, tier 3 | yes |
 | `non-euclidean-maths` | How the Portal Engine Works | Mathematics > Geometry & Tensors | MATH | The maths of the portal engine: frames, the map M, ray hops, holonomy and volume mismatch. |  | shown | no | yes |
 | `chordlab` | ChordLab | Sound & Vibration > Music | MIC | Sing or play: it names the chord live. |  | shown | generic, tier 5 | yes |
 | `string-lab` | String Lab | Sound & Vibration > Music | 3D | Pluck, strum and bow a guitar and a violin in slow motion and see the harmonic ratios. |  | shown | hook, tier 3, default | yes |
@@ -405,6 +405,8 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `thread-art` | Thread Art | Studio Tools > Pattern & Print | WGSL | A portrait drawn by one thread from peg to peg. |  | shown | hook, tier 4, default | yes |
 | `halftone` | Halftone | Studio Tools > Pattern & Print | WGSL | Photos as halftone dots and rosettes, in WGSL. | glsl-halftone (MIT) | search only | hook, tier 3, default | yes |
 | `icon-forge` | Icon Forge | Studio Tools > Pattern & Print | NEW | Pick one of 8 icon styles and make a set of 153 icons. Export SVG, sprite, CSS, icon-style.json or React. |  | shown | hook, tier 3, default | yes |
+| `pengpt` | PenGPT Page Writer | Studio Tools > Pattern & Print | NEW | Type a page of text and a 6 MB transformer writes it by hand, in 1,192 hands. | PenGPT model, sampler and weights by Sam Greydanus (Apache-2.0) | shown | no | yes |
+| `pengpt-explained` | How PenGPT Writes | Studio Tools > Pattern & Print | NEW | How a small transformer turns pen strokes into tokens and holds one hand steady over a page. |  | shown | no | yes |
 | `matlab` (pages/material-studio) | PBR Material Studio | Studio Tools > 3D & Materials | TOOL | Author PBR materials with a live sphere. |  | shown | hook, tier 3, default | yes |
 | `sdf-lab` | SDF Modeller | Studio Tools > 3D & Materials | TOOL | Model with distance fields, Forge style. |  | shown | generic, tier 4 | yes |
 | `bench` (pages/composition-bench) | Composition Bench | Studio Tools > 3D & Materials | NODES | Wire nodes from every table together. |  | shown | generic, tier 4 | yes |
