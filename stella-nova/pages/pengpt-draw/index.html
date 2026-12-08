@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>PenGPT Sketchpad — Stella Nova · davesgames.io</title>
+<meta name="description" content="Type what to draw and watch PenGPT, a 50 MB transformer by Sam Greydanus, draw it stroke by stroke. Four drawings for each prompt, with controls for how literal and how dense. The model runs in your browser. Save a drawing as SVG or PNG.">
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   PENGPT SKETCHPAD  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   The drawing side of PenGPT (Sam Greydanus, 2026, Apache-2.0,
+   github.com/greydanus/pengpt). The visitor types what to draw, or presses
+   "Surprise me", and the model draws it stroke by stroke on four sheets of
+   paper. The model runs in a worker on the device. No GPU is used.
+
+   The model files are 75.7 MB. Nothing is fetched when the page opens: the
+   button "Load the drawing model" starts the download, with a progress bar.
+
+   FILES
+     worker.js   the model: vendor/pengpt@1f53c20e/pen.js + sketch.npz + words.npz
+     core.js     pure helpers: file sizes, progress maths, strokes, SVG file
+     main.js     controls, the sheets, the pen animation, save as SVG and PNG
+     saver.js    the screensaver hook (window.snSaver)
+     strokes.js  ten drawings recorded from the model, for the saver
+     style.css   the desk, the panel, the phone layout
+     tests.mjs   node tests: vendor pins, page ids, head rules, the saver plan,
+                 and one drawing from a fixed seed
+
+   GREP MAP
+     grep -n 'id="'      the controls    grep -n 'figure'      the four sheets
+
+   IDS that main.js binds to
+     #text #surprise #drawBtn #literal #dense #seed #reseed #pause #clear
+     #saveSvg #savePng #load #stopLoad #wait #waitBar #waitText #status #desk
+     (the four sheets are .sheet elements inside #desk)
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<link rel="stylesheet" href="style.css">
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>PenGPT Sketchpad</h1>
+    <p class="sub">A 50 MB transformer draws what you ask for, one pen stroke at a time, on your device.</p>
+  </div>
+  <nav class="links">
+    <a href="../pengpt/index.html">Page Writer</a>
+    <a href="../pengpt-explained/index.html">How PenGPT Writes</a>
+    <a href="https://github.com/greydanus/pengpt" target="_blank" rel="noopener">PenGPT source</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <section class="panel" aria-label="Controls">
+    <div id="loadCard" class="loadcard">
+      <button id="load" type="button" class="primary">Load the drawing model (76 MB)</button>
+      <p class="hint" id="loadHint">The page has not downloaded the model. Press the button to fetch it (75.7 MB, kept by your browser after that).</p>
+      <div id="wait" class="wait" hidden>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="waitText"><i id="waitBar"></i></div>
+        <p id="waitText" class="hint">0.0 of 75.7 MB</p>
+        <button id="stopLoad" type="button">Stop the download</button>
+      </div>
+    </div>
+
+    <label class="field wide" for="text">What to draw
+      <input id="text" type="text" value="a penguin wearing a top hat" maxlength="120" spellcheck="true" autocomplete="off" aria-label="What should it draw?">
+    </label>
+    <div class="buttons">
+      <button id="drawBtn" type="button" class="primary">Draw</button>
+      <button id="surprise" type="button">Surprise me</button>
+    </div>
+
+    <label class="field slide" for="literal"><span>Loose</span>
+      <input id="literal" type="range" min="1" max="4" step="0.5" value="2" aria-label="How closely the drawing follows the words">
+      <span>Literal</span></label>
+    <label class="field slide" for="dense"><span>Sparse</span>
+      <input id="dense" type="range" min="0" max="14" step="1" value="0" aria-label="How much ink to use; the leftmost lets the model choose">
+      <span>Dense</span></label>
+
+    <div class="row">
+      <label class="field grow" for="seed">Seed
+        <input id="seed" type="number" min="0" max="999999" step="1" value="1" inputmode="numeric">
+      </label>
+      <button id="reseed" type="button">New seed</button>
+    </div>
+
+    <div class="buttons">
+      <button id="pause" type="button" disabled>Pause</button>
+      <button id="clear" type="button">Clear</button>
+      <button id="saveSvg" type="button" disabled>Save SVG</button>
+      <button id="savePng" type="button" disabled>Save PNG</button>
+    </div>
+    <p class="hint">Save works on the chosen sheet (outlined). Tap a sheet to choose it.</p>
+    <p id="status" class="status" role="status" aria-live="polite">Load the model, then press Draw.</p>
+  </section>
+
+  <section class="desk" id="desk" aria-label="The four drawings">
+    <figure class="sheet" data-k="0" tabindex="0" role="button" aria-pressed="true" aria-label="Drawing 1">
+      <svg viewBox="-0.62 -0.62 1.24 1.24" role="img" aria-label="Drawing 1"><g class="ink"></g><g class="tip" hidden><path d="M0 0 L.035 -.1 L.075 -.085 L.04 .0 Z"/></g></svg>
+      <figcaption>Drawing 1</figcaption>
+    </figure>
+    <figure class="sheet" data-k="1" tabindex="0" role="button" aria-pressed="false" aria-label="Drawing 2">
+      <svg viewBox="-0.62 -0.62 1.24 1.24" role="img" aria-label="Drawing 2"><g class="ink"></g><g class="tip" hidden><path d="M0 0 L.035 -.1 L.075 -.085 L.04 .0 Z"/></g></svg>
+      <figcaption>Drawing 2</figcaption>
+    </figure>
+    <figure class="sheet" data-k="2" tabindex="0" role="button" aria-pressed="false" aria-label="Drawing 3">
+      <svg viewBox="-0.62 -0.62 1.24 1.24" role="img" aria-label="Drawing 3"><g class="ink"></g><g class="tip" hidden><path d="M0 0 L.035 -.1 L.075 -.085 L.04 .0 Z"/></g></svg>
+      <figcaption>Drawing 3</figcaption>
+    </figure>
+    <figure class="sheet" data-k="3" tabindex="0" role="button" aria-pressed="false" aria-label="Drawing 4">
+      <svg viewBox="-0.62 -0.62 1.24 1.24" role="img" aria-label="Drawing 4"><g class="ink"></g><g class="tip" hidden><path d="M0 0 L.035 -.1 L.075 -.085 L.04 .0 Z"/></g></svg>
+      <figcaption>Drawing 4</figcaption>
+    </figure>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>The model, its sampler and its weights are <a href="https://github.com/greydanus/pengpt" target="_blank" rel="noopener">PenGPT</a> by Sam Greydanus (2026), used under the <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache License 2.0</a>. This site hosts a copy at commit <code>1f53c20e</code>. The page, the sheets and the pen are by Dave. What you type stays on your device.</p>
+  <p>Training data, as the PenGPT README gives it: the drawing model learned from 477,670 drawings from ten sources, the largest being Quick, Draw!, Sketchy and TU-Berlin; each drawing was described in words up to 17 ways. The reader of typed words is the text half of TinyCLIP (MIT licence) tuned to give SigLIP 2's vector, using templates, the 400,000 COCO captions, and the labels of Quick, Draw!, TU-Berlin and SEVA. The README names no licence for these datasets. The model only knows simple sketches, so the drawings are often odd.</p>
+  <p>Other pages: <a href="../pengpt/index.html">Page Writer</a> (the handwriting model) and <a href="../pengpt-explained/index.html">How PenGPT Writes</a>.</p>
+</footer>
+<script type="module" src="main.js"></script>
+</body>
+</html>
