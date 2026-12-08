@@ -69,3 +69,8 @@ button.primary{background:#2a4a7c}
   .print-sheet{display:block;width:100%;max-height:100vh;object-fit:contain}
   @page{margin:0}
 }
+.inknotes{margin-top:.8rem;font-size:.9rem}
+.inknotes summary{cursor:pointer;font-weight:600}
+.inknotes ul{margin:.4rem 0 .6rem 1.1rem;padding:0}
+.inknotes li{margin:.25rem 0}
+.inknotes p{margin:.5rem 0 0;font-weight:600}

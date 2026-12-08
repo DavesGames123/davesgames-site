@@ -102,6 +102,30 @@
       <li>Esc leaves the typewriter so Tab moves between the controls.</li>
       <li>Nothing you type leaves this device. It is kept in memory only and is gone when you close the page.</li>
     </ul>
+    <details class="inknotes">
+      <summary>How the ink is modelled</summary>
+      <ul>
+        <li>Ribbon weave: warp and weft threads leave tiny gaps, so a solid stroke is never solid.</li>
+        <li>Edge squeeze: a fresh ribbon pushes extra ink to the rim of each stroke and leaves the middle lighter.</li>
+        <li>Worn ribbon: with little ink left the rim thins and the middle holds the ink. The whole line also fades as the ribbon wears.</li>
+        <li>Uneven face: each letter has a patch where the type meets the paper late, so one spot is always light. The top or bottom can also print heavier.</li>
+        <li>Feathering: the ink creeps along the paper fibres, so the edges are ragged and streaky, with a faint halo.</li>
+        <li>Dirty type: some letters keep ink and paper dust in their counters, so e, a and o print filled in.</li>
+        <li>Finger force: the little finger strikes softer than the index finger. Fast keys strike harder than slow ones.</li>
+        <li>Alignment: each letter sits a little high or low and leans a little, the same way every time, with a small random wobble on top.</li>
+        <li>Embossing: a hard strike dents the paper. The stencil setting leaves only the dent.</li>
+        <li>Red shadow: on the black setting, capitals and digits get a faint red fringe from the second colour on the ribbon.</li>
+        <li>Not modelled: the sharp, flaking look of a single-use film ribbon, and a letter struck twice by a bouncing key. Strike a letter twice on purpose to see the overlap.</li>
+      </ul>
+      <p>Sources</p>
+      <ul>
+        <li><a href="https://fbilabqsd.fbi.gov/file-repository/questioned-documents/doc-223-07-typewriting-examinations.pdf">FBI Laboratory, typewriting examinations</a>: fabric impressions show the weave, uneven inking and fuzzy edges; film impressions are clean.</li>
+        <li><a href="https://www.nist.gov/document/osac-2026-s-1060-standard-forensic-examination-typewriters-and-type-written-documents">OSAC 2026-S-1060, examination of typewriters and typewritten documents (draft)</a>: letters off the baseline, rotated or uneven in impression, partial ribbon strikes, the weave of the ribbon in the text.</li>
+        <li><a href="https://en.wikipedia.org/wiki/Ink_ribbon">Ink ribbon (Wikipedia)</a>: how fabric and single-pass ribbons and two-colour ribbons work, and how a low-ink ribbon prints faint.</li>
+        <li><a href="https://printwiki.org/Halo_Effect">Halo effect (PrintWiki)</a>: excess ink gathers at the edges of letters under too much pressure. This is from letterpress; we apply the same idea to the ribbon.</li>
+        <li><a href="https://typewriter.boardhost.com/viewtopic.php?id=1204">Typewriter collectors forum thread</a>: ink and paper bits pack the closed parts of the letters on dirty type.</li>
+      </ul>
+    </details>
   </section>
 </main>
 <img id="printImg" class="print-sheet" alt="The typed sheet">
