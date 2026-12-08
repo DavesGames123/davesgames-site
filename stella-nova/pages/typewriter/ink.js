@@ -7,7 +7,11 @@
 //    x     woven ribbon texture (warp and weft threads, small gaps)
 //    x     low-frequency noise (ink load of the ribbon)
 //    x     pressure, uneven impression (top or bottom of the slug), ribbon wear
+//    x     a patch of the type face that prints light, ragged edges along the paper
+//          fibres, heavy rim on a fresh ribbon and heavy centre on a worn one
+//    x     dirty type: some letters have packed counters (e, a, o ...)
 //    then  a little bleed into the paper fibres (blur, soft threshold)
+//  Per-finger strike force lowers the pressure of weak fingers in strikeParams.
 //  A strike is a tile of coverage 0..1. compositeTile() multiplies it into the
 //  page pixels (never lighter). Paper is made by makePaper().
 //  Everything is seeded: the same seed gives the same page.
@@ -31,11 +35,18 @@ export const INK = {
   pressureWidth: 0.35,     // how much a hard strike widens the stroke (fraction)
   baseDark: 1.0,          // ink density of a fresh ribbon at full pressure
   pressureDarkMin: 0.5,    // density factor at zero pressure (1 at full pressure)
-  rimCentre: 0.88,         // density at the stroke centre; the rim is 1.0
-  haloStrength: 0.30,      // squeezed-ink halo density just outside the edge
+  rimCentre: 0.82,         // density at the stroke centre of a FRESH ribbon; the rim is 1.0 (edge squeeze)
+  haloStrength: 0.34,      // squeezed-ink halo density just outside the edge (fabric edges look fuzzy)
+  // -- effects added from the typewriter-forensics reading (see the page notes) --
+  wornFlip: 0.9,           // 0..1 on a worn ribbon the rim thins and the centre takes the ink (little ink is left to squeeze out)
+  faceFlat: 0.30,          // 0..1 the type face is never quite flat: a fixed light patch per letter where it meets the paper late
+  fibreFeather: 0.22,      // units: ink creeps along the paper fibres, so the edge is ragged and streaky, not a clean blur
+  clogChance: 0.14,        // chance a letter's slug is dirty (fixed per letter): ink and paper dust pack its counters
+  clogDensity: 0.62,       // ink density in a packed counter (e, a, o, 6, 8, 9, 0, B, D...)
+  fingerForce: 0.16,       // weak fingers strike softer: the little finger loses this fraction of pressure, the ring 0.6 of it
   haloWidth: 0.42,         // units, how far the halo reaches
   threadPitch: 0.017,      // inches between ribbon threads
-  threadGap: 0.34,         // 0..1 depth of the gaps where threads cross
+  threadGap: 0.38,         // 0..1 depth of the gaps where threads cross
   threadAngle: 0.07,       // radians, tilt of the weave
   noiseAmount: 0.22,       // 0..1 low-frequency ink load noise
   noiseScale: 0.05,        // inches per noise cell
@@ -80,8 +91,8 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 function valueNoise(x, y, seed) {
   const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
   const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-  const h = (i, j) => hashUnit(seed, xi + i, yi + j, 7);
-  return (h(0, 0) * (1 - u) + h(1, 0) * u) * (1 - v) + (h(0, 1) * (1 - u) + h(1, 1) * u) * v;
+  const h00 = hashUnit(seed, xi, yi, 7), h10 = hashUnit(seed, xi + 1, yi, 7), h01 = hashUnit(seed, xi, yi + 1, 7), h11 = hashUnit(seed, xi + 1, yi + 1, 7);
+  return (h00 * (1 - u) + h10 * u) * (1 - v) + (h01 * (1 - u) + h11 * u) * v;
 }
 
 // ---- pressure and wear ------------------------------------------------------
@@ -96,6 +107,14 @@ export function wearFactor(n, P = INK) {
   return P.wearFloor + (1 - P.wearFloor) * Math.exp(-Math.max(0, n) / P.wearLength);
 }
 
+// Finger strength: 1 little finger, 0.6 ring, 0.3 middle, 0 index and thumb (touch typing).
+const FINGER = {};
+for (const [keys, w] of [['qaz1p;/0-\'[]"?:', 1], ['wsx2ol.9', 0.6], ['edc3ik,8', 0.3]]) for (const k of keys) FINGER[k] = w;
+export const fingerWeakness = (ch) => FINGER[ch.toLowerCase()] || 0;
+// Letters whose counters a dirty slug can fill.
+const COUNTERS = new Set('aeobdgpq0468,9ABDOPQR@&%'.split('').concat([...'ARQ#']));
+export const hasCounter = (ch) => COUNTERS.has(ch);
+
 // ---- strike parameters ------------------------------------------------------
 // seed: page seed. ch: the character. strikeIndex: 0,1,2... pressure 0..1.
 // wearCount: characters struck on this ribbon so far. Pure and repeatable.
@@ -104,7 +123,7 @@ export function strikeParams(seed, ch, strikeIndex, pressure, wearCount = 0, P =
   const L = (k) => hashUnit(seed, code, k, 11) * 2 - 1;          // constant per letter
   const rnd = mulberry32(hash32(seed, strikeIndex, code, 3));    // different each strike
   const r = () => rnd() * 2 - 1;
-  const p = clamp(pressure * (1 + P.pressureJitter * r()), 0.2, 1);
+  const p = clamp(pressure * (1 + P.pressureJitter * r()) * (1 - P.fingerForce * fingerWeakness(ch)), 0.2, 1);
   const wear = wearFactor(wearCount, P);
   return {
     pressure: p,
@@ -118,6 +137,9 @@ export function strikeParams(seed, ch, strikeIndex, pressure, wearCount = 0, P =
     darkness: P.baseDark * (P.pressureDarkMin + (1 - P.pressureDarkMin) * p) * wear,
     ribOx: rnd() * 10, ribOy: rnd() * 10,
     noiseSeed: hash32(seed, strikeIndex, 99),
+    faceSeed: hash32(seed, code, 55),                           // the type face of this letter (fixed)
+    clog: hasCounter(ch) && hashUnit(seed, code, 77, 11) < P.clogChance ? 0.6 + 0.4 * hashUnit(seed, code, 78, 11) : 0,
+    fibreAng: hashUnit(seed, 4242, 1, 11) * 3.1416,             // the paper fibres lie one way on a sheet
   };
 }
 
@@ -131,12 +153,18 @@ export function renderStrike(ch, sp, ppi, px, py, P = INK, o = {}) {
   const x0 = Math.floor(px - 2.2 * s), y0 = Math.floor(py - 11.5 * s);
   const w = Math.ceil(px + 12.2 * s) - x0, h = Math.ceil(py + 5 * s) - y0;
   const cov = new Float32Array(w * h);
-  const hw = sp.hw, halo = P.haloWidth, reach = hw + halo + 1.5 / s;
+  const hw = sp.hw, halo = P.haloWidth, reach = hw + halo + P.fibreFeather + 1.5 / s;
   const cr = Math.cos(-sp.rot), sr = Math.sin(-sp.rot);
   const ca = Math.cos(P.threadAngle), sa = Math.sin(P.threadAngle);
   const pitch = P.threadPitch, nScale = 1 / (P.noiseScale * ppi);
   const dark = o.darkness != null ? o.darkness : sp.darkness;
+  // fresh ribbon: heavy rim, lighter centre. Worn ribbon: the opposite (wornFlip).
+  const fresh = clamp((sp.wear - P.wearFloor) / (1 - P.wearFloor), 0, 1), flip = P.wornFlip * (1 - fresh) * (1 - P.rimCentre);
+  const centreD = P.rimCentre + flip, rimD = 1 - flip;
   const dyOff = o.dy || 0;
+  const fa = Math.cos(sp.fibreAng), fb = Math.sin(sp.fibreAng), fibSeed = hash32(sp.fibreAng * 1000 | 0, 6);
+  const feather = P.fibreFeather, clogOn = sp.clog > 0 && P.clogDensity > 0;
+  const shape = clogOn ? new Float32Array(w * h) : null;
   const ns = sp.noiseSeed;
   for (let j = 0; j < h; j++) {
     const Y = y0 + j + 0.5;
@@ -153,14 +181,25 @@ export function renderStrike(ch, sp, ppi, px, py, P = INK, o = {}) {
         const ex = wx - t * vx, ey = wy - t * vy, dd = ex * ex + ey * ey;
         if (dd < d2) d2 = dd;
       }
-      const d = Math.sqrt(d2);
+      let d = Math.sqrt(d2);
       if (d > reach) continue;
+      // fibre feathering: the edge moves in and out along streaks (long in the fibre direction)
+      let fn = 0.5;
+      if (feather > 0) {
+        const fu = (X * fa + Y * fb) / (ppi * 0.045), fv = (-X * fb + Y * fa) / (ppi * 0.006);
+        fn = valueNoise(fu, fv, fibSeed);
+        d -= feather * (fn - 0.5) * 2;
+        if (d > reach) continue;
+      }
       const edge = clamp((hw - d) * s + 0.5, 0, 1);
       const depth = clamp((hw - d) / hw, 0, 1);
-      const prof = P.rimCentre + (1 - P.rimCentre) * (1 - depth * depth);
+      const prof = centreD + (rimD - centreD) * (1 - depth * depth);
       let hl = 0;
-      if (d > hw) { const q = clamp(1 - (d - hw) / halo, 0, 1); hl = P.haloStrength * q * q; }
+      if (d > hw) { const q = clamp(1 - (d - hw) / halo, 0, 1); hl = P.haloStrength * q * q * (0.5 + fn); }
       let v = edge * prof + (1 - edge) * hl;
+      if (shape) shape[j * w + i] = v;
+      // type face meets the paper late in one patch (fixed for the letter, a little different each strike)
+      if (P.faceFlat > 0 && v > 0.01) v *= 1 - P.faceFlat * smooth(0.5, 0.8, valueNoise(ux * 0.45 + 3.1, uy * 0.45, sp.faceSeed));
       // ribbon: woven threads and ink-load noise, seen in page coordinates
       const xi = X / ppi + sp.ribOx, yi = Y / ppi + sp.ribOy;
       const wu = (xi * ca + yi * sa) / pitch, wv = (-xi * sa + yi * ca) / pitch;
@@ -172,6 +211,7 @@ export function renderStrike(ch, sp, ppi, px, py, P = INK, o = {}) {
       cov[j * w + i] = clamp(v * tex * nz * tilt * dark, 0, 1);
     }
   }
+  if (shape) packCounters(cov, shape, w, h, 3.0 * s + 1, P.clogDensity * sp.clog * dark, ns);
   const out = bleedAndSoften(cov, w, h, P.bleed);
   // dent: blurred mask, lit from the top left (only darkens, never lightens)
   const stencil = !!o.stencil;
@@ -185,6 +225,25 @@ export function renderStrike(ch, sp, ppi, px, py, P = INK, o = {}) {
     }
   }
   return { x0, y0, w, h, cov: out, dent };
+}
+
+// Dirty type: an empty pixel with ink on all four sides within `R` pixels is inside a counter. Fill it.
+function packCounters(cov, shape, w, h, R, amount, seed) {
+  const L = new Int16Array(w * h), Rt = new Int16Array(w * h), U = new Int16Array(w * h), D = new Int16Array(w * h), BIG = 999;
+  for (let j = 0; j < h; j++) {
+    let last = -BIG; for (let i = 0; i < w; i++) { if (shape[j * w + i] > 0.5) last = i; L[j * w + i] = i - last; }
+    last = BIG * 2; for (let i = w - 1; i >= 0; i--) { if (shape[j * w + i] > 0.5) last = i; Rt[j * w + i] = last - i; }
+  }
+  for (let i = 0; i < w; i++) {
+    let last = -BIG; for (let j = 0; j < h; j++) { if (shape[j * w + i] > 0.5) last = j; U[j * w + i] = j - last; }
+    last = BIG * 2; for (let j = h - 1; j >= 0; j--) { if (shape[j * w + i] > 0.5) last = j; D[j * w + i] = last - j; }
+  }
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = j * w + i;
+    if (shape[k] > 0.5 || L[k] > R || Rt[k] > R || U[k] > R * 1.3 || D[k] > R * 1.3) continue;
+    const v = amount * (0.8 + 0.4 * valueNoise(i * 0.35, j * 0.35, seed + 5));
+    if (v > cov[k]) cov[k] = clamp(v, 0, 1);
+  }
 }
 
 // 3x3 blur by `bleed`, then a soft threshold. Monotonic in the input.

@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createMachine, shiftChar, applyCaps, BELL_BEFORE } from './machine.js';
-import { INK, strikeParams, pressureFromInterval, wearFactor, renderStrike, strikeTiles, applyTiles, tileCoverage, makePaper, darknessSum, hash32 } from './ink.js';
+import { INK, strikeParams, pressureFromInterval, wearFactor, renderStrike, strikeTiles, applyTiles, tileCoverage, makePaper, darknessSum, hash32, fingerWeakness, hasCounter } from './ink.js';
 import { glyphSegments } from './glyphs.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -139,6 +139,85 @@ const PPI = 192;
   const r1 = renderStrike('g', strikeParams(1, 'g', 3, 0.7, 0), PPI, 50, 80), r2 = renderStrike('g', strikeParams(1, 'g', 3, 0.7, 0), PPI, 50, 80);
   ok(r1.cov.every((v, i) => v === r2.cov[i]), 'the same seed gives the same pixels');
   ok(hash32(1, 2, 3) === hash32(1, 2, 3) && hash32(1, 2, 3) !== hash32(1, 2, 4), 'hash is stable');
+}
+
+// ---- 2b. the ink parameters added from the typewriter-forensics reading ---------
+{
+  const covOf = (ch, sp, P, ppi = PPI) => renderStrike(ch, sp, ppi, 100, 100, P);
+  const mean = (t) => tileCoverage(t);
+  const off = { ...INK, fibreFeather: 0, faceFlat: 0, clogChance: 0, wornFlip: 0 };
+  // every parameter exists and is a number or a pair
+  for (const k of ['wornFlip', 'faceFlat', 'fibreFeather', 'clogChance', 'clogDensity', 'fingerForce']) ok(typeof INK[k] === 'number' && INK[k] >= 0, `INK.${k} exists`);
+  // fingerForce: the little finger strikes softer than the index finger, same request
+  {
+    const pa = strikeParams(3, 'a', 1, 0.8, 0).pressure, pj = strikeParams(3, 'j', 1, 0.8, 0).pressure;
+    ok(fingerWeakness('a') === 1 && fingerWeakness('s') === 0.6 && fingerWeakness('j') === 0, 'finger table: a little, s ring, j index');
+    ok(pa < pj * 0.95, `fingerForce: a (${pa.toFixed(3)}) is softer than j (${pj.toFixed(3)})`);
+    const z = { ...INK, fingerForce: 0, pressureJitter: 0 };
+    eq(strikeParams(3, 'a', 1, 0.8, 0, z).pressure, strikeParams(3, 'j', 1, 0.8, 0, z).pressure, 'fingerForce 0 treats all fingers alike');
+    ok(['q', 'P', 'Z', '1'].every(c => strikeParams(3, c, 1, 1, 0).pressure >= 0.2 && strikeParams(3, c, 1, 1, 0).pressure <= 1), 'pressure stays in range with fingerForce');
+  }
+  // faceFlat: a patchy type face lowers the coverage
+  {
+    const sp = strikeParams(7, 'H', 1, 0.9, 0);
+    const c0 = mean(covOf('H', sp, { ...off, faceFlat: 0 })), c1 = mean(covOf('H', sp, { ...off, faceFlat: 0.3 })), c2 = mean(covOf('H', sp, { ...off, faceFlat: 0.6 }));
+    ok(c0 > c1 && c1 > c2, `faceFlat: more patchiness lowers ink (${c0.toFixed(1)} ${c1.toFixed(1)} ${c2.toFixed(1)})`);
+    const a = strikeParams(7, 'H', 1, 0.9, 0), b = strikeParams(7, 'H', 9, 0.9, 0);
+    eq(a.faceSeed, b.faceSeed, 'faceFlat: the same letter keeps the same type face');
+    ok(a.faceSeed !== strikeParams(7, 'W', 1, 0.9, 0).faceSeed, 'faceFlat: other letters have another face');
+  }
+  // fibreFeather: a ragged edge (more edge variation along the stroke, more pixels in the fringe)
+  {
+    const sp = strikeParams(7, 'l', 1, 0.9, 0), rough = (t) => { let r = 0; for (let j = 0; j < t.h; j++) for (let i = 1; i < t.w; i++) r += Math.abs(t.cov[j * t.w + i] - t.cov[j * t.w + i - 1]); return r; };
+    const t0 = covOf('l', sp, { ...off, fibreFeather: 0, noiseAmount: 0, threadGap: 0 }, 600), t1 = covOf('l', sp, { ...off, fibreFeather: 0.3, noiseAmount: 0, threadGap: 0 }, 600);
+    const fringe = (t) => { let n = 0; for (const v of t.cov) if (v > 0.02 && v < 0.5) n++; return n; };
+    ok(fringe(t1) > fringe(t0), `fibreFeather: a wider ragged fringe (${fringe(t0)} -> ${fringe(t1)} pixels)`);
+    ok(rough(t1) !== rough(t0), 'fibreFeather changes the edge');
+  }
+  // clog: a dirty slug packs the counter of o; a letter with no counter is untouched
+  {
+    const dirty = { ...off, clogChance: 1, clogDensity: 0.7 }, clean = { ...off, clogChance: 0 };
+    const so = strikeParams(7, 'o', 1, 0.9, 0, dirty), sl = strikeParams(7, 'l', 1, 0.9, 0, dirty);
+    ok(hasCounter('o') && hasCounter('e') && hasCounter('a') && !hasCounter('l') && !hasCounter('i'), 'counters: o e a have one, l i do not');
+    ok(so.clog > 0 && sl.clog === 0, 'clog: o can be dirty, l cannot');
+    const co = mean(covOf('o', so, dirty)), co0 = mean(covOf('o', strikeParams(7, 'o', 1, 0.9, 0, clean), clean));
+    ok(co > co0 * 1.15, `clog: a dirty o holds more ink (${co0.toFixed(1)} -> ${co.toFixed(1)})`);
+    eq(mean(covOf('l', sl, dirty)).toFixed(3), mean(covOf('l', strikeParams(7, 'l', 1, 0.9, 0, clean), clean)).toFixed(3), 'clog: l is the same dirty or clean');
+    // the centre of the o is empty when clean, inked when dirty
+    const tc = covOf('o', strikeParams(7, 'o', 1, 0.9, 0, clean), clean, 600), td = covOf('o', so, dirty, 600);
+    const cx = Math.round(100 + 5 * 6 - tc.x0), cy = Math.round(100 - 3 * 6 - tc.y0);
+    ok(td.cov[cy * td.w + cx] > tc.cov[cy * tc.w + cx] + 0.2, `clog: the counter of o is filled (${tc.cov[cy * tc.w + cx].toFixed(2)} -> ${td.cov[cy * td.w + cx].toFixed(2)})`);
+    let chosen = 0; for (let sd = 0; sd < 400; sd++) if (strikeParams(sd, 'e', 1, 0.8, 0).clog > 0) chosen++;
+    ok(chosen > 400 * INK.clogChance * 0.5 && chosen < 400 * INK.clogChance * 1.6, `clog: about clogChance of the seeds have a dirty e (${chosen}/400)`);
+  }
+  // wornFlip: fresh ribbon = heavy rim, worn ribbon = heavy centre. Read a vertical profile through a hyphen at high ppi.
+  {
+    const P = { ...off, noiseAmount: 0, threadGap: 0, bleed: 0, wornFlip: 0.9, haloStrength: 0 };
+    const prof = (n) => {
+      const sp = strikeParams(7, '-', 1, 0.45, n, { ...P, pressureJitter: 0 });
+      const t = covOf('-', sp, P, 1400); let bestI = 0, bestS = -1;
+      for (let i = 0; i < t.w; i++) { let sum = 0; for (let j = 0; j < t.h; j++) sum += t.cov[j * t.w + i]; if (sum > bestS) { bestS = sum; bestI = i; } }
+      let mx = 0, sy = 0, sw = 0; for (let j = 0; j < t.h; j++) { const v = t.cov[j * t.w + bestI]; if (v > mx) mx = v; sy += j * v; sw += v; }
+      const cj = Math.round(sy / sw); return t.cov[cj * t.w + bestI] / mx;
+    };
+    const fr = prof(0), wr = prof(30000);
+    ok(fr < 0.97 && wr > fr + 0.03, `wornFlip: centre/max is ${fr.toFixed(3)} when fresh and ${wr.toFixed(3)} when worn (heavy rim, then heavy centre)`);
+    const z = { ...P, wornFlip: 0 };
+    const f0 = (() => { const sp = strikeParams(7, '-', 1, 1, 30000, z); return mean(covOf('-', sp, z, 600)); })(), f1 = mean(covOf('-', strikeParams(7, '-', 1, 1, 30000, P), P, 600));
+    ok(Number.isFinite(f0) && Number.isFinite(f1), 'wornFlip: finite coverage');
+  }
+  // range and repeatability with every effect on
+  {
+    let inRange = true, same = true;
+    for (const ch of 'aeoQ8&gHx,') for (const n of [0, 3000, 30000]) {
+      const sp = strikeParams(99, ch, 4, 1, n), a = covOf(ch, sp, INK), b = covOf(ch, strikeParams(99, ch, 4, 1, n), INK);
+      for (let i = 0; i < a.cov.length; i++) { if (!(a.cov[i] >= 0 && a.cov[i] <= 1) || !(a.dent[i] >= 0 && a.dent[i] <= 1)) inRange = false; if (a.cov[i] !== b.cov[i]) same = false; }
+    }
+    ok(inRange, 'every coverage and dent value is in 0..1 with all effects on');
+    ok(same, 'the same seed gives the same pixels with all effects on');
+    const d1 = makePaper(80, 60, 3), d2 = makePaper(80, 60, 3); applyTiles(d1, strikeTiles('e', strikeParams(3, 'e', 1, 0.9, 0), 'black', PPI, 20, 40)); applyTiles(d2, strikeTiles('e', strikeParams(3, 'e', 1, 0.9, 0), 'black', PPI, 20, 40));
+    ok(d1.data.every((v, i) => v === d2.data[i]), 'composited page pixels repeat for a seed');
+  }
 }
 
 // ---- 3. glyphs -------------------------------------------------------------
