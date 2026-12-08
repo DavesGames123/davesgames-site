@@ -128,7 +128,7 @@ A port is a page that runs or translates code that we did not write.
 ## Page table
 
 <!-- PAGES:BEGIN (written by tools/nav-sync.js; do not edit by hand) -->
-260 registered pages in 6 regions and 26 constellations.
+261 registered pages in 6 regions and 26 constellations.
 Columns: Home = how the home page uses the page (shown; search only for the EXCLUDED ports; directory only).
 Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb = thumbs/list.js names the key.
 
@@ -419,6 +419,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `bench` (pages/composition-bench) | Composition Bench | Studio Tools > 3D & Materials | NODES | Wire nodes from every table together. |  | shown | generic, tier 4 | yes |
 | `lose-the-modifier` | Lose the Modifier | Studio Tools > Writing & Code | WORDS | Turn “very tired” into one strong word. |  | shown | hook, tier 4, default | yes |
 | `pascal-editor` | Pascal Editor | Studio Tools > Writing & Code | TOOL | Pascal, the open-source 3D building editor. |  | shown | no | no |
+| `pengpt-draw` | PenGPT Sketchpad | Studio Tools > Science | NEW | Type what to draw and a small pen model sketches it stroke by stroke. |  | shown | hook, tier 4, default | yes |
 | `sci-tools` | Science Toolkit | Studio Tools > Science | TOOL | Units, constants, statistics, fits and chemistry in one offline page. |  | shown | no | yes |
 | `solar` | Solar Transit Study | Studio Tools > Science | TOOL | Sun paths for any place and date. |  | shown | generic, tier 5 | yes |
 
