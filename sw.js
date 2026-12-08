@@ -65,7 +65,7 @@
 //    request routing ..... "function route"
 // ============================================================================
 'use strict';
-const VERSION = '8f53142bba286535';
+const VERSION = '73d487bb7ec2a5ad';
 importScripts('sw-manifest.js');
 
 const DEV_OFF = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(self.location.hostname)
