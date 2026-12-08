@@ -507,6 +507,7 @@ w.SN_NAV = [
       ["pascal-editor", "Pascal Editor", "TOOL"]
     ] },
     { h: "Science", p: [
+      ["pengpt-draw", "PenGPT Sketchpad", "NEW"],
       ["sci-tools", "Science Toolkit", "TOOL"],
       ["solar", "Solar Transit Study", "TOOL"]
     ] }
