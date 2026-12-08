@@ -68,6 +68,7 @@ const EXCLUDE = [
   /^sw\.js$/, /^sw-manifest\.js$/,
   /^stella-nova\/pages\/stem-splitter\/models\//,  // graphs + weights: engine cache, on demand
   /^stella-nova\/pages\/stem-splitter\/test\//,    // node test vectors
+  /^stella-nova\/vendor\/pengpt@[^/]+\/(sketch|words)\.npz$/,  // drawing model, 75.7 MB: fetched on a button press only
   /^play\//,                                       // game demo, ~110 MB: sw.js PASS_PATH
 ];
 // Code and fonts: a page cannot start without them. Core takes them at any
