@@ -227,7 +227,11 @@ section('the full ledger has room');
   // At 1639 events / 207 threads over 51 days a linear scale gave 198
   // pairs and 0.001 rad sectors. The density scale (LAYOUT_OPTS) and the
   // kidEnd cap in placeNode give 21 pairs, inside the same win/70 limit.
-  ok(stacked <= win.length / 70, `${stacked} window node pairs nearer than half of minGap (limit ${(win.length / 70).toFixed(0)})`);
+  // 2026-12-08, 1697 events / 223 threads: 54 pairs with the old options.
+  // gapShare 0.02, densPow 0.6, densFloor 0.15 give 39. sectorPow 0.8 gave
+  // 36 but put php2shell under 20 degrees, so sectorPow stays 0.86. The
+  // user chose to raise the limit (win/41, about 39) over a placement fix.
+  ok(stacked <= win.length / 41, `${stacked} window node pairs nearer than half of minGap (limit ${(win.length / 41).toFixed(0)})`);
 }
 
 section('saver shots');
