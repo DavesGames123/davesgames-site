@@ -35413,5 +35413,1248 @@ export const EVENTS = [
   ],
   "confidence": "reported",
   "note": "Date is approximate: seen only as a search result from the 14-18 Nov coverage; the page was not opened."
+ },
+ {
+  "id": "x25-emu-status-5nov",
+  "thread": "emudhra",
+  "parent": "emu-chrome-g1-sct-cutoff",
+  "t": "2026-11-05T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "statement",
+  "title": "eMudhra status page: Apple drops G1 on 30 Nov; non-US TLS customers already moved",
+  "summary": "eMudhra's incident page, last updated 5 Nov, lists Chrome and Firefox SCT cutoffs of 16 Nov and Apple's G1 removal on 30 Nov, after which all certificates under the G1 hierarchy stop being trusted on Apple platforms. It says all emSign TLS certificates outside the US region are already migrated to other providers and that the remaining US customers should move before Apple's date.",
+  "sources": [
+   {
+    "url": "https://emudhra.com/en/post/certificate-security-incident",
+    "publisher": "eMudhra",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "Apple's own support page (9 Nov) gives no 30 Nov date; the date comes from eMudhra."
+ },
+ {
+  "id": "x25-emu-bug-g1-ms-comment",
+  "thread": "emudhra",
+  "parent": "emu-ms-remove-ten-roots",
+  "t": "2026-11-23T12:22:09Z",
+  "tPrecision": "minute",
+  "kind": "correction",
+  "title": "Bug comment: Microsoft dropped G1 on 16 Nov; eMudhra's status page does not yet say so",
+  "summary": "A commenter on Mozilla bug 2083449 notes that Windows and Edge removed the emSign G1 root on 16 Nov, unlike Chrome and Firefox, which only distrust newly issued certificates. The comment says eMudhra's status page does not list the Microsoft step and repeats eMudhra's statement that Apple removes the G1 root on 30 Nov.",
+  "sources": [
+   {
+    "url": "https://bugzilla.mozilla.org/show_bug.cgi?id=2083449",
+    "publisher": "Mozilla Bugzilla",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed"
+ },
+ {
+  "id": "x25-emu-apple-g1-cutoff",
+  "thread": "emudhra",
+  "parent": "emu-apple-cli-roots",
+  "t": "2026-11-30T00:00:00Z",
+  "tPrecision": "day",
+  "kind": "ca-action",
+  "title": "Apple G1 cutoff day: emSign G1 certificates stop validating on Apple devices, per eMudhra",
+  "summary": "30 Nov is the date eMudhra gave for Apple to stop trusting all certificates issued under the emSign G1 hierarchy, whatever their issue date. Apple's support page does not state the date. US universities that issued through InCommon had warned staff; coverage on the day cites no confirmed outage count, only certificate-log snapshots.",
+  "sources": [
+   {
+    "url": "https://borncity.com/news/apple-geraete-ab-30-november-emsign-zertifikate-loesen-sicherheitswarnungen-aus/",
+    "publisher": "BornCity"
+   },
+   {
+    "url": "https://magica.com/news/apple-emsign-certificate-trust-november-30",
+    "publisher": "Magica"
+   },
+   {
+    "url": "https://support.apple.com/en-us/149555",
+    "publisher": "Apple Support",
+    "primary": true
+   }
+  ],
+  "confidence": "reported",
+  "note": "No post-30 Nov report of actual breakage was found."
+ },
+ {
+  "id": "x25-emu-ani-interview",
+  "thread": "emudhra",
+  "parent": "emu-kpmg-reviewer",
+  "t": "2026-12-01T11:58:00Z",
+  "tPrecision": "hour",
+  "kind": "statement",
+  "title": "eMudhra co-founder to ANI: script error, KPMG review ongoing, report 'very soon'",
+  "summary": "In an ANI interview published 1 Dec, co-founder Kaushik Srinivasan called the incident a script error and said eMudhra lacked adequate manual checks. He said no infrastructure or customer-data breach occurred, that KPMG continues its work and its report will come very soon, and that eMudhra will add automation and governance controls.",
+  "sources": [
+   {
+    "url": "https://aninews.in/news/business/security-incident-a-lesson-emudhra-to-put-much-stronger-controls-in-place-co-founder-kaushik-srinivasan20261201172835/",
+    "publisher": "ANI"
+   },
+   {
+    "url": "https://www.devdiscourse.com/article/business/4014592-security-incident-a-lesson-emudhra-to-put-much-stronger-controls-in-place-co-founder-kaushik-srinivasan",
+    "publisher": "Devdiscourse"
+   }
+  ],
+  "confidence": "reported"
+ },
+ {
+  "id": "x25-emu-heise-kpmg-due",
+  "thread": "emudhra",
+  "parent": "emu-kpmg-reviewer",
+  "t": "2026-12-04T15:31:25Z",
+  "tPrecision": "minute",
+  "kind": "statement",
+  "title": "Bug comment: heise asks for the KPMG review on its 4 Dec due date; none is posted",
+  "summary": "A heise journalist asks on Mozilla bug 2083449 for the KPMG independent review, which eMudhra's action-item table set to complete on 4 Dec. The table row still reads Ongoing. The bug stays ASSIGNED, and no KPMG report appears in the thread at the time of the last change on 4 Dec.",
+  "sources": [
+   {
+    "url": "https://bugzilla.mozilla.org/show_bug.cgi?id=2083449",
+    "publisher": "Mozilla Bugzilla",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed"
+ },
+ {
+  "id": "x25-snort-expressway-f6",
+  "thread": "cisco-snort-hardening",
+  "parent": "snort-hardening-expressway-kev",
+  "t": "2026-11-23T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "exploitation",
+  "title": "F6: attackers breached internal networks through Expressway CVE-2026-76466",
+  "summary": "Russian security firm F6 reports attackers compromised two internet-facing Expressway units, probably Edge nodes, then two internal cluster nodes, and searched internal systems for credentials. Help Net Security reports it after CISA's 20 Nov KEV listing and advises X15.5.20 or restricting the cluster ports; the report does not link the flaw to AI-assisted discovery.",
+  "sources": [
+   {
+    "url": "https://www.helpnetsecurity.com/?p=392032",
+    "publisher": "Help Net Security"
+   }
+  ],
+  "confidence": "reported"
+ },
+ {
+  "id": "x25-snort-expressway-csa",
+  "thread": "cisco-snort-hardening",
+  "parent": "x25-snort-expressway-f6",
+  "t": "2026-11-26T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "advisory",
+  "title": "Singapore CSA AL-2026-170: Expressway CVE-2026-76466 exploited, public PoC",
+  "summary": "Singapore's Cyber Security Agency alerts operators to active exploitation of CVE-2026-76466 in clustered Cisco Expressway-C and Expressway-E running versions before X15.5.20, and notes a public proof-of-concept exploit.",
+  "sources": [
+   {
+    "url": "https://www.csa.gov.sg/alerts-and-advisories/alerts/al-2026-170/",
+    "publisher": "Cyber Security Agency of Singapore",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed"
+ },
+ {
+  "id": "x25-nginx-csa-168",
+  "thread": "nginx",
+  "parent": "nginx-ubuntu-usn9159",
+  "t": "2026-11-26T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "advisory",
+  "title": "Singapore CSA AL-2026-168: nginx CVE-2026-123007 reportedly exploited, public PoC",
+  "summary": "Singapore's Cyber Security Agency alerts that CVE-2026-123007, a flaw in nginx HTTP/2 handling fixed in 1.30.7 and 1.31.9, is reportedly being actively exploited and has a public proof-of-concept exploit. CISA's own assessment of 18 Nov recorded no exploitation, so the claim has no second source.",
+  "sources": [
+   {
+    "url": "https://www.csa.gov.sg/alerts-and-advisories/alerts/al-2026-168/",
+    "publisher": "Cyber Security Agency of Singapore",
+    "primary": true
+   }
+  ],
+  "confidence": "disputed",
+  "note": "Other coverage found (Rapid7 PoC release, CISA SSVC of 18 Nov) reports a public PoC but no in-the-wild exploitation."
+ },
+ {
+  "id": "x25-emu-series-a-no-response",
+  "thread": "emudhra",
+  "parent": "emu-series-a-audit-bug",
+  "t": "2026-12-03T16:54:52Z",
+  "tPrecision": "minute",
+  "kind": "statement",
+  "title": "Bug 2090128: no eMudhra answer to the Series A audit-gap report after a month",
+  "summary": "The reporter of Mozilla bug 2090128 says the problem report went to eMudhra on 3 Nov and that neither the 72-hour response, the 7-day question deadline nor the 14-day Full Incident Report deadline in the CCADB guidelines has been met. The bug on eight Series A intermediates missing from 2024-25 audits stays ASSIGNED.",
+  "sources": [
+   {
+    "url": "https://bugzilla.mozilla.org/show_bug.cgi?id=2090128",
+    "publisher": "Mozilla Bugzilla",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed"
+ },
+ {
+  "id": "x25-panos-fragnesia-advisory",
+  "thread": "php2shell",
+  "parent": "php-dream-names-panos",
+  "t": "2026-11-25T17:05:00Z",
+  "tPrecision": "hour",
+  "kind": "advisory",
+  "title": "Palo Alto advisory PAN-SA-2026-0015: PAN-OS attacks chain PHP2Shell with Fragnesia",
+  "summary": "Palo Alto Networks confirms exploitation of Linux kernel flaw CVE-2026-46300 (Fragnesia) against PAN-OS firewalls whose management interface faces the internet. It says PHP2Shell is the only known way to reach it, lists fixes for PAN-OS 10.2 to 12.2, and says devices that took the PHP2Shell updates are protected.",
+  "sources": [
+   {
+    "url": "https://www.bleepingcomputer.com/news/security/palo-alto-networks-warns-of-fragnesia-flaw-exploited-in-pan-os-attacks/",
+    "publisher": "BleepingComputer"
+   },
+   {
+    "url": "https://security.paloaltonetworks.com/PAN-SA-2026-0015",
+    "publisher": "Palo Alto Networks",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "Advisory page itself not fetched; details taken from BleepingComputer's report of 25 Nov 2026."
+ },
+ {
+  "id": "zea-oss-announce",
+  "thread": "zeabur",
+  "parent": "zea-shutdown",
+  "t": "2026-11-25T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "statement",
+  "title": "Zeabur posts Zeabur OSS: a self-hosted version for users leaving the hosted service",
+  "summary": "Zeabur announces a free, self-hostable edition of its platform, saying users can keep their projects, services, domains and templates on their own servers, and links a backup guide for pulling data off the hosted service first. It is the only Zeabur blog post after 20 November.",
+  "sources": [
+   {
+    "url": "https://zeabur.com/blogs/migrate-to-zeabur-oss",
+    "publisher": "Zeabur",
+    "primary": true
+   },
+   {
+    "url": "https://zeabur.com/blogs",
+    "publisher": "Zeabur",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "Date from the blog index (2026-11-25). Not a security notice itself; kept because it is the only dated Zeabur follow-up in the window and continues the shutdown thread."
+ },
+ {
+  "id": "zea-claims-deadline",
+  "thread": "zeabur",
+  "parent": "zea-refunds",
+  "t": "2026-11-30T23:59:00Z",
+  "tPrecision": "day",
+  "kind": "statement",
+  "title": "Zeabur deadline for balance refunds and incident claims arrives",
+  "summary": "30 November 2026 is the date Zeabur set for balance-refund requests through Support and for security-incident claims (\"only claims submitted by this deadline will be accepted\"). Zeabur says accepted requests are processed to completion after the 31 December shutdown, with payouts expected by 10 January 2027. No post-deadline notice, claim count or payout update was found.",
+  "sources": [
+   {
+    "url": "https://zeabur.com/blogs/migration-refunds-and-security-claims",
+    "publisher": "Zeabur",
+    "primary": true
+   }
+  ],
+  "confidence": "reported",
+  "note": "A scheduled date taken from the 22 Oct notice, not an observed event; the page carries no later revision. 1 Dec: shared-cluster services suspended and dedicated servers stop renewing; 31 Dec: all services stop."
+ },
+ {
+  "id": "llm-nov30-items",
+  "thread": "litellm",
+  "parent": "llm-nov15-items-done",
+  "t": "2026-11-30T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "statement",
+  "title": "LiteLLM table: six 30 Nov commitments done, Chainguard delayed, Trail of Bits open",
+  "summary": "LiteLLM's post-incident table, read 8 December, marks items 9 to 14 complete: Okta SSO with phishing-resistant MFA, secret scanning and push protection on every repository, ticketed credential revocation, an identity-aware proxy in front of internal deployments, and two alert sets. Item 15, Chainguard Libraries for dependencies and build images, is \"Delayed\"; item 16, the first round of Trail of Bits fixes, is \"In progress\". Items 17 to 25 are due 31 December to 31 January 2027.",
+  "sources": [
+   {
+    "url": "https://docs.litellm.ai/blog/security-changes-after-oct-21-2026",
+    "publisher": "LiteLLM",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "Date is the 30 Nov target on the table; the page is edited in place with no dated entries, so true completion dates are unknown. Page read 8 Dec 2026."
+ },
+ {
+  "id": "llm-tob-patch-planet",
+  "thread": "litellm",
+  "parent": "llm-changes-post",
+  "t": "2026-11-23T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "advisory",
+  "title": "LiteLLM: Trail of Bits hardening fixes and an advisory for each are due over 3 to 4 weeks",
+  "summary": "LiteLLM says Trail of Bits reviewed its code under Patch the Planet, with the work backed by OpenAI. It says fixes will ship over the next three to four weeks, each with a GitHub advisory and CVE request where warranted, and points users to the v1.108.x LTS line. The post gives no fix count and does not mention the 21 October compromise; the link is commitment 16 in the 30 October table.",
+  "sources": [
+   {
+    "url": "https://docs.litellm.ai/blog/trail-of-bits-patch-the-planet",
+    "publisher": "LiteLLM",
+    "primary": true
+   },
+   {
+    "url": "https://docs.litellm.ai/blog/tags/security",
+    "publisher": "LiteLLM",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "Post date 23 Nov from the security tag index. Link to the wave is the commitments table (item 16, Trail of Bits application hardening), not the post text."
+ },
+ {
+  "id": "llm-dec-townhall",
+  "thread": "litellm",
+  "parent": "llm-nov30-items",
+  "t": "2026-12-03T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "statement",
+  "title": "LiteLLM townhall: 15 of 25 post-incident commitments done, first fixes ship",
+  "summary": "LiteLLM says 15 of the 25 commitments from its 30 October post are complete, naming keyless release signing, separate admin accounts, secret scanning on every repository, Okta with phishing-resistant MFA, an identity-aware proxy and HackerOne triage. It says the first Patch the Planet fixes ship now and tells users to watch advisories, since CVEs can take weeks. The 10 open items are not listed.",
+  "sources": [
+   {
+    "url": "https://docs.litellm.ai/blog/december-townhall-updates",
+    "publisher": "LiteLLM",
+    "primary": true
+   },
+   {
+    "url": "https://docs.litellm.ai/blog/tags/security",
+    "publisher": "LiteLLM",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "The page does not mention Chainguard; it also does not name the 21 Oct compromise in its text (only in a linked URL slug)."
+ },
+ {
+  "id": "zea-oct28-followup",
+  "thread": "zeabur",
+  "parent": "zea-exit-checklist",
+  "t": "2026-10-28T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "statement",
+  "title": "Zeabur: cannot pay third-party charges from the incident, will help seek waivers",
+  "summary": "Zeabur says it failed to protect credentials stored on its platform, including API keys, and that it cannot pay third-party service charges caused by the incident. It says it will help affected users ask their providers for fee waivers or refunds, tells users who have not rotated stored keys to do so, and repeats that remaining prepaid balances are refunded before the 31 December shutdown.",
+  "sources": [
+   {
+    "url": "https://zeabur.com/blogs/october-2026-security-incident-follow-up",
+    "publisher": "Zeabur",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "Older event the ledger missed (outside the 21 Nov window). Page dated 28 Oct 2026 on the Zeabur blog index. It links an incident investigation report that was not opened."
+ },
+ {
+  "id": "artex-swiss-ncsc-agents",
+  "thread": "artex",
+  "parent": "artex-fsc-nov5-meeting",
+  "t": "2026-11-24T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "advisory",
+  "title": "Swiss NCSC: AI-agent attacks confirmed; ARTEX-type agents online nearly doubled",
+  "summary": "Switzerland's NCSC reports its first confirmed cases of attackers using AI agents against organisations and critical infrastructure operators; in all known cases the agents led to a compromise. It says the number of internet-accessible AI agents such as ARTEX or CyberStrikeAI has almost doubled since October 2026, and expects more rapid, successful attacks. The page cites no particular October incident.",
+  "sources": [
+   {
+    "url": "https://www.bacs.admin.ch/en/26-ki-agenten-1-en",
+    "publisher": "Swiss NCSC (BACS)",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "Stated link is the ARTEX and CyberStrikeAI names and the \"since October 2026\" comparison. Parent chosen for time order only; no ledger event concerns Switzerland."
+ },
+ {
+  "id": "llm-ghsa-nov23",
+  "thread": "litellm",
+  "parent": "llm-tob-patch-planet",
+  "t": "2026-11-23T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "advisory",
+  "title": "LiteLLM publishes three advisories on 23 Nov, one High, and a fourth on 24 Nov",
+  "summary": "LiteLLM's GitHub advisory list shows three entries published 23 November: two Moderate (cross-tenant reads of cache activity and of request tags and spend) and one High, CVSS 8.4, on a client-supplied api_base that can persist in the proxy, patched in 1.103.0. A fourth, Moderate, follows on 24 November: bulk user updates stored passwords in plaintext. Only the High advisory was opened; it credits outside reporters, not Trail of Bits.",
+  "sources": [
+   {
+    "url": "https://github.com/BerriAI/litellm/security/advisories",
+    "publisher": "LiteLLM",
+    "primary": true
+   },
+   {
+    "url": "https://github.com/BerriAI/litellm/security/advisories/GHSA-m8fp-3f3g-j5p7",
+    "publisher": "LiteLLM",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "Only page 1 of 4 of the advisory list was read. Same day as the Trail of Bits post, but no advisory text links the two."
+ },
+ {
+  "id": "llm-ghsa-dec5",
+  "thread": "litellm",
+  "parent": "llm-ghsa-nov23",
+  "t": "2026-12-05T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "advisory",
+  "title": "LiteLLM High advisory: Gemini agent routes let a key holder reach arbitrary hosts",
+  "summary": "On 5 December 2026 LiteLLM publishes a High advisory, CVSS 8.8, saying Gemini managed-agent routes let any API key holder make the proxy send requests to arbitrary hosts. Fixed in 1.108.25, 1.112.2 and 1.113.0rc2, with no CVE yet. Credited reporters are outside researchers; the page does not mention Trail of Bits.",
+  "sources": [
+   {
+    "url": "https://github.com/BerriAI/litellm/security/advisories/GHSA-mr5r-2ffj-28wp",
+    "publisher": "LiteLLM",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "The 1.108.x line is the LTS the Trail of Bits post recommends."
+ },
+ {
+  "id": "bm-nov24-update",
+  "thread": "blastmail",
+  "parent": "bm-final-report",
+  "t": "2026-11-24T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "statement",
+  "title": "Blastmail notice, 24 Nov: forensic firm report still due in early December",
+  "summary": "Rakus Light Cloud's notice page, last updated 24 November, repeats the 33,382-contract and 421-contract figures and the 10 November end of the outside forensic firm's investigation. It says the firm's formal report will be received in early December and had not yet arrived.",
+  "sources": [
+   {
+    "url": "https://blastmail.jp/notice/unauthorized-access/",
+    "publisher": "Rakus Light Cloud (Blastmail)",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "No page or search result seen by 8 Dec shows the formal report as received."
+ },
+ {
+  "id": "arara-biccamera",
+  "thread": "arara-message",
+  "parent": "arara-third-report",
+  "t": "2026-11-06T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Bic Camera group: 15.2 million newsletter records leaked via Arara Message",
+  "summary": "Bic Camera, Kojima and Sofmap first said on 2 November that about 14.9 million customer records sent to Arara for newsletters may have leaked. Their 6 November notice raised it to 15,204,757, split Bic Camera 14,219,117, Kojima 960,688 and Sofmap 24,895. Card data and shop logins were not included.",
+  "sources": [
+   {
+    "url": "https://www.biccamera.com/bc/c/info/report/sorry_20261106.jsp",
+    "publisher": "Bic Camera",
+    "primary": true
+   },
+   {
+    "url": "https://scan.netsecurity.ne.jp/article/2026/11/26/56902.html",
+    "publisher": "ScanNetSecurity",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Dated before the 21 Nov window; a gap fill for the largest Arara client after Asoview. Official page not opened by this lane, figures from a search summary and ScanNetSecurity. Counts are records per company, not people."
+ },
+ {
+  "id": "bic-systems-notice",
+  "thread": "biccamera-systems",
+  "parent": null,
+  "t": "2026-11-27T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Bic Camera group: intrusion in its own systems, 154,034 records at risk",
+  "summary": "Bic Camera, Kojima and Sofmap say traces of unauthorised access were found in a Bic Camera data area. About 152,874 corporate contact records (email and contact name) and 1,160 delivery records (name, address, phone, product, date) may have been viewed or taken. No payment data is involved and no exfiltration is confirmed.",
+  "sources": [
+   {
+    "url": "https://www.kojima.net/corporation/ir/pdf/release20261127.pdf",
+    "publisher": "Kojima (Bic Camera group)",
+    "primary": true
+   },
+   {
+    "url": "https://www.sbbit.jp/article/cont1/188862",
+    "publisher": "Security BBIT",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "The group says this is a separate incident from the Arara Message leak; it was found in a review after that leak (traces first seen 1 Nov, personal data confirmed 18 Nov). Belongs: Japanese breach notice wave. Notice PDF not opened by this lane; details from two news summaries.",
+  "related": [
+   "arara-biccamera"
+  ]
+ },
+ {
+  "id": "arara-final-report",
+  "thread": "arara-message",
+  "parent": "arara-third-report",
+  "t": "2026-12-04T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Arara fourth report: 82,035,384 addresses, 369 clients, SQL injection start",
+  "summary": "Arara says the outside forensic review is finished. The chain began with an SQL injection flaw on its Arara Message servers, which gave the attacker connection details for client environments. The final count is 82,035,384 email addresses (705,917 more than the third report) from 369 client firms, down from up to about 380. About 47.0 million came with profile data. Arara will end the old environment and offer new services from 8 December.",
+  "sources": [
+   {
+    "url": "https://www.arara.com/dcms_media/other/arara_20261204.pdf",
+    "publisher": "Arara",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "Counts are email addresses, not people. The roughly 7.13 million suspicious mails sent 28-30 Oct are not in the count. Timeline in the PDF: shared-environment attack 27-28 Oct, client environments 29-30 Oct, full stop 31 Oct."
+ },
+ {
+  "id": "lolipop-notice",
+  "thread": "lolipop-pepabo",
+  "parent": null,
+  "t": "2026-11-27T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "GMO Pepabo: 516,564 Lolipop customers' data taken via its analytics platform",
+  "summary": "GMO Pepabo says unusual data downloads on its data analytics platform were found on 24 November. Names, postal codes, prefectures, emails and some birth dates of 516,564 Lolipop customers were taken, plus plaintext passwords for some (105,608 customer-set basic-auth passwords, 12,492 company-set initial ones). Card and bank data were not included. Access was blocked on 24 November and customers were told on 27 November.",
+  "sources": [
+   {
+    "url": "https://wordpress.lolipop.jp/info/news/8279/",
+    "publisher": "GMO Pepabo (Lolipop)",
+    "primary": true
+   },
+   {
+    "url": "https://scan.netsecurity.ne.jp/article/2026/12/08/56989.html",
+    "publisher": "ScanNetSecurity",
+    "primary": false
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "Cause is described only as unauthorised access to internal systems; customers' own sites were not the route. No link to the PHP flaw is stated. Belongs: Japanese breach notice wave. Investigation of full scope ongoing."
+ },
+ {
+  "id": "fukoku-mypage-notice",
+  "thread": "fukoku-life",
+  "parent": null,
+  "t": "2026-12-02T06:05:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Fukoku Life halts My Page after mass access; about 520,000 people at risk",
+  "summary": "Fukoku Mutual Life says an unusual surge of access to its My Page service on 1 December led it to confirm third-party access and a leak of customer data. It stopped the service. Names, birth dates, addresses, phone numbers, policy numbers and, for transfer-paid contracts, bank account details of about 520,000 people may be affected, including people who never used My Page. My Number and card data are not included.",
+  "sources": [
+   {
+    "url": "https://www.fukoku-life.co.jp/about/news/upload/20261202.pdf",
+    "publisher": "Fukoku Mutual Life",
+    "primary": true
+   },
+   {
+    "url": "https://scan.netsecurity.ne.jp/article/2026/12/08/56991.html",
+    "publisher": "ScanNetSecurity",
+    "primary": false
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "Belongs: Japanese breach notice wave (life insurer notice). The notice does not name a method or link to other incidents; scope still under investigation."
+ },
+ {
+  "id": "keio-ransomware-notice",
+  "thread": "keio-ransomware",
+  "parent": null,
+  "t": "2026-11-24T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Keio group: ransomware leak report covers up to 10.63 million customers",
+  "summary": "Keio Corporation says its 26 September ransomware attack confirmed leaks of about 12,000 staff and ex-staff records, about 160 job applicants and about 150 tenants. Up to about 10.63 million customers and partners, 360,000 applicants and 77,000 staff may also be affected. Data types include My Number copies, passport data, about 20,000 department-store card numbers and ID documents. Keio Presso Inn bookings stay stopped until December.",
+  "sources": [
+   {
+    "url": "https://www.keio.co.jp/news/update/news_release/news_release2026/pdf/nr20261124_newsrelease.pdf",
+    "publisher": "Keio Corporation",
+    "primary": true
+   },
+   {
+    "url": "https://scan.netsecurity.ne.jp/article/2026/11/30/56930.html",
+    "publisher": "ScanNetSecurity",
+    "primary": false
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "The attack was detected on 26 Sep, before the October window; the notice of results is 24 Nov. Counts overlap between groups and are not a simple sum. Belongs: Japanese breach notice wave (large-scale disclosure of results; no link to PHP2Shell stated)."
+ },
+ {
+  "id": "mext-procurement-notice",
+  "thread": "mext-procurement",
+  "parent": null,
+  "t": "2026-11-25T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "MEXT: procurement system breached 1 Oct; up to 163,953 firm records",
+  "summary": "The Ministry of Education says a third party accessed a server of the government procurement information system on 1 October. Up to 1,778 email addresses and up to 163,953 company and representative names may have leaked. The ministry cut the system's external links, reported to the privacy commission and is investigating with outside experts.",
+  "sources": [
+   {
+    "url": "https://www.mext.go.jp/a_menu/mext_00012.html",
+    "publisher": "Ministry of Education, Culture, Sports, Science and Technology (MEXT)",
+    "primary": true
+   },
+   {
+    "url": "https://scan.netsecurity.ne.jp/article/2026/12/08/56990.html",
+    "publisher": "ScanNetSecurity",
+    "primary": false
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "Intrusion on 1 Oct, notice 25 Nov. Belongs: Japanese breach notice wave (a ministry notice of the same period). No link to other incidents is stated."
+ },
+ {
+  "id": "rakutensec-second-report",
+  "thread": "rakuten-sec",
+  "parent": "rakutensec-notice",
+  "t": "2026-11-24T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Rakuten Securities second report: 4.41M personal records, 16.39M in all",
+  "summary": "Rakuten Securities' second report says names, addresses and phone numbers of about 4.41 million people leaked, of whom about 3.22 million had accounts and about 1.19 million did not. Branch and customer codes alone leaked for about 11.98 million more, for 16.39 million in all. Seven more data items were confirmed, including gender, nationality and fax number. No passwords or PINs and no unauthorised trades are confirmed.",
+  "sources": [
+   {
+    "url": "https://internet.watch.impress.co.jp/docs/news/2158982.html",
+    "publisher": "Internet Watch",
+    "primary": false
+   },
+   {
+    "url": "https://www.gamebusiness.jp/article/2026/11/26/28854.html",
+    "publisher": "GameBusiness.jp",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Date from the 4 Dec official notice (second report 24 Nov). Figures are from news summaries of the report; the company's second-report page was not opened by this lane."
+ },
+ {
+  "id": "rakutensec-third-report",
+  "thread": "rakuten-sec",
+  "parent": "rakutensec-second-report",
+  "t": "2026-12-04T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Rakuten Securities third report: unmasked production data sat in a staging environment",
+  "summary": "Rakuten Securities' third report names two causes: its staging environment had paths that bypassed the web application firewall, and unmasked production customer data was copied into a test database under only a standard application, not the required exception. The attacker started on 27 October and took data on 11, 15 and 16 November; staff noticed on 16 November. It will add all-environment monitoring, a forensic review and mandatory passkey login.",
+  "sources": [
+   {
+    "url": "https://www.rakuten-sec.co.jp/web/info/info20261204-02.html",
+    "publisher": "Rakuten Securities",
+    "primary": true
+   },
+   {
+    "url": "https://internet.watch.impress.co.jp/docs/news/2162186.html",
+    "publisher": "Internet Watch",
+    "primary": false
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "The report gives no new counts; leak status is unchanged from the second report. Investigation is not complete."
+ },
+ {
+  "id": "fugaku-mext-report",
+  "thread": "riken-fugaku",
+  "parent": "fugaku-notice",
+  "t": "2026-12-03T06:00:00Z",
+  "tPrecision": "day",
+  "kind": "statement",
+  "title": "RIKEN to MEXT: Fugaku intrusion used settings, not a software flaw; 4,222 users affected",
+  "summary": "RIKEN told MEXT's HPCI committee on 3 December that the 10-13 November intrusion used a combination of several configuration settings, not a software vulnerability. An exposed status dashboard led to the operations network. Data of 4,222 Fugaku users and up to 375 users of a second AI system may have leaked, with 430 access keys involved (233 SSH keys without passphrases). Fugaku stays stopped with no restart date.",
+  "sources": [
+   {
+    "url": "https://www.mext.go.jp/content/20261203-mxt_jyohoka01-000053694_012.pdf",
+    "publisher": "MEXT (HPCI committee document)",
+    "primary": true
+   },
+   {
+    "url": "https://www.gamebusiness.jp/article/2026/12/05/29005.html",
+    "publisher": "GameBusiness.jp",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Committee PDF was not opened by this lane; figures come from a news summary of it. Ledger's fugaku-notice gave up to 4,597 users on 16 Nov."
+ },
+ {
+  "id": "karte-intrusion",
+  "thread": "karte-plaid",
+  "parent": null,
+  "t": "2026-11-13T03:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Plaid takes the KARTE customer-analytics service offline after a 13 Nov intrusion",
+  "summary": "Plaid says a third party attacked its KARTE service in the early hours of 13 November, and it stopped all KARTE services that day. A flaw in the internal handling of a public route let the attacker read some data. Many online shops that use KARTE then began telling their own customers.",
+  "sources": [
+   {
+    "url": "https://plaid.co.jp/news/20261120/",
+    "publisher": "Plaid",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "Dated before the 21 Nov window; root of the thread. Plaid's first notice of 13 Nov was not opened; the date comes from its 20 Nov results notice. Belongs: Japanese breach notice wave (client notices in Nov-Dec)."
+ },
+ {
+  "id": "karte-results",
+  "thread": "karte-plaid",
+  "parent": "karte-intrusion",
+  "t": "2026-11-20T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Plaid results: KARTE data of 570 client firms exposed; restart aimed at mid-January",
+  "summary": "Plaid's 20 November findings say stolen credentials were used to log in to the KARTE admin console. Integrated data of 570 client firms, end-user analytics data of 487 firms, cache data of up to 409 firms and integration credentials of 754 firms were taken. Plaid's own 79,249 login emails and 45,816 sales contacts also leaked. KARTE stays off until about mid-January 2027.",
+  "sources": [
+   {
+    "url": "https://plaid.co.jp/news/20261120/",
+    "publisher": "Plaid",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "Firm counts overlap and cannot be summed. Dated one day before the window; it frames the client notices."
+ },
+ {
+  "id": "karte-jins",
+  "thread": "karte-plaid",
+  "parent": "karte-intrusion",
+  "t": "2026-11-17T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "JINS: up to 18.29 million online-shop records may have leaked via KARTE",
+  "summary": "JINS Holdings says it found on 13 November that data held in its contractor Plaid's KARTE service may have leaked, and announced up to about 18.29 million records of JINS Online Shop and related site registrants on 17 November.",
+  "sources": [
+   {
+    "url": "https://jinsholdings.com/jp/ja/newsroom/news/information20261117",
+    "publisher": "JINS Holdings",
+    "primary": true
+   },
+   {
+    "url": "https://scan.netsecurity.ne.jp/article/2026/11/26/56905.html",
+    "publisher": "ScanNetSecurity",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Before the window; included as the largest KARTE client count. Notice page not opened by this lane; figures come from the ScanNetSecurity summary."
+ },
+ {
+  "id": "karte-newbalance",
+  "thread": "karte-plaid",
+  "parent": "karte-results",
+  "t": "2026-11-26T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "New Balance Japan: up to 3.74 million online-store members' data may have leaked via KARTE",
+  "summary": "New Balance Japan announced on 26 November that up to about 3.74 million members of its online store may be affected by the KARTE intrusion. Items are customer number, gender, birth date, last purchased product, and hashed emails for about 120,000 records.",
+  "sources": [
+   {
+    "url": "https://shop.newbalance.jp/information-20261126.html",
+    "publisher": "New Balance Japan",
+    "primary": true
+   },
+   {
+    "url": "https://scan.netsecurity.ne.jp/article/2026/12/08/56987.html",
+    "publisher": "ScanNetSecurity",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Notice page not opened by this lane; details from the ScanNetSecurity summary of 8 Dec."
+ },
+ {
+  "id": "iij-mailsaas-notice",
+  "thread": "iij-mailsaas",
+  "parent": null,
+  "t": "2026-11-30T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "IIJ: ISP MailSaaS server breached; up to 309,342 mail logins at 13 ISPs",
+  "summary": "IIJ says a provider flagged odd mail-usage logs on 19 November and, on 26 November, IIJ found access traces on one server of its MailSaaS service for ISPs and cable-TV operators and cut it off. Email addresses and mail passwords of up to 309,342 users at up to 13 providers were viewed from outside. Providers are telling users to change passwords. IIJmio and business mail are not affected.",
+  "sources": [
+   {
+    "url": "https://www.iij.ad.jp/news/pressrelease/2026/1130.html",
+    "publisher": "Internet Initiative Japan",
+    "primary": true
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "Scope and count still under investigation. Belongs: Japanese breach notice wave (a mail-service vendor, like Blastmail and Arara); no link to those is stated."
+ },
+ {
+  "id": "afc-shop-notice",
+  "thread": "afc-shop",
+  "parent": null,
+  "t": "2026-11-26T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "AFC: 302,580 online-shop customers' data viewed through a stolen admin login",
+  "summary": "AFC says a third party logged in to the admin account of its shop platform on 22 November, viewed customer data and downloaded it. The platform operator flagged it on 23 November and AFC disabled the account. Names, emails, addresses, phones, birth dates, order history and inquiries of 302,580 customers may be affected. Card numbers and shop passwords were not included.",
+  "sources": [
+   {
+    "url": "https://464981.com/shop/pages/important-notice-20261126",
+    "publisher": "AFC",
+    "primary": true
+   },
+   {
+    "url": "https://scan.netsecurity.ne.jp/article/2026/12/08/56988.html",
+    "publisher": "ScanNetSecurity",
+    "primary": false
+   }
+  ],
+  "confidence": "confirmed",
+  "note": "How the admin login was obtained is not stated. Belongs: Japanese breach notice wave; no tie to other incidents is stated."
+ },
+ {
+  "id": "aoki-akuru-notice",
+  "thread": "akuru-asuka",
+  "parent": null,
+  "t": "2026-12-02T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "AOKI: shop data may have leaked via sub-vendor Acru login-protection service",
+  "summary": "AOKI says customer data of its AOKI and ORIHICA online shops may have leaked after Acru, a sub-contractor of its vendor Diamond Head, suffered unauthorised access to its ASUKA Account Protection login-protection service. Member IDs, names, emails, phones, addresses and IP addresses may be affected; card data and passwords are not. The count is still being checked and no exfiltration is confirmed.",
+  "sources": [
+   {
+    "url": "https://www.aoki-corporate.co.jp/news/assets/AOKI20261202.pdf",
+    "publisher": "AOKI Holdings",
+    "primary": true
+   },
+   {
+    "url": "https://it-trend.jp/news/01-370",
+    "publisher": "IT Trend",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "AOKI PDF not opened by this lane; details from the IT Trend summary. A search summary says Fuji Dream Airlines and Akachan Honpo also disclosed Acru-related exposure; not opened, so not added. Belongs: Japanese breach notice wave (supply-chain notice)."
+ },
+ {
+  "id": "artex-fss-crypto-ciso-held",
+  "thread": "artex",
+  "parent": "artex-fss-crypto-ciso",
+  "t": "2026-11-20T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "statement",
+  "title": "FSS holds its crypto-CISO meeting on 20 Nov; 28 firms told to recheck external touchpoints",
+  "summary": "The Financial Supervisory Service met CISOs and security staff of 28 virtual asset operators on 20 Nov, a day after the 19 Nov date first announced. It said AI was being used to find vulnerabilities that had gone undetected, told firms to re-examine IT assets, external touchpoints and APIs from scratch, and warned of strict accountability if inspections were weak. It cited recent exchange leaks and the overseas Binance breach and pointed firms to the virtual asset security-incident emergency response guideline.",
+  "sources": [
+   {
+    "url": "https://vcore.asiae.co.kr/article/2026111917264143531",
+    "publisher": "Asia Economy",
+    "primary": false
+   },
+   {
+    "url": "https://www.digitaltoday.co.kr/en/view/128660/fss-warns-digital-asset-industry-on-security-strict-response-to-neglected-vulnerabilities",
+    "publisher": "Digital Today",
+    "primary": false
+   },
+   {
+    "url": "https://futurechosun.com/?p=167228",
+    "publisher": "Future Chosun",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Closes the 19 Nov lead: the meeting was held on 20 Nov (Asia Economy, Future Chosun) although one English report calls the day a Thursday. Third in an FSS series of sector meetings on 17 and 18 Nov. Time of day is not stated beyond a morning session."
+ },
+ {
+  "id": "kr-pipc-emergency-system",
+  "thread": "php2shell",
+  "parent": "php-pipc-advisory",
+  "t": "2026-11-27T05:58:00Z",
+  "tPrecision": "day",
+  "kind": "mitigation",
+  "title": "Korea's PIPC starts a breach emergency-response and inspection-support system",
+  "summary": "Korea's Personal Information Protection Commission said it was activating an emergency response and inspection-support system against the spread of AI-driven hacking. It reported 1,019 breach reports for Jan-Oct 2026 (271 public, 748 private), more than twice the 447 of all 2025. Its 20-item priority list includes MFA on admin, VPN, mail and cloud accounts, API authentication checks and patching PHP2Shell and Java4Shell first; it will share threat data with MSIT, the FSC and the NIS.",
+  "sources": [
+   {
+    "url": "https://byline.network/2026/11/27-710/",
+    "publisher": "Byline Network",
+    "primary": false
+   },
+   {
+    "url": "https://www.lawtimes.co.kr/news/articleViewAmp.html?idxno=230570",
+    "publisher": "Law Times",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Byline article stamped 27 Nov 14:58 KST. Fetched only the Byline page; the Law Times page was seen as a search result."
+ },
+ {
+  "id": "artex-bithumb-further-items",
+  "thread": "artex",
+  "parent": "artex-bithumb-count",
+  "t": "2026-11-26T08:11:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Bithumb finds more leaked data types from the Daou Office intrusion",
+  "summary": "Bithumb said a follow-up investigation of the 12 Oct Daou Office groupware intrusion found further leaked items: resident registration, passport and driver's licence numbers, account numbers, addresses, ID copies, occupation, transaction history and wallet addresses. It repeated that the exchange service and customer database were not breached and that affected customers are being notified one by one.",
+  "sources": [
+   {
+    "url": "https://news.mtn.co.kr/article/2026112617095541469",
+    "publisher": "MTN",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "MTN stamp 26 Nov 17:11 KST. The 29 Oct notice counted 6,444 customers and 715 staff; the article gives no new count."
+ },
+ {
+  "id": "artex-pipc-impersonation-mail",
+  "thread": "artex",
+  "parent": "artex-pipc-phishing-alert",
+  "t": "2026-11-24T08:57:00Z",
+  "tPrecision": "day",
+  "kind": "advisory",
+  "title": "PIPC warns of malware mail posing as its staff after the breach run",
+  "summary": "Korea's PIPC warned that emails with its logo and a file claiming to list the recipient's exposed data were malware, sent in the wake of the KEPCO, Douzone Bizon and Multicampus breaches. It said it sends no individual breach notices and that any such mail in a PIPC staffer's name is malicious; victims should check the affected company's site and report to police (112) or the 118 centre.",
+  "sources": [
+   {
+    "url": "https://news.mtn.co.kr/article/2026112417215528920",
+    "publisher": "MTN",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "MTN stamp 24 Nov 17:57 KST."
+ },
+ {
+  "id": "hanwha-life-direct",
+  "thread": "hanwha-life",
+  "parent": null,
+  "t": "2026-11-30T00:00:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Outsider reaches Hanwha Life's Direct site; access found on the morning of 30 Nov",
+  "summary": "Hanwha Life said it detected unauthorised access to its Direct website on the morning of 30 Nov and confirmed a data leak that afternoon. It blocked the IP addresses and took the site offline from 19:00 that day.",
+  "sources": [
+   {
+    "url": "https://news.mtn.co.kr/article/2026120117390674784",
+    "publisher": "MTN",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Date from the MTN report of 1 Dec 17:39 KST."
+ },
+ {
+  "id": "hanwha-life-notice",
+  "thread": "hanwha-life",
+  "parent": "hanwha-life-direct",
+  "t": "2026-12-01T08:39:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Hanwha Life: 288 customers and agents' names, birth dates and addresses leaked",
+  "summary": "Hanwha Life said 288 people (169 customers and 119 insurance agents) had names, birth dates, gender and addresses exposed. It reported the leak to KISA and the financial authorities; the Direct site suspension was set to run to 19:00 on 1 Dec while it checks the cause and further harm.",
+  "sources": [
+   {
+    "url": "https://news.mtn.co.kr/article/2026120117390674784",
+    "publisher": "MTN",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "MTN stamp 1 Dec 17:39 KST; the company notice itself was not opened. The article also mentions a Mirae Asset Life leak of about 10,000 people in October."
+ },
+ {
+  "id": "koreapost-detect",
+  "thread": "korea-post",
+  "parent": null,
+  "t": "2026-11-25T01:30:00Z",
+  "tPrecision": "hour",
+  "kind": "disclosure",
+  "title": "Korea Post spots a hack of the Internet Post Office delivery-change service",
+  "summary": "Korea Post said it confirmed at about 10:30 KST on 25 Nov that overseas IPs had abused the Internet Post Office mobile service for changing the delivery place of registered mail, in use between 17 and 24 Nov. It blocked the attacking IP address and completed security measures.",
+  "sources": [
+   {
+    "url": "https://news.mtn.co.kr/article/2026113020363659809",
+    "publisher": "MTN",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Detection time from the MTN report of 30 Nov; the Korea Post notice was not opened."
+ },
+ {
+  "id": "koreapost-notice-113k",
+  "thread": "korea-post",
+  "parent": "koreapost-detect",
+  "t": "2026-11-28T01:32:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Korea Post: one day of data shows 113,855 recipients' names, addresses and phones leaked",
+  "summary": "Korea Post said the leak of registered-mail recipients' names, addresses and phone numbers was still being sized; one day of data analysed showed 113,855 people, corporations included. It suspended the service and non-member login, blocked overseas mobile web access and opened a customer-centre line. The ICT ministry oversees the service.",
+  "sources": [
+   {
+    "url": "https://news.mtn.co.kr/article/2026112810283345178",
+    "publisher": "MTN",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "MTN stamp 28 Nov 10:32 KST."
+ },
+ {
+  "id": "koreapost-count-730k",
+  "thread": "korea-post",
+  "parent": "koreapost-notice-113k",
+  "t": "2026-11-30T11:36:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Korea Post raises the Internet Post Office leak to about 730,000 people",
+  "summary": "After reviewing the whole 17-24 Nov period, Korea Post put the leak at about 730,000 people, up from 113,855, and said it had notified each of them. It said no financial data was involved, warned of smishing posing as Korea Post and had seen no secondary harm yet.",
+  "sources": [
+   {
+    "url": "https://news.mtn.co.kr/article/2026113020363659809",
+    "publisher": "MTN",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "MTN stamp 30 Nov 20:36 KST."
+ },
+ {
+  "id": "krx-disclosure-malware",
+  "thread": "krx-disclosure",
+  "parent": null,
+  "t": "2026-11-17T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "exploitation",
+  "title": "Malware is planted in the Korea Exchange listed-company disclosure system",
+  "summary": "The Korea Exchange later said a cyberattack on 17 Nov placed malware in its listed-company disclosure system and exposed some personal data it held.",
+  "sources": [
+   {
+    "url": "https://byline.network/2026/11/1130-4/",
+    "publisher": "Byline Network",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "The article gives only 'the 17th'; November is inferred from its 30 Nov date."
+ },
+ {
+  "id": "krx-notice-138",
+  "thread": "krx-disclosure",
+  "parent": "krx-disclosure-malware",
+  "t": "2026-11-30T01:55:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Korea Exchange: 138 people's names and company phone numbers leaked; apologises",
+  "summary": "The Korea Exchange announced on 30 Nov that 138 people's names and company phone numbers had leaked, notified each person, blocked the access route, preserved logs, fixed vulnerabilities and started 24-hour intrusion monitoring. It apologised and said it would review its security systems in full.",
+  "sources": [
+   {
+    "url": "https://byline.network/2026/11/1130-4/",
+    "publisher": "Byline Network",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Byline stamp 30 Nov 10:55 KST; the exchange notice itself was not opened."
+ },
+ {
+  "id": "kepco-152m-notice",
+  "thread": "kepco-staff",
+  "parent": "kepco-audit-apology",
+  "t": "2026-11-22T13:03:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "KEPCO: KEPCO ON and e-procurement hacks leak 1.52 million people's data",
+  "summary": "KEPCO said an external attack on its KEPCO ON billing service and its e-procurement system leaked data of 1,520,248 people: 650,487 customers (resident numbers, account and card numbers among the items) and 869,761 procurement users, including 426,827 company representatives. It had an extortion-style email on 19 Nov and saw the data on the dark web on 20 Nov, blocked external IPs, suspended both services and its CEO apologised. It came about a month after the staff leak.",
+  "sources": [
+   {
+    "url": "https://byline.network/2026/11/22-629/",
+    "publisher": "Byline Network",
+    "primary": false
+   },
+   {
+    "url": "https://news.mtn.co.kr/article/2026112315530879590",
+    "publisher": "MTN",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Byline stamp 22 Nov 22:03 KST; the email and dark-web dates come from the MTN report. Byline calls the leak confirmed on 20 Nov. The KEPCO notice itself was not opened."
+ },
+ {
+  "id": "kepco-pipc-onsite",
+  "thread": "kepco-staff",
+  "parent": "kepco-152m-notice",
+  "t": "2026-11-23T07:31:00Z",
+  "tPrecision": "day",
+  "kind": "statement",
+  "title": "PIPC sets up a response team and starts an on-site inspection at KEPCO",
+  "summary": "Korea's privacy commission formed an initial response team and began on-site inspection of KEPCO over the 1.52 million leak. It will examine the cause and scale, whether protective measures and notices were proper, and said it would impose penalties strictly if the law was broken. With KISA it is watching for resale of the data. KEPCO reported to PIPC on 22 Nov.",
+  "sources": [
+   {
+    "url": "https://news.mtn.co.kr/article/2026112315530879590",
+    "publisher": "MTN",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "MTN stamp 23 Nov 16:31 KST."
+ },
+ {
+  "id": "pros-welfare-site",
+  "thread": "prosecution-welfare",
+  "parent": null,
+  "t": "2026-12-06T10:10:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Prosecution Service: 13,927 current and former staff leaked via a welfare booking site",
+  "summary": "The Prosecution Service said an outsider gained unauthorised access to an employee welfare site and the names, affiliations, ranks and employment status of 13,927 current and former staff leaked. Resident and phone numbers and case data were not involved; access was blocked and staff were warned of voice phishing.",
+  "sources": [
+   {
+    "url": "https://www.koreajoongangdaily.com/korea/personal-data-of-nearly-14000-prosecution-employees-leaked-through-welfare-website-breach/13008668",
+    "publisher": "Korea JoongAng Daily",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Page stamped 6 Dec 19:10 KST; the intrusion date is not given. Announced on the Sunday (6 Dec)."
+ },
+ {
+  "id": "samsec-voc-intrusion",
+  "thread": "samsung-securities",
+  "parent": null,
+  "t": "2026-11-21T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "exploitation",
+  "title": "Samsung Securities finds an outsider in its website customer-feedback (VOC) system",
+  "summary": "Samsung Securities said that on 21 Nov it found an outsider had reached its website Voice of Customer system by abnormal means and taken files customers had attached to their feedback. It blocked the IP, applied firewall blocks and stopped the service.",
+  "sources": [
+   {
+    "url": "https://byline.network/2026/11/1123-2/",
+    "publisher": "Byline Network",
+    "primary": false
+   },
+   {
+    "url": "https://www.esecurityplanet.com/threats/news-samsung-securities-breach-apac-south-korea/",
+    "publisher": "eSecurity Planet",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Date from the company's notice as quoted by Byline (23 Nov 10:36 KST) and eSecurity Planet; the notice was not opened."
+ },
+ {
+  "id": "samsec-notice-8241",
+  "thread": "samsung-securities",
+  "parent": "samsec-voc-intrusion",
+  "t": "2026-11-23T01:36:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Samsung Securities: 8,241 customers' data leaked; reported to FSS and KISA",
+  "summary": "Samsung Securities disclosed on 23 Nov that 8,241 customers who used the feedback system had data leaked, 13 item types that varied by customer (names, account numbers, addresses, contacts, driver's licence numbers). It reported to the FSS and KISA, said customers who had not used the system were unaffected and began a company-wide security review.",
+  "sources": [
+   {
+    "url": "https://byline.network/2026/11/1123-2/",
+    "publisher": "Byline Network",
+    "primary": false
+   },
+   {
+    "url": "https://www.esecurityplanet.com/threats/news-samsung-securities-breach-apac-south-korea/",
+    "publisher": "eSecurity Planet",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Byline stamp 23 Nov 10:36 KST."
+ },
+ {
+  "id": "samsec-count-13895",
+  "thread": "samsung-securities",
+  "parent": "samsec-notice-8241",
+  "t": "2026-12-04T07:30:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "Samsung Securities' count rises to 13,895 customers; pays 30,000 won each",
+  "summary": "BizWatch reported that about a week after the first notice Samsung Securities found 3,927 more victims (12,168), and a detailed re-check added 1,727 for 13,895 eligible customers. It offers 30,000 won each, a year of voice-phishing insurance and a January 2027 fee waiver, and full cover for proven secondary losses.",
+  "sources": [
+   {
+    "url": "https://news.bizwatch.co.kr/article/market/2026/12/04/0031",
+    "publisher": "Bizwatch",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Bizwatch stamp 4 Dec 16:30 KST; the report does not mention a regulator action."
+ },
+ {
+  "id": "inje-univ-moe-tally",
+  "thread": "inje-univ",
+  "parent": "inje-univ-notice",
+  "t": "2026-12-02T05:32:00Z",
+  "tPrecision": "day",
+  "kind": "statement",
+  "title": "Education Ministry tally: 18 of 31 universities leaked 68,644 accounts; Inje 24,011",
+  "summary": "An MP's analysis of Ministry of Education figures found 18 of 31 surveyed universities had leaks totalling 68,644 accounts, led by Inje (24,011), Pusan National (12,170) and Chungnam National (7,331). Some ministry counts were far above the universities' own notices, for example Pusan, which had said 500 on 16 Nov. She asked the ministry and investigators to find the source of the attacks.",
+  "sources": [
+   {
+    "url": "https://www.imaeil.com/page/view/2026120214424239566",
+    "publisher": "Maeil Shinmun",
+    "primary": false
+   },
+   {
+    "url": "https://www.koreancenter.or.kr/news/articleView.html?idxno=1448344",
+    "publisher": "Hanminjok Center",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "The figures were given at a 25 Nov press conference by Rep. Ju Jin-woo (People Power Party); reports are dated 2 Dec (Maeil 15:32 KST). The ministry's own data were not opened."
+ },
+ {
+  "id": "oliveyoung-notice-790",
+  "thread": "olive-young",
+  "parent": null,
+  "t": "2026-11-26T12:28:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "CJ Olive Young: unauthorised access to an internal system leaks 790 people's data",
+  "summary": "CJ Olive Young said an outsider reached an internal business system on Monday 23 Nov and 790 people were affected: 639 employees, 106 partner staff and 45 customers. All had member numbers exposed, some also names, IPs, IDs, phones, birth dates and emails; payment data and passwords were not. It isolated the system, blocked the routes, disabled the attacker's account and told the authorities.",
+  "sources": [
+   {
+    "url": "https://www.koreatimes.co.kr/business/companies/20261126/olive-young-reports-data-breach-affecting-790-people",
+    "publisher": "The Korea Times",
+    "primary": false
+   },
+   {
+    "url": "https://news.mtn.co.kr/article/2026112622451459286",
+    "publisher": "MTN",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Korea Times stamp 26 Nov 21:28 KST. It gives no incident date; the 23 Nov (Monday) date is from the Korea Times 'on Monday' and the MTN snippet. The company notice was not opened."
+ },
+ {
+  "id": "11st-detect",
+  "thread": "11st-notice",
+  "parent": null,
+  "t": "2026-12-03T12:00:00Z",
+  "tPrecision": "day",
+  "kind": "exploitation",
+  "title": "11Street spots abnormal external access to its system and blocks the route",
+  "summary": "11Street said it detected abnormal external access to its system on 3 Dec and blocked the access path at once.",
+  "sources": [
+   {
+    "url": "https://www.koreancenter.or.kr/news/articleView.html?idxno=1449970",
+    "publisher": "Hanminjok Center / Yonhap",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Yonhap piece stamped 5 Dec 17:43 KST."
+ },
+ {
+  "id": "11st-notice-7485",
+  "thread": "11st-notice",
+  "parent": "11st-detect",
+  "t": "2026-12-05T08:43:00Z",
+  "tPrecision": "day",
+  "kind": "disclosure",
+  "title": "11Street: 7,485 people's names, phones and emails leaked, mostly sellers",
+  "summary": "11Street reported the leak to the PIPC and KISA and messaged those affected on 4 Dec, then announced it on 5 Dec. Of the 7,485 people, most are sellers whose name, mobile number and email were already public on product pages; customers mostly lost phone numbers, with 61 also losing names. The JoongAng Daily lists it among the retail hacks of Nov-Dec.",
+  "sources": [
+   {
+    "url": "https://www.koreancenter.or.kr/news/articleView.html?idxno=1449970",
+    "publisher": "Hanminjok Center / Yonhap",
+    "primary": false
+   },
+   {
+    "url": "https://www.koreajoongangdaily.com/business/quicker-to-find-a-company-not-hacked-koreas-retailers-under-siege/13008708",
+    "publisher": "Korea JoongAng Daily",
+    "primary": false
+   }
+  ],
+  "confidence": "reported",
+  "note": "Yonhap stamp 5 Dec 17:43 KST; the 11Street notice was not opened."
  }
 ];
