@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>TRELLIS.2 — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   TRELLIS.2  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   A one-paper explainer for Research > Machine Learning: TRELLIS.2 (Xiang
+   et al., arXiv:2512.14692, Microsoft Research, Tsinghua, USTC, Microsoft
+   AI). The arXiv licence is the default one, so the page has facts and
+   numbers only, in our own words, and no figure from the paper. Code and
+   weights are MIT. The page hosts no model output.
+     shapes.js   four test meshes (bottle, leaves, book, gear)
+     ovoxel.js   our O-Voxel round trip, the field foil, chamfer distance
+     lab3d.js    Figure 1: two three.js viewports with one camera
+     viewer.js   Figure 4: drop a TRELLIS.2 GLB, see its channels
+     data.js     the paper's numbers (Tables 1 to 3, timings, training)
+     main.js     tables, Figures 2 and 3, the lab controls, the saver hook
+     equations.js  MathJax SVG through lib/sci-math.js
+
+   HEAD LOAD ORDER
+     gpu-guard, wishlist, stats-beacon (the site order), style.css,
+     lib/sci.css, then the three import map.
+
+   COLOURS  (lib/sci.css)
+     m1 dual vertex / O-Voxel (blue)   m2 boundary term (orange)
+     m3 regulariser (green)            m5 material (gold)
+     m4 field-based foil (pink)        m6 latent / tokens (lavender)
+
+   GREP MAP
+     grep -n 'id="lab"'      Figure 1 and its controls
+     grep -n 'id="viewer"'   Figure 4, the GLB viewer
+     grep -n '<section'      the article sections
+     grep -n 'data-table'    where main.js puts each table
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<meta name="description" content="How Microsoft's TRELLIS.2 turns one image into a textured 3D asset: the O-Voxel representation, the Sparse Compression VAE at 16x downsampling, three 1.3B flow-matching transformers, the results, and a live in-browser O-Voxel round trip on open, enclosed and non-manifold shapes.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+<script type="importmap">
+{ "imports": {
+  "three": "../../vendor/three@0.160.0/build/three.module.js",
+  "three/addons/": "../../vendor/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+<main>
+<header class="paper">
+  <div class="kicker">Research · Machine Learning · paper explainer</div>
+  <h1>TRELLIS.2</h1>
+  <p class="sub">One picture in, a textured 3D asset out: native, compact structured latents for 3D generation.</p>
+  <p class="byline" id="byline"></p>
+  <p class="links" id="links"></p>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <p>TRELLIS.2 is an open image-to-3D model from Microsoft Research and partners. Give it one image of an object and it returns a mesh with physically based materials: base colour, metallic, roughness and opacity. The released model has about 4 billion parameters and makes assets at 512³, 1024³ or 1536³ voxel resolution. On one H100 that takes about 3, 17 or 60 seconds.</p>
+  <p>The model is not the main idea. The main idea is the <span class="m1"><b>O-Voxel</b></span>, a sparse voxel format that holds shape and material together and can go to and from an ordinary textured mesh with no optimisation and no rendering. Everything else, the compression and the generators, is built on it. The lab below runs our own small version of that conversion in your browser.</p>
+</section>
+
+<section id="lab" class="figure wide" aria-label="O-Voxel lab">
+  <div class="fig-head"><span class="fig-no">Figure 1</span> A mesh goes into an O-Voxel and comes back out. Left: the source mesh. Right: the <span class="m1">active voxels</span>, the <span class="m1">mesh rebuilt from them</span>, or a <span class="m4">field-based mesh</span> made the usual watertight way. Drag to orbit, pinch or scroll to zoom. Use the cut to look inside.</div>
+  <div class="lab-stage"><canvas id="labCanvas" aria-label="Source mesh and conversion result"></canvas>
+    <div class="tag tagL">Source mesh</div><div class="tag tagR" id="tagR">From O-Voxel</div>
+    <div class="busy" id="busy" hidden>converting…</div></div>
+  <div class="lab-controls">
+    <div class="ctl"><span class="ctl-l">Object</span><div class="seg" id="shapes"></div></div>
+    <div class="ctl"><span class="ctl-l">Right view</span><div class="seg" id="views"></div></div>
+    <div class="ctl"><span class="ctl-l">Channel</span><div class="seg" id="chans"></div></div>
+    <div class="ctl ctl-row">
+      <label for="res" class="ctl-l">Grid N</label><input type="range" id="res" min="16" max="112" step="8" value="64"><span class="val" id="resV">64</span>
+      <label for="cut" class="ctl-l">Cut</label><input type="range" id="cut" min="0" max="1" step="0.01" value="0"><span class="val" id="cutV">0</span>
+    </div>
+    <div class="ctl ctl-row">
+      <label for="lreg" class="ctl-l"><span class="m3">λ<sub>reg</sub></span></label><input type="range" id="lreg" min="0" max="2" step="0.01" value="0.05"><span class="val" id="lregV">0.05</span>
+      <label class="chk"><input type="checkbox" id="bound" checked> <span class="m2">boundary term</span></label>
+    </div>
+  </div>
+  <table class="nums" id="labNums"></table>
+  <p class="note" id="shapeNote"></p>
+  <p class="note">This is our code, written from the paper's description; it is not the authors' converter. It runs on one CPU thread in JavaScript. The <span class="m4">field-based</span> foil takes an unsigned distance, keeps a band 0.75 voxel thick, fills from outside to decide what is inside (the watertight step), and runs surface nets. Try the <b>bottle</b> with the <b>field</b> view and the cut at 0.5: the ring and bead inside are gone. Try the <b>book</b>: nine sheets meet on one edge, and the field version fuses them into slabs. Turn the boundary term off on the <b>leaves</b> to see their edges pull in.</p>
+</section>
+
+<section>
+  <h2>Why fields fall short</h2>
+  <p>Most large 3D generators describe shape with an iso-surface field: a signed distance function, an occupancy field, or FlexiCubes. A field needs every point to be inside or outside. Real assets break that. A leaf or a shirt is an open sheet with no inside. A book's pages meet many to one edge (non-manifold). A car has a cockpit that nobody can see from outside. To make such assets fit, pipelines make them watertight first, and that step thickens sheets, fuses touching parts and throws away enclosed parts. Figure 1 shows all three.</p>
+  <p>The first TRELLIS kept shape and appearance together in a structured latent (SLat), but it built that latent from features of many 2D renders, and it learned only from renders. TRELLIS.2 builds its latent from the 3D data itself.</p>
+</section>
+
+<section>
+  <h2>O-Voxel: shape</h2>
+  <p>An O-Voxel is a list of active voxels on an N × N × N grid. Each one has a shape feature, a material feature and its grid position:</p>
+  <div class="sci-eq" data-tex="\mathbf f=\big\{\,(\mathbf f^{\text{shape}}_i,\;\mathbf f^{\text{mat}}_i,\;\mathbf p_i)\,\big\}_{i=1}^{L}"></div>
+  <p>The shape part is a <b>flexible dual grid</b>, an idea from dual contouring. Dual contouring normally reads a signed field; O-Voxel reads the mesh directly. Every grid edge that the mesh cuts records where it cuts and the surface normal there (Hermite data), and the four voxels around that edge become active. Each active voxel then places one <span class="m1">dual vertex</span> by minimising a quadratic error:</p>
+  <div class="sci-eq" data-tex="\min_{\class{m1}{\mathbf v}\in\text{voxel}}\;\sum_i\big(\mathbf n_i\cdot(\mathbf v-\mathbf q_i)\big)^2\;+\;\class{m2}{\lambda_\text{bound}\sum_j\big\|(\mathbf v-\mathbf o_j)-((\mathbf v-\mathbf o_j)\cdot\mathbf d_j)\,\mathbf d_j\big\|^2}\;+\;\class{m3}{\lambda_\text{reg}\,\|\mathbf v-\bar{\mathbf q}\|^2}"></div>
+  <p>The first sum pulls the vertex onto the tangent planes at the cuts; it is classic dual contouring and keeps sharp edges sharp. The <span class="m2">boundary term</span> is new: it pulls the vertex onto any open edge of the mesh (a line through o<sub>j</sub> along d<sub>j</sub>) that passes through the voxel, so open sheets keep their rims. The <span class="m3">regulariser</span> pulls toward the mean cut point, which keeps the solve stable when the planes are nearly parallel. It is a 3 × 3 linear system per voxel.</p>
+  <p>Each voxel stores its dual vertex, three edge flags (one each for the x, y and z edges at its lowest corner; the other nine edges belong to neighbours) and a splitting weight. To get a mesh back, every flagged edge makes one quad from the four dual vertices around it, and the weight picks which diagonal splits it into two triangles. The paper lets a network adjust the weights; our toy simply takes the flatter diagonal.</p>
+</section>
+
+<section>
+  <h2>O-Voxel: material</h2>
+  <p>The <span class="m5">material feature</span> has six numbers per voxel: base colour (three), metallic, roughness and opacity:</p>
+  <div class="sci-eq" data-tex="\class{m5}{\mathbf f^{\text{mat}}_i=(\mathbf c_i,\;m_i,\;r_i,\;\alpha_i)}\in[0,1]^{6}"></div>
+  <p>From a textured mesh, each voxel centre is projected onto the triangles it touches, the texture is read there, and the samples are averaged by distance. Back to a mesh, any point (a vertex or a texel) reads its material by trilinear interpolation of the voxel values around it. Opacity is the unusual channel: earlier 3D generators had no way to make glass. In Figure 1 choose the bottle and the alpha channel.</p>
+  <p>Both directions are fast. The README gives under 10 seconds on one CPU for a textured mesh to O-Voxel, and under 100 milliseconds on a GPU back to a textured mesh. Our JavaScript version at N = 64 takes tens of milliseconds, because the toy meshes are small.</p>
+</section>
+
+<section>
+  <h2>Compressing it: the Sparse Compression VAE</h2>
+  <p>A 1024³ O-Voxel of a textured asset has far too many voxels to generate directly. A variational autoencoder squeezes it. The SC-VAE is built only from sparse convolutions (no transformer), in a U shape, and it downsamples space by <span class="m6"><b>16×</b></span> on each axis. That is four halvings, and earlier voxel latents stopped at 4× or 8×. A textured 1024³ asset becomes about 9,600 latent tokens.</p>
+  <p>Three design choices make that ratio work. First, a <b>sparse residual autoencoding</b> shortcut: when it halves the grid, each coarse voxel stacks the features of its eight children into channels and averages channel groups down to the target width, with missing children as zeros; going up, it copies back. The network then only learns a correction to a shortcut that loses little:</p>
+  <div class="sci-eq" data-tex="F^{\text{raw}}_{\text{coarse}}=\operatorname{stack}\big(F_{\text{child}_1},\dots,F_{\text{child}_8}\big)\in\mathbb R^{8C},\qquad \class{m6}{F_{\text{coarse}}=\operatorname{avg}_{\text{groups}}\big(F^{\text{raw}}_{\text{coarse}}\big)\in\mathbb R^{C'}}"></div>
+  <p>Second, an <b>early-pruning upsampler</b> predicts which of the eight children exist before it computes them. Third, an <b>optimised residual block</b> keeps one sparse convolution and puts a wide point-wise MLP in place of the second, like a transformer's feed-forward layer. Training has two stages: low resolution with direct losses on vertices, flags, materials and the pruning mask, then high resolution with rendered mask, depth and normal maps (cameras sometimes cut through the surface so the inside is supervised too). There are two VAEs, one for shape and one for material.</p>
+  <p>The ablation at 256³ shows what the shortcut buys. Without it, mesh distance grows by 69% at 16× compression, and at 32× it becomes 5.26 times as large:</p>
+  <div class="tbl" data-table="T3"></div>
+</section>
+
+<section>
+  <h2>Generating: three flow models</h2>
+  <p>Generation follows the first TRELLIS in three stages, each a diffusion transformer trained with flow matching and conditioned on DINOv3-L image features:</p>
+  <ol>
+    <li><b>Sparse structure:</b> which coarse cells are occupied.</li>
+    <li><b>Geometry:</b> the shape latents in those cells.</li>
+    <li><b>Material:</b> the material latents, conditioned on the image and the generated geometry. This stage is new, and it works alone too: give it a mesh and a reference image and it paints PBR textures, inside surfaces included.</li>
+  </ol>
+  <p>Each transformer has about 1.3 billion parameters (width 1536, 30 blocks, 12 heads, MLP width 8192), with AdaLN-single modulation and rotary position embeddings. Because the latents are already so small, the transformers drop the packing and skip connections of the first TRELLIS and are plain DiTs. Training ran on about 800K assets (Objaverse-XL, ABO, HSSD and TexVerse), 16 rendered views each, from 512³ up to 1024³.</p>
+  <div class="sci-eq" data-tex="\mathbf z_t=(1-t)\,\mathbf z_0+t\,\boldsymbol\epsilon,\qquad \mathcal L=\mathbb E\,\big\|\,\hat{\mathbf v}_\theta(\mathbf z_t,t,\text{image})-(\boldsymbol\epsilon-\mathbf z_0)\,\big\|^2"></div>
+  <p class="dim small">The standard flow-matching objective, shown for orientation; the paper cites it and does not write it out.</p>
+  <p>1536³ is beyond the training resolution. To get there, the model max-pools a generated 1024³ O-Voxel down to a 96³ structure and runs the geometry stage again on it. The same trick inside the trained range, pooling a 512³ result to a 64³ structure before the 1024³ pass, cleans up layout errors for a few extra seconds.</p>
+  <div class="figure inline" id="times" aria-label="Generation time by resolution"><div class="fig-head"><span class="fig-no">Figure 2</span> Seconds to generate one asset on one H100, split into <span class="m1">shape</span> and <span class="m5">material</span> (README timings).</div><div class="bars" id="timeBars"></div></div>
+</section>
+
+<section>
+  <h2>Results</h2>
+  <p><b>Reconstruction.</b> How well can each latent format encode and decode a shape? On Toys4K, TRELLIS.2 at 1024³ uses 9.6K tokens and reaches a normal-map PSNR of 43.11 dB. SparseFlex at 1024³ needs 225K tokens for 37.34 dB. The mesh-distance column counts inside surfaces too, which is where field formats lose most: 0.0042 against 0.3132 for the next best.</p>
+  <div class="figure inline" aria-label="Tokens against quality"><div class="fig-head"><span class="fig-no">Figure 3</span> Latent tokens (log scale) against normal-map PSNR on Toys4K, from Table 1. Up and to the left is better.</div><canvas id="scatter" aria-label="Scatter of tokens and PSNR"></canvas></div>
+  <div class="tbl" data-table="T1"></div>
+  <p>Materials have no baseline to compare with. Encoded and decoded, the PBR maps come back at 38.89 dB PSNR (LPIPS 0.033) and shaded images at 38.69 dB (LPIPS 0.026).</p>
+  <p><b>Image to 3D.</b> On 100 AI-generated prompt images, TRELLIS.2 has the best alignment scores, and in a user study with about 40 people it got 66.5% of the votes on the full renders and 69.0% on normal maps:</p>
+  <div class="tbl" data-table="T2"></div>
+</section>
+
+<section>
+  <h2>Run it</h2>
+  <p>The code, the 4B weights and the training code are MIT licensed. The README asks for Linux and an NVIDIA GPU with at least 24 GB (tested on A100 and H100), CUDA 12.4, and a conda setup script that builds several CUDA packages. If you do not have that, the <a id="demoLink" target="_blank" rel="noopener">Hugging Face demo</a> runs it in a browser.</p>
+  <pre class="code"><code>git clone -b main https://github.com/microsoft/TRELLIS.2.git --recursive
+cd TRELLIS.2
+. ./setup.sh --new-env --basic --flash-attn --nvdiffrast --nvdiffrec --cumesh --o-voxel --flexgemm
+python example.py      # image -&gt; sample.mp4 + sample.glb
+python app.py          # local web demo</code></pre>
+  <p>The pipeline class is <code>Trellis2ImageTo3DPipeline</code>, loaded from <code>microsoft/TRELLIS.2-4B</code>; <code>o_voxel.postprocess.to_glb</code> bakes the voxel materials into textures. The GLB is written in opaque mode; the alpha stays in the base-colour texture.</p>
+</section>
+
+<section id="viewer" class="figure" aria-label="GLB viewer">
+  <div class="fig-head"><span class="fig-no">Figure 4</span> Look at your own TRELLIS.2 result. Drop a <code>.glb</code> here (or pick one) and switch channels. The file stays in your browser.</div>
+  <div class="drop" id="drop"><canvas id="glbCanvas" aria-label="GLB preview"></canvas>
+    <div class="drop-hint" id="dropHint">Drop a .glb file here<br><label class="btn"><input type="file" id="glbFile" accept=".glb,.gltf" hidden>Choose a file</label></div></div>
+  <div class="lab-controls"><div class="ctl"><span class="ctl-l">Channel</span><div class="seg" id="glbChans"></div></div></div>
+  <p class="note" id="glbInfo">No file loaded.</p>
+</section>
+
+<section>
+  <h2>Limits</h2>
+  <ul>
+    <li>The model card says raw meshes can have small holes or breaks in topology; the repository's post-processing fills and remeshes.</li>
+    <li>It needs a large NVIDIA GPU and Linux; the timings are for an H100.</li>
+    <li>The generation comparison uses the authors' own prompt set (100 images from one image generator) and their own user study; the reconstruction tests (Toys4K and 90 recent Sketchfab assets) were unseen in training.</li>
+    <li>Material reconstruction has no baseline, because no earlier method encodes materials alone.</li>
+    <li>Microsoft calls it a research project. The training data are public 3D sets with their own terms.</li>
+  </ul>
+</section>
+
+<section class="credits">
+  <h2>Source</h2>
+  <p id="cite"></p>
+  <p>Facts and numbers are from the paper and the repository README; the text, the equations' layout, the figures and all page code are our own. No figure, image or video from the paper or the <a id="siteLink" target="_blank" rel="noopener">project page</a> is copied here. TRELLIS.2 code and weights: MIT License, © Microsoft Corporation. The four test objects in Figure 1 are built from formulas in <code>shapes.js</code>. The GLB loader is three.js r160 (MIT).</p>
+</section>
+</main>
+<script type="module" src="equations.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
