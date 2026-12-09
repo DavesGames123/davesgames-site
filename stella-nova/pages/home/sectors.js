@@ -451,6 +451,7 @@ const BLURBS = {
   'refraction-table': 'Glass panels that bend, split and frost the light.',
   'fractal-flames': 'flam3 fractal flames on the GPU: mutate and morph.',
   'biome-parts': 'A 1.2M-parameter model builds CAD parts live, command by command.',
+  'trellis2': 'Microsoft\'s 4B image-to-3D model, and a live O-Voxel round trip.',
   'sphere-tracing': 'Watch one ray march through a distance field.',
   mandelbulber: 'The Mandelbulber2 fractal engine in WGSL.',
   'sdf-clouds': 'Raymarched clouds from signed-distance shapes.',
