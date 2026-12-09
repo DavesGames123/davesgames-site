@@ -229,6 +229,22 @@ export const THREAD_NAMES = Object.freeze({
   'rakuten-sec': "Rakuten Securities test-data leak",
   'edion-ec': "Edion EC-site log leak",
   'noran-umbrella': "Noran Umbrella mutual-aid breach",
+  'biccamera-systems': "Bic Camera group systems intrusion",
+  'lolipop-pepabo': "GMO Pepabo Lolipop customer data",
+  'fukoku-life': "Fukoku Life My Page mass access",
+  'keio-ransomware': "Keio group ransomware leak",
+  'mext-procurement': "MEXT procurement system breach",
+  'iij-mailsaas': "IIJ MailSaaS breach (13 ISPs)",
+  'afc-shop': "AFC online-shop admin login theft",
+  'akuru-asuka': "AOKI shop data via Acru login service",
+  'karte-plaid': "Plaid KARTE analytics intrusion",
+  'hanwha-life': "Hanwha Life Direct site intrusion (Korea)",
+  'korea-post': "Korea Post delivery-change service hack",
+  'krx-disclosure': "Korea Exchange disclosure system malware",
+  'samsung-securities': "Samsung Securities VOC system intrusion",
+  'prosecution-welfare': "Prosecution Service welfare-site leak (Korea)",
+  'olive-young': "CJ Olive Young internal system leak",
+  '11st-notice': "11Street external-access intrusion",
 });
 export const threadName = id => THREAD_NAMES[id] || id;
 
