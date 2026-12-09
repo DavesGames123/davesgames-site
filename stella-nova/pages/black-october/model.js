@@ -254,8 +254,8 @@ export const threadName = id => THREAD_NAMES[id] || id;
 // sectors fell to 0.001 rad. Each day now gets disc area by its event
 // count (count^0.55 + 0.3), so dense October days get wide bands and quiet
 // November days thin ones. needShare and areaNeed: see grow.js DEFAULTS.
-export const LAYOUT_OPTS = Object.freeze({ seed: 7, scale: 'density', densArea: true, densPow: 0.55, densFloor: 0.3,
-  needShare: 0.27, areaNeed: 1, windowStart: '2026-10' });
+export const LAYOUT_OPTS = Object.freeze({ seed: 7, scale: 'density', densArea: true, densPow: 0.6, densFloor: 0.15,
+  needShare: 0.27, areaNeed: 1, gapShare: 0.02, windowStart: '2026-10' });
 
 export const CONF_TEXT = Object.freeze({
   confirmed: 'a primary source states it',
