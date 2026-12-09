@@ -373,7 +373,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `heat-metal` | Heat Metal | Game Effects > Heat | WGSL | Metal that glows from a hot spot. |  | shown | hook, tier 3, default | yes |
 | `supernova` (pages/fractal-orb) | Fractal Orb | Rendering > Ray Marching | SHADER | A raymarched fractal orb. |  | shown | hook, tier 2, default | yes |
 | `biome-parts` | Biome Parts | Rendering > Ray Marching | AI | A 1.2M-parameter model builds CAD parts live, command by command. |  | shown | hook, tier 4, default | yes |
-| `trellis2` | TRELLIS.2 | Rendering > Ray Marching | NEW | Microsoft's 4B image-to-3D model, and a live O-Voxel round trip. |  | shown | no | yes |
+| `trellis2` | TRELLIS.2 | Rendering > Ray Marching | NEW | Microsoft's 4B image-to-3D model, and a live O-Voxel round trip. |  | shown | hook, tier 3, default | yes |
 | `sphere-tracing` | Sphere Tracing Lab | Rendering > Ray Marching | LAB | Watch one ray march through a distance field. |  | shown | hook, tier 3, default | yes |
 | `mandelbulber` | Mandelbulber | Rendering > Ray Marching | WGSL | The Mandelbulber2 fractal engine in WGSL. | Mandelbulber2 by Krzysztof Marczak and team (GPL-3.0) | search only | no | yes |
 | `sdf-clouds` | SDF Clouds | Rendering > Ray Marching | GPU | Raymarched clouds from signed-distance shapes. | SDF Clouds by Alex Foulon | search only | no | yes |
