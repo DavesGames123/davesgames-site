@@ -441,6 +441,7 @@ w.SN_NAV = [
     { h: "Ray Marching", p: [
       ["supernova", "Fractal Orb", "SHADER", "fractal-orb"],
       ["biome-parts", "Biome Parts", "AI"],
+      ["trellis2", "TRELLIS.2", "NEW"],
       ["sphere-tracing", "Sphere Tracing Lab", "LAB"],
       ["mandelbulber", "Mandelbulber", "WGSL"],
       ["sdf-clouds", "SDF Clouds", "GPU"]
