@@ -20,28 +20,38 @@
 #  are 14-39 MB per robot. The script checks the claim: it runs the deploy
 #  loop on the full and the hull model and stores both base paths.
 #
+#  Render meshes: MeshLab quadric edge collapse on each mesh. The earlier
+#  fast-simplification path tore the meshes: go2 kept 7-57 % of the surface
+#  area of its body and hip meshes, with holes and shards, and h1_2 had 17
+#  meshes below 90 %. visual_pack prints the smallest share of surface area
+#  that a mesh keeps.
+#
 #  Needs: python 3, torch, numpy, pyyaml, mujoco==3.15.0, trimesh,
-#  fast-simplification.
+#  pymeshlab. --visual-only needs numpy, trimesh and pymeshlab only.
 #  Run:
 #    python3 tools/legged-rl/convert.py --rlgym <clone> --umj <clone> \
 #        --out stella-nova/vendor/unitree_rl_gym
+#    python3 tools/legged-rl/convert.py --visual-only --rlgym <clone> \
+#        --umj <clone> --out stella-nova/vendor/unitree_rl_gym
+#      (writes derived/<robot>/visual.bin only; reads the robot MJCF from
+#       --out and the meshes from the clones)
 #
 #  GREP MAP
 #    def export_policy ..... TorchScript -> JSON, reference outputs
 #    def hull_pack ......... convex hulls in upstream file names
-#    def visual_pack ....... decimated render meshes
+#    def visual_pack ....... decimated render meshes (MeshLab), area report
 #    def rollout ........... the deploy_mujoco loop, headless
 # ============================================================================
 import argparse, base64, io, json, os, re, shutil, struct, sys
 import numpy as np
-import torch, yaml, mujoco, trimesh, fast_simplification
+import trimesh, pymeshlab
 
 ROBOTS = {
     'g1':   dict(dir='g1_description', xml='g1_12dof.xml', yaml='g1.yaml'),
     'h1':   dict(dir='h1', xml='h1.xml', yaml='h1.yaml'),
     'h1_2': dict(dir='h1_2', xml='h1_2_12dof.xml', yaml='h1_2.yaml'),
 }
-TRI_BUDGET = {'g1': 90000, 'h1': 70000, 'h1_2': 90000, 'go2': 60000}
+TRI_BUDGET = {'g1': 90000, 'h1': 70000, 'h1_2': 150000, 'go2': 60000}
 
 
 def b64(a):
@@ -134,17 +144,34 @@ def hull_pack(meshdir, files, prefix):
     return pack(ent)
 
 
+def mesh_area(v, t):
+    a = v[t]
+    return 0.5 * np.linalg.norm(np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), axis=1).sum()
+
+
 def visual_pack(meshdir, files, budget):
-    ms = {f: load_mesh(os.path.join(meshdir, f)) for f in files}
-    total = sum(len(m.faces) for m in ms.values())
+    ms = {}
+    for f in files:
+        s = pymeshlab.MeshSet(); s.load_new_mesh(os.path.join(meshdir, f))
+        if s.mesh_number() > 1: s.generate_by_merging_visible_meshes()
+        s.meshing_merge_close_vertices(threshold=pymeshlab.PercentageValue(0.001))
+        s.meshing_remove_duplicate_faces(); s.meshing_remove_null_faces()
+        ms[f] = s
+    total = sum(s.current_mesh().face_number() for s in ms.values())
     keep = min(1.0, budget / max(1, total))
-    ent = []
-    for f, m in ms.items():
-        v, t = np.asarray(m.vertices, np.float32), np.asarray(m.faces, np.int32)
-        want = max(60, int(len(t) * keep))
-        if len(t) > want:
-            v, t = fast_simplification.simplify(v, t, target_reduction=1 - want / len(t))
+    ent, kept = [], []
+    for f, s in ms.items():
+        m0 = s.current_mesh(); v0, t0 = m0.vertex_matrix(), m0.face_matrix()
+        want = max(60, int(len(t0) * keep))
+        if len(t0) > want:
+            s.meshing_decimation_quadric_edge_collapse(
+                targetfacenum=want, preserveboundary=True, boundaryweight=2.0, preservenormal=True,
+                preservetopology=False, optimalplacement=True, planarquadric=True, qualitythr=0.3, autoclean=True)
+        m = s.current_mesh(); v, t = m.vertex_matrix(), m.face_matrix()
+        kept.append((mesh_area(v, t) / mesh_area(v0, t0), f))
         ent.append(vt_entry(f, v, t))
+    r, f = min(kept)
+    print(f'  visual_pack: smallest share of surface area kept {r:.3f} ({f})')
     return pack(ent), total, sum(e[2]['nt'] for e in ent)
 
 
@@ -183,8 +210,23 @@ def rollout(model, pt, cfg, seconds=10.0):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--rlgym', required=True); ap.add_argument('--umj', required=True); ap.add_argument('--out', required=True)
+    ap.add_argument('--visual-only', action='store_true', help='write derived/<robot>/visual.bin only')
     a = ap.parse_args()
     out = a.out
+    if a.visual_only:
+        jobs = [(r, os.path.join(out, f'resources/robots/{R["dir"]}/{R["xml"]}'), os.path.join(a.rlgym, f'resources/robots/{R["dir"]}/meshes'))
+                for r, R in ROBOTS.items()]
+        jobs.append(('go2', os.path.join(out, 'unitree_mujoco/go2/go2.xml'), os.path.join(a.umj, 'unitree_robots/go2/assets')))
+        for r, xml, meshdir in jobs:
+            print('==', r)
+            files = mesh_files(open(xml).read())
+            vp, t0, t1 = visual_pack(meshdir, files, TRI_BUDGET[r])
+            dd = os.path.join(out, 'derived', r); os.makedirs(dd, exist_ok=True)
+            open(os.path.join(dd, 'visual.bin'), 'wb').write(vp)
+            print(f'  meshes {len(files)}  triangles {t0} -> {t1}  visual.bin {len(vp)}')
+        return
+    global torch, yaml, mujoco
+    import torch, yaml, mujoco
     os.makedirs(out, exist_ok=True)
     shutil.copy(os.path.join(a.rlgym, 'LICENSE'), os.path.join(out, 'LICENSE'))
     for r, R in ROBOTS.items():
