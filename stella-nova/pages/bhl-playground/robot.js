@@ -32,6 +32,7 @@
 //    export const VARIANTS ........ humanoid (22 joints) and biped (12)
 //    export function unpack ....... visual.bin reader
 //    export function stlBytes ..... binary STL for the MuJoCo VFS
+//    export function opaqueMaterials  material alpha -> 1 before compile
 //    export function createMLP .... the policy network in plain JS
 //    export async function loadBHL  fetch + compile -> sim with controller
 //    function makeObs ............. the observation vector
@@ -119,6 +120,11 @@ export function rotInv(q, v, out) {
   return out;
 }
 
+// <material ... rgba="r g b a"> -> alpha 1. Other rgba attributes stay.
+export function opaqueMaterials(xml) {
+  return xml.replace(/(<material\b[^>]*\brgba=")(\S+) (\S+) (\S+) (\S+)(")/g, '$1$2 $3 $4 1$6');
+}
+
 // get(path, 'text' | 'json' | 'buf'), paths relative to the page
 export async function loadBHL(mj, key, get, opts = {}) {
   const VAR = VARIANTS[key], vdir = opts.vendor || V;
@@ -127,7 +133,11 @@ export async function loadBHL(mj, key, get, opts = {}) {
     get(vdir + 'mjcf/' + P.mjcf, 'text'), get(vdir + 'mjcf/' + P.scene, 'text'),
     opts.visual ? Promise.resolve(opts.visual) : get(vdir + 'derived/visual.bin', 'buf').then(unpack),
   ]);
-  const files = { [P.mjcf]: xml };
+  // The upstream <material> rgba has alpha 0.65-0.77. A see-through robot
+  // shows the inner CAD shells (screws, gears, rotor stacks) through the
+  // outer shell, and the faces sort badly. Draw it opaque: set alpha 1 in
+  // the text before compile. The file on disk stays unchanged.
+  const files = { [P.mjcf]: opaqueMaterials(xml) };
   for (const f of new Set((xml.match(/file="[^"]+\.stl"/g) || []).map(s => s.slice(6, -1)))) {
     const name = f.replace(/^.*\//, ''), e = vis[name];
     if (!e) throw new Error('visual.bin has no ' + name);
