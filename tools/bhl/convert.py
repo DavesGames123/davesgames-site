@@ -16,6 +16,8 @@
 #                                            outputs and a reference rollout
 #    derived/visual.bin .................... decimated STL meshes, keyed by
 #                                            the upstream mesh file name
+#                                            (--visual-only writes only this
+#                                            file and needs no --main clone)
 #
 #  The visual meshes are 41 MB (26 STL files). The robot MJCF gives every
 #  body an explicit <inertial> and collides only with primitives, so the
@@ -23,32 +25,42 @@
 #  script checks it: it runs the rollout on the full and on the decimated
 #  meshes and stores both base paths.
 #
+#  Decimation is MeshLab quadric edge collapse on each STL, 250k triangles
+#  in all. The upstream STLs are CAD exports with thousands of separate
+#  shells per file. The earlier path (a 0.5 mm weld, then fast-simplification
+#  to 90k triangles) deleted whole shells: the shoulder and hip actuators
+#  and most of each hand went missing, and 50-70 % of the surface area with
+#  them. Each pack prints the smallest share of surface area that a mesh
+#  keeps; at 250k it is above 0.9 for every mesh.
+#
 #  Observation order (45 or 75 numbers), from the biped/humanoid env_cfg.py
 #  PolicyCfg: command vx vy wz, base angular velocity (IMU gyro), projected
 #  gravity, q - q0, dq, last action. No scales and no normalizer (the ONNX
 #  graph is four Gemm layers with ELU). Action: q* = q0 + 0.25 a.
 #
 #  Needs: python 3.12, mujoco==3.15.0, onnx, onnxruntime, numpy, pyyaml,
-#  trimesh, fast-simplification.
+#  pymeshlab. --visual-only needs numpy and pymeshlab only.
 #  Run:
 #    python3 tools/bhl/convert.py --main <clone> --assets <clone> \
+#        --out stella-nova/vendor/berkeley-humanoid-lite
+#    python3 tools/bhl/convert.py --visual-only --assets <clone> \
 #        --out stella-nova/vendor/berkeley-humanoid-lite
 #
 #  GREP MAP
 #    def export_policy ..... ONNX -> JSON, reference outputs
-#    def visual_pack ....... decimated meshes
+#    def read_stl .......... STL -> MeshLab MeshSet, merged and cleaned
+#    def visual_pack ....... decimated meshes, area-kept report
 #    def load_model ........ MJCF + mesh dict -> MjModel (VFS-like)
 #    def rollout ........... the upstream MujocoSimulator loop, headless
 # ============================================================================
 import argparse, base64, json, os, re, shutil, struct, tempfile
 import numpy as np
-import onnx, onnxruntime as ort, yaml, mujoco, trimesh, fast_simplification
-from onnx import numpy_helper
+import pymeshlab
 
 POLICIES = {'policy_humanoid': 'berkeley_humanoid_lite.xml', 'policy_biped_50hz': 'berkeley_humanoid_lite_biped.xml'}
 SCENES = {'berkeley_humanoid_lite.xml': 'bhl_scene.xml', 'berkeley_humanoid_lite_biped.xml': 'bhl_biped_scene.xml'}
 ROBOT = 'data/robots/berkeley_humanoid/berkeley_humanoid_lite/'
-TRI_BUDGET = 90000
+TRI_BUDGET = 250000
 
 
 def b64(a):
@@ -83,39 +95,48 @@ def export_policy(main, name, out):
     return pol, cfg
 
 
-def read_stl(path, cell=0.0005):
-    """Load an STL and weld it on a 0.5 mm grid. The Onshape export has
-    sliver triangles and near-duplicate vertices, and the quadric simplifier
-    stops at about half the faces on it. After the weld it reaches the
-    budget."""
-    mesh = trimesh.load(path, force='mesh', process=True)
-    v = np.asarray(mesh.vertices, np.float64)
-    _, inv = np.unique(np.round(v / cell).astype(np.int64), axis=0, return_inverse=True)
-    inv = inv.reshape(-1)
-    V = np.zeros((inv.max() + 1, 3)); np.add.at(V, inv, v); V /= np.bincount(inv)[:, None]
-    t = inv[np.asarray(mesh.faces, np.int64)]
-    t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
-    return V, t
+def read_stl(path):
+    """Load an STL into a MeshLab MeshSet. Merge vertices closer than 0.001 %
+    of the bounding box diagonal (the Onshape export repeats each corner
+    per face), then delete duplicate and zero-area faces."""
+    ms = pymeshlab.MeshSet()
+    ms.load_new_mesh(path)
+    ms.meshing_merge_close_vertices(threshold=pymeshlab.PercentageValue(0.001))
+    ms.meshing_remove_duplicate_faces()
+    ms.meshing_remove_null_faces()
+    return ms
+
+
+def mesh_area(v, t):
+    a = v[t]
+    return 0.5 * np.linalg.norm(np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), axis=1).sum()
 
 
 def visual_pack(mesh_dir, files):
     raw = {f: read_stl(os.path.join(mesh_dir, f)) for f in files}
-    total = sum(len(t) for _, t in raw.values())
-    out, header, payload = {}, [], bytearray()
-    for f, (v, t) in raw.items():
-        want = max(400, int(TRI_BUDGET * len(t) / total))
-        if len(t) > want:
-            v2, t2 = fast_simplification.simplify(v.astype(np.float32), t.astype(np.int32), target_reduction=1 - want / len(t))
-        else:
-            v2, t2 = v, t
+    total = sum(ms.current_mesh().face_number() for ms in raw.values())
+    out, header, payload, kept = {}, [], bytearray(), []
+    for f, ms in raw.items():
+        m0 = ms.current_mesh()
+        v0, t0 = m0.vertex_matrix(), m0.face_matrix()
+        want = max(300, int(TRI_BUDGET * len(t0) / total))
+        if len(t0) > want:
+            ms.meshing_decimation_quadric_edge_collapse(
+                targetfacenum=want, preserveboundary=True, boundaryweight=2.0, preservenormal=True,
+                preservetopology=False, optimalplacement=True, planarquadric=True, qualitythr=0.3, autoclean=True)
+        m = ms.current_mesh()
+        v2, t2 = m.vertex_matrix(), m.face_matrix()
         assert len(v2) < 65536, (f, len(v2))
+        kept.append((mesh_area(v2, t2) / mesh_area(v0, t0), f))
         out[f] = (np.asarray(v2, np.float32), np.asarray(t2, np.uint16))
         vb = out[f][0].astype('<f4').tobytes(); tb = out[f][1].astype('<u2').tobytes()
-        header.append({'name': f, 'offset': len(payload), 'length': len(vb) + len(tb), 'nv': len(v2), 'nt': len(t2), 'nt_full': int(len(t))})
+        header.append({'name': f, 'offset': len(payload), 'length': len(vb) + len(tb), 'nv': len(v2), 'nt': len(t2), 'nt_full': int(len(t0))})
         payload += vb + tb
         if len(payload) % 4: payload += b'\0' * (4 - len(payload) % 4)
     h = json.dumps({'files': header}).encode()
     h += b' ' * ((4 - (4 + len(h)) % 4) % 4)
+    r, f = min(kept)
+    print(f'visual_pack: smallest share of surface area kept {r:.3f} ({f})')
     return struct.pack('<I', len(h)) + h + bytes(payload), out, total
 
 
@@ -169,8 +190,22 @@ def rollout(m, cfg, run_policy, cmd, seconds):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--main', required=True); ap.add_argument('--assets', required=True); ap.add_argument('--out', required=True)
+    ap.add_argument('--main'); ap.add_argument('--assets', required=True); ap.add_argument('--out', required=True)
+    ap.add_argument('--visual-only', action='store_true', help='write derived/visual.bin only')
     A = ap.parse_args()
+    if A.visual_only:
+        mjcf_dir = f'{A.assets}/{ROBOT}mjcf'
+        files = sorted({re.sub(r'^.*/', '', f) for f in re.findall(r'file="([^"]+\.stl)"', open(f'{mjcf_dir}/berkeley_humanoid_lite.xml').read())})
+        pack, small, total = visual_pack(f'{A.assets}/{ROBOT}meshes', files)
+        os.makedirs(f'{A.out}/derived', exist_ok=True)
+        open(f'{A.out}/derived/visual.bin', 'wb').write(pack)
+        print(f'visual.bin {len(pack)} bytes, {sum(len(t) for _, t in small.values())} of {total} triangles')
+        return
+    if not A.main:
+        ap.error('--main is required unless --visual-only is given')
+    global onnx, ort, yaml, mujoco, numpy_helper
+    import onnx, onnxruntime as ort, yaml, mujoco
+    from onnx import numpy_helper
     out = A.out; os.makedirs(f'{out}/mjcf', exist_ok=True); os.makedirs(f'{out}/configs', exist_ok=True); os.makedirs(f'{out}/derived', exist_ok=True)
     shutil.copy(f'{A.assets}/LICENCE', f'{out}/LICENCE-CC-BY-SA-4.0')
     shutil.copy(f'{A.main}/LICENCE', f'{out}/LICENCE-MIT')
