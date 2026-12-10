@@ -128,7 +128,7 @@ A port is a page that runs or translates code that we did not write.
 ## Page table
 
 <!-- PAGES:BEGIN (written by tools/nav-sync.js; do not edit by hand) -->
-262 registered pages in 6 regions and 26 constellations.
+264 registered pages in 6 regions and 26 constellations.
 Columns: Home = how the home page uses the page (shown; search only for the EXCLUDED ports; directory only).
 Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb = thumbs/list.js names the key.
 
@@ -334,6 +334,8 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `mujoco-lab` | MuJoCo Lab | Robotics > Simulation | NEW | The MuJoCo physics engine live: robots, ragdolls, dominoes and cloth. |  | shown | hook, tier 4, default | yes |
 | `joints` | Joint Simulation | Robotics > Simulation | 3D | Hinges, ball joints and a steering linkage with XPBD. | Ten Minute Physics #25 by Matthias Müller (MIT) | shown | hook, tier 3, default | yes |
 | `legged-rl` | Legged Robot Gym | Robotics > Simulation | NEW | Walking robot policies in MuJoCo, in your browser. |  | shown | hook, tier 4, default | yes |
+| `bhl-playground` | Berkeley Humanoid Lite Playground | Robotics > Simulation | NEW | Drive the open-source Berkeley Humanoid Lite with its own trained walking policy. |  | shown | no | yes |
+| `bhl-explained` | How Berkeley Humanoid Lite Works | Robotics > Simulation | NEW | A 3D-printed humanoid under $5,000: printed cycloidal actuators, a CAN bus and a learned walk. |  | shown | no | yes |
 | `harmonic-drive` | Harmonic & Cycloidal Drives | Robotics > Actuators | 3D | The reducers inside robot joints: a flexing strain wave gear and a cycloidal drive. |  | shown | hook, tier 3, default | yes |
 | `ball-screw` | Ball Screw & Lead Screw | Robotics > Actuators | 3D | Lead screw against ball screw: travel, balls, efficiency. |  | shown | hook, tier 3, default | yes |
 | `soft-bodies` | Soft Bodies | Soft Bodies & Cloth > Soft Bodies | 3D | Squash and throw tetrahedral soft bunnies (XPBD). | Ten Minute Physics #10 by Matthias Müller (MIT) | shown | hook, tier 3, default | yes |
