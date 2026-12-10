@@ -374,7 +374,9 @@ w.SN_NAV = [
       ["articraft", "Articraft Playground", "NEW"],
       ["mujoco-lab", "MuJoCo Lab", "NEW"],
       ["joints", "Joint Simulation", "3D"],
-      ["legged-rl", "Legged Robot Gym", "NEW"]
+      ["legged-rl", "Legged Robot Gym", "NEW"],
+      ["bhl-playground", "Berkeley Humanoid Lite Playground", "NEW"],
+      ["bhl-explained", "How Berkeley Humanoid Lite Works", "NEW"]
     ] },
     { h: "Actuators", p: [
       ["harmonic-drive", "Harmonic & Cycloidal Drives", "3D"],
