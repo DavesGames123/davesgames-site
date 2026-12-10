@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>How Berkeley Humanoid Lite Works — Stella Nova · davesgames.io</title>
+<meta name="description" content="An explainer of Berkeley Humanoid Lite (Chi et al., UC Berkeley, RSS 2025): a 0.8 m, 16 kg, 22-DoF humanoid with 3D-printed cycloidal actuators. The real robot model in 3D, a cycloidal gearbox you can turn, the cost table, the control bus and how its walking policy is learned.">
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   HOW BERKELEY HUMANOID LITE WORKS  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   Research explainer of arXiv:2504.17249 (RSS 2025) and the open robot. The
+   arXiv licence is the non-exclusive one: facts and numbers only, in our own
+   words, no figure or text of the paper. Robot files (MJCF, meshes) are CC BY-SA 4.0.
+   Sibling page: ../bhl-playground (the trained policy walking in MuJoCo).
+
+   FILES
+     data.js     every number, with its source     logic.js   figure maths (no DOM)
+     main.js     figures 2 to 5, tables, lazy start robot3d.js figure 1 (MuJoCo + three r160)
+     saver.js    window.snSaver                    tests.mjs  node checks
+
+   FIGURES  (ids main.js and robot3d.js bind to)
+     #robotFig  3D robot: #robotCanvas #jointList #groupSliders #waveBtn #jointRead
+     #cycFig    cycloidal reducer: #cycCanvas #pinRange #cycRead
+     #costFig   Table III bars: #costSvg #costRead
+     #busFig    one second of clocks: #busCanvas #zoomRange #busRead
+     #obsFig    observation vector: #obsBoxes #obsToggle #obsRead
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+<script type="importmap">
+{ "imports": {
+  "three": "../../vendor/three@0.160.0/build/three.module.js",
+  "three/addons/": "../../vendor/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+</head>
+<body>
+<article class="article">
+  <p class="kicker">Research explainer · Berkeley Humanoid Lite, UC Berkeley, RSS 2025</p>
+  <h1>How Berkeley Humanoid Lite works</h1>
+  <p class="lede">Berkeley Humanoid Lite is a humanoid robot that anyone can build: the parts are printed on ordinary desktop printers, the motors are drone motors, and the plans and code are open. It walks with a learned policy that was trained in simulation and ran on the real robot with no extra tuning.</p>
+  <ul class="keys" id="keys">
+    <li><b>0.8 m</b><span>tall</span></li>
+    <li><b>16 kg</b><span>mass</span></li>
+    <li><b>22</b><span>degrees of freedom</span></li>
+    <li><b>&lt; $5,000</b><span>at US prices</span></li>
+  </ul>
+  <p><a class="cta" href="../bhl-playground/index.html" data-key="bhl-playground">Open the playground</a><a class="cta quiet" href="https://lite.berkeley-humanoid.org" target="_blank" rel="noopener">Project site</a><a class="cta quiet" href="https://arxiv.org/abs/2504.17249" target="_blank" rel="noopener">Paper on arXiv</a></p>
+  <p class="note">This page explains the work of other people. The robot and the paper are by Yufeng Chi, Qiayuan Liao, Junfeng Long, Xiaoyu Huang, Sophia Shao, Borivoje Nikolic, Zhongyu Li and Koushil Sreenath at UC Berkeley. The words, drawings and charts here are this site's own; no figure, video or text of the authors is copied. The 3D robot is built from the project's open model files. Section 10 lists the sources and licences. Sections that rely on the code, not the paper, say so.</p>
+
+  <h2>1. What it is</h2>
+  <p>The robot has two arms and two legs and stands 0.8 m tall. Each leg has six joints and each arm has five, with a small gripper at the end of each arm, which makes 22 joints in all. Its body is plastic: the structural parts are printed in PLA on fused-filament printers, and every part is sized to fit a 200 mm cube, so a common printer bed is enough.</p>
+  <p>The authors say the custom parts can be printed within a week and the whole robot assembled in about three days. They do not give a print time or a filament mass, so this page gives none.</p>
+
+  <h2>2. Figure 1: the robot, from its model file</h2>
+  <p>This is the real model, the same open description file the playground uses, drawn in your browser. Nothing is walking here: the page only sets the joint angles and asks the physics library for the resulting pose. Tap a joint in the list to light up its link and read its range from the file.</p>
+  <figure class="fig wide" id="robotFig">
+    <div class="rob">
+      <div class="stage"><canvas id="robotCanvas" aria-label="3D model of the robot"></canvas><p class="stage-msg" id="robotMsg" role="status">The 3D view starts when you scroll here.</p></div>
+      <div class="side">
+        <div class="ctl-row"><button class="btn" id="waveBtn" type="button">Wave</button><button class="btn" id="resetBtn" type="button">Default pose</button></div>
+        <div id="groupSliders" class="groups"></div>
+        <div id="jointList" class="jlist" role="listbox" aria-label="Joints"></div>
+        <p class="read" id="jointRead" role="status">Tap a joint.</p>
+      </div>
+    </div>
+    <figcaption>Figure 1. The robot's own model file, posed by setting joint angles. Each slider sweeps its group between the limits written in the file; zero is the default standing pose. Drag the view to orbit.</figcaption>
+  </figure>
+  <p>The model's links add up to 16.33 kg, close to the 16 kg the authors state for the real robot.</p>
+
+  <h2>3. The actuator</h2>
+  <p>Every joint is driven directly by one actuator: a drone-style brushless motor with a 3D-printed cycloidal gearbox on its shaft. There are two sizes. The bill of materials lists ten 6512 actuators and twelve 5010 actuators. The paper does not say which size goes in which joint, so this page does not either. The 6512 uses a MAD M6C12 150KV drone motor; the electronics are a B-G431B-ESC1 driver board and an AS5600 magnetic encoder, with a 6811ZZ bearing.</p>
+  <p>A cycloidal reducer works like this. A shaft with an off-centre bump, the eccentric, makes a lobed disc wobble around a ring of pins. The disc has one lobe fewer than there are pins, so each time the input turns once the disc steps back by one lobe. The output turns once for every N-1 turns of the input, in the opposite direction. The repository config gives the ratio as 15 (<code>gear_ratio -15</code>, the sign is the reversal), which is the 16-pin case below; it does not say which actuator size has it. Our own animation:</p>
+  <figure class="fig" id="cycFig">
+    <canvas id="cycCanvas" aria-label="Cycloidal reducer animation"></canvas>
+    <div class="ctl-row"><label for="pinRange">Ring pins N</label><input type="range" id="pinRange" min="5" max="24" step="1" value="16"><output id="pinOut">16</output></div>
+    <p class="read" id="cycRead" role="status"></p>
+    <figcaption>Figure 2. Our own drawing, not the authors' gearbox geometry. Orange: the disc (N-1 lobes) and its eccentric. Blue: the fixed pins. Green: the output pins that ride in the disc's holes.</figcaption>
+  </figure>
+  <p>The site has a 3D page on this kind of gearbox: <a href="../harmonic-drive/index.html" data-key="harmonic-drive">Harmonic and Cycloidal Drives</a>.</p>
+  <p>Section IV of the paper tests the printed actuator. The numbers it gives:</p>
+  <table class="tbl" id="measTable"><thead><tr><th>Paper</th><th>Measure</th><th>Value</th><th>Note</th></tr></thead><tbody></tbody></table>
+
+  <h2>4. The cost</h2>
+  <p>Table III of the paper prices every part twice, with US suppliers and with Chinese ones. The US total is $4312 and the China total is $3236. The two actuator lines are about four fifths of the US total. Hover or tap a bar.</p>
+  <figure class="fig" id="costFig">
+    <svg id="costSvg" role="img" aria-label="Bar chart of Table III, US and China prices"></svg>
+    <p class="read" id="costRead" role="status">Hover or tap a bar.</p>
+    <figcaption>Figure 3. Table III of the paper, redrawn. Prices in US dollars; blue is US supply, orange is China supply.</figcaption>
+  </figure>
+
+  <h2>5. Electronics and the bus</h2>
+  <p>An Intel N95 mini PC in the torso is the brain. A BNO085 IMU, the sensor that feels tilt and turning, reaches it by USB through an Arduino. Each limb has its own CAN bus (CAN 2.0 at 1 Mbps), so there are four, each joined to the PC by a USB-CAN adapter. The PC and the actuators and IMU talk at 250 Hz. A 6S 4000 mAh LiPo battery runs the robot for about 30 minutes.</p>
+  <p>Three clocks matter. The walking policy decides at 25 Hz. The bus carries joint traffic at 250 Hz, ten frames for every decision. When the playground or the training run simulates the robot, its physics steps at 2 kHz (a repository fact: a 0.5 ms step). Drag the zoom to see them.</p>
+  <figure class="fig" id="busFig">
+    <canvas id="busCanvas" aria-label="Timeline of policy ticks, CAN frames and physics steps"></canvas>
+    <div class="ctl-row"><label for="zoomRange">Window</label><input type="range" id="zoomRange" min="0" max="100" step="1" value="0"><output id="zoomOut">1 s</output></div>
+    <p class="read" id="busRead" role="status"></p>
+    <figcaption>Figure 4. One window of time, three clocks. At the full second the 2 kHz row is too dense to count, so it turns into a band; zoom in to see single steps.</figcaption>
+  </figure>
+
+  <h2>6. Learning to walk</h2>
+  <p>The walking controller is a small neural network, a multilayer perceptron, that runs on the mini PC at 25 Hz. Its inputs are the base's angular velocity, the direction of gravity as the body sees it, the joint positions and velocities, the commanded velocity and the previous action. Its output is a desired angle for every joint. The paper says it was trained with Isaac Gym and used on the robot with no fine-tuning, which is called zero-shot transfer. The experiment used only 30 % of the actuators' torque limit. The current repository docs use Isaac Lab 2.1 on Isaac Sim 4.5 with the rsl_rl library; the paper's text names Isaac Gym.</p>
+  <p>From here on the numbers come from the repository's code and docs, not from the paper. The observation is a list of numbers in a fixed order:</p>
+  <figure class="fig wide" id="obsFig">
+    <div class="ctl-row"><div class="seg" id="obsToggle" role="group" aria-label="Variant"></div></div>
+    <div class="boxes" id="obsBoxes"></div>
+    <div class="legend" id="obsLegend"></div>
+    <p class="read" id="obsRead" role="status"></p>
+    <figcaption>Figure 5. The observation vector, one box per number (repository facts). Tap a group.</figcaption>
+  </figure>
+  <ul>
+    <li><b>The network</b> (repo): input of 45 (the 12-joint biped) or 75 (the 22-joint humanoid) numbers, then three hidden layers of 256, 128 and 128 units with ELU activations, then 12 or 22 outputs.</li>
+    <li><b>The action rule</b> (repo): target angle = default angle + 0.25 times the output. A PD controller then pulls each joint to its target, with gain kp 20 on the legs and 10 on the arms and damping kd 2. The deploy config clips the torque at 5 N m.</li>
+    <li><b>Training</b> (repo): physics at a 0.005 s step with 4 steps for each decision, which is 50 Hz; the 25 Hz biped override uses 8. Commands are drawn from vx up to 1, vy up to 0.5 and yaw rate up to 1.5 for the humanoid, and 0.5, 0.25 and 1 for the biped. The docs say 6000 iterations take around two hours.</li>
+    <li><b>Noise and randomisation</b> (repo config): training adds uniform noise to the observation, with half-widths 0.3 for the gyro, 0.05 for gravity, 0.05 for joint position and 2 for joint velocity. Friction is drawn from 0.4 to 1.2, and the base mass from 1 kg less to 2 kg more. The paper does not list domain randomisation in the text we use, so treat these as the code's choices.</li>
+  </ul>
+  <p>Try it: <a href="../bhl-playground/index.html" data-key="bhl-playground">the playground</a> runs these two trained policies on this very model, lets you push the robot, and changes payload, friction and latency.</p>
+
+  <h2>7. The performance factor</h2>
+  <p>To compare robots of different sizes and prices, the authors define a performance factor. Take the sum over all N actuated joints of the largest torque each can deliver, and divide by the robot's size and weight: the number of joints N, the height h, the mass m and gravity g. That is the normalised strength p. Dividing p by the robot's cost gives the factor.</p>
+  <p class="eq" aria-label="p equals one over N h m g times the sum of the absolute peak torques; phi equals p over cost">p = (1 / (N · h · m · g)) · Σ |τ<sub>max</sub>| &nbsp;&nbsp; φ = p / cost</p>
+  <p>The paper compares Berkeley Humanoid Lite with Digit, GR1, THEMIS, OpenLoong, NAO, Unitree H1 and G1, Berkeley Humanoid, MIT Humanoid, Wukong and Toddlerbot. It gives the values only in a figure, and so this page gives no numbers for it.</p>
+
+  <h2>8. Teleoperation and other uses</h2>
+  <p>To collect or show tasks, an operator holds VR controllers. SteamVR base stations and hand controllers track the operator's hands, and the arm joints follow through inverse kinematics (the Pink and Pinocchio libraries). There is a headless mode and a VR mode. The authors show writing with a marker, unpacking and packing a box, solving a Rubik's Cube and picking and placing blocks. They give no success rates.</p>
+  <p>The 6512 actuator is also used in a Berkeley course (MECENG 102B), and the authors built an animatronic anime-style head with it.</p>
+
+  <h2>9. Limits and what is not published</h2>
+  <ul>
+    <li>The paper does not say which actuator size drives which joint.</li>
+    <li>It does not give peak torque for each size in the text this page uses.</li>
+    <li>There is no print time or filament mass, only the week and the three days.</li>
+    <li>The paper does not list domain randomisation; the figures above are from the repo config.</li>
+    <li>The authors say thermal effects on the printed parts over long runs are not yet studied.</li>
+    <li>The performance-factor values are only in a figure, not in numbers.</li>
+  </ul>
+
+  <h2>10. Sources and credits</h2>
+  <ul id="sourceList">
+    <li>Paper: Chi, Liao, Long, Huang, Shao, Nikolic, Li and Sreenath, "Demonstrating Berkeley Humanoid Lite: An Open-source, Accessible, and Customizable 3D-printed Humanoid Robot", RSS 2025, <a href="https://arxiv.org/abs/2504.17249" target="_blank" rel="noopener">arXiv:2504.17249</a> (24 Apr 2025). arXiv non-exclusive licence: this page uses facts and numbers only.</li>
+    <li><a href="https://lite.berkeley-humanoid.org" target="_blank" rel="noopener">Project site</a> · <a href="https://berkeley-humanoid-lite.gitbook.io/docs" target="_blank" rel="noopener">docs</a> · <a href="https://github.com/HybridRobotics/Berkeley-Humanoid-Lite" target="_blank" rel="noopener">code (MIT)</a> · <a href="https://github.com/HybridRobotics/Berkeley-Humanoid-Lite-Assets" target="_blank" rel="noopener">assets</a>.</li>
+    <li>Robot model files (MJCF and meshes) and the trained policies in Figure 1 and the playground: the project's open files, licensed CC BY-SA 4.0, shared here under the same licence. Code is MIT. See <code>vendor/berkeley-humanoid-lite/CREDITS.md</code>.</li>
+    <li>3D view: MuJoCo (WASM) and three.js. Figures 2 to 5 are this site's own drawings.</li>
+  </ul>
+</article>
+<script type="module" src="main.js"></script>
+<script type="module" src="saver.js"></script>
+</body>
+</html>
