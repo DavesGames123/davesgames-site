@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Berkeley Humanoid Lite Playground — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   BERKELEY HUMANOID LITE PLAYGROUND  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   The upstream walking policies of the open-source Berkeley Humanoid Lite
+   drive the robot model in MuJoCo WASM, in the browser. You drive it, push
+   it (or grab it with the mouse spring) and change its hardware. robot.js
+   is the sim core (no DOM), drive.js the page logic (no DOM), main.js binds
+   the controls and draws, saver.js is the screensaver hook.
+
+   HEAD LOAD ORDER
+     1. lib/gpu-guard.js, lib/wishlist.js, lib/stats-beacon.js
+     2. fonts, style.css, lib/sci.css
+     3. importmap for three r160, then main.js and saver.js as modules.
+        main.js loads MuJoCo WASM and one robot at a time.
+
+   LAYOUT  (# marks an element id main.js binds to)
+     desktop ... #panel at the left (drive, robot, show, learn), #anaPanel at
+                 the right (velocity, torques, observation, action). #read is
+                 the readout on the canvas, #pad the joystick.
+     phone ..... #dock at the base: five tabs and play. A tab opens #panel
+                 with only its .grp, as a bottom sheet (portrait) or a drawer
+                 (landscape). The canvas shrinks above the sheet, so the
+                 robot stays in view while a control changes.
+
+   GREP MAP  (main.js)
+     grep -n 'async function setVariant'  load a variant, swap it into the view
+     grep -n 'function frame'             the loop (pause on hidden tab)
+     grep -n 'function readCmd'           sliders + keys + pad -> command
+     grep -n 'function drawVel'           commanded vs measured velocity
+     grep -n 'function drawTorque'        torque bars against the limits
+     grep -n 'function drawObs'           observation and action bars
+     grep -n 'function applyKnobs'        the playground knobs onto the sim
+     grep -n '__bhl'                      the test handle
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<meta name="description" content="Drive the Berkeley Humanoid Lite in the browser. The upstream trained walking policies run in plain JavaScript on the real robot model in MuJoCo WASM. Steer it, push it, grab it with the mouse, and change its torque limit, latency, payload and floor friction.">
+<link href="../../vendor/fonts/inter+stix-two-text.c614b9ad.css" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+
+<div class="topbar">
+  <div class="brand"><span class="dot"></span>Stella Nova</div>
+  <div class="pagetitle">Berkeley Humanoid Lite Playground</div>
+  <button id="gear" type="button" aria-label="Open controls">☰ Controls</button>
+</div>
+
+<main id="stage">
+  <canvas id="view"></canvas>
+  <div id="read" class="pread"></div>
+  <div id="hint" class="phint">drive: W A S D or the pad · Q E sidestep · drag the robot to pull it · drag the floor to orbit</div>
+  <div id="loading" class="loading"><b>Loading MuJoCo</b><span id="loadMsg">physics engine, 2.5 MB</span><i><em id="loadBar"></em></i></div>
+  <div id="fallen" class="fallen" hidden><b>The robot fell.</b><span>Press R, or</span><button id="fallReset" type="button">↺ Reset the robot</button></div>
+  <div id="pad" class="pad" aria-label="Velocity joystick" role="application"><div class="ring"></div><div class="knob" id="knob"></div><span class="pl t">fwd</span><span class="pl l" id="padL">turn</span></div>
+  <button id="anaOpen" type="button" hidden>∑ Data</button>
+</main>
+<div id="nogl" hidden>WebGL is not available in this browser, so the robot cannot render.</div>
+<div id="nowasm" hidden>WebAssembly could not start here, so MuJoCo cannot run.</div>
+
+<aside id="panel" class="open" aria-label="Controls">
+  <div id="sheetGrip" role="button" aria-label="Resize controls"><span></span></div>
+  <button id="panelClose" type="button" aria-label="Close controls">✕</button>
+
+  <section class="grp" data-grp="drive">
+    <div class="sec-label first">Command</div>
+    <div class="row"><label for="cvx"><span class="m1">v<sub>x</sub></span></label><input type="range" id="cvx" min="-1" max="1" step="0.05" value="0"><span class="val" id="cvxV"></span></div>
+    <div class="row"><label for="cvy"><span class="m2">v<sub>y</sub></span></label><input type="range" id="cvy" min="-0.5" max="0.5" step="0.05" value="0"><span class="val" id="cvyV"></span></div>
+    <div class="row"><label for="cwz"><span class="m3">ω<sub>z</sub></span></label><input type="range" id="cwz" min="-1.5" max="1.5" step="0.05" value="0"><span class="val" id="cwzV"></span></div>
+    <button class="tog wide" id="tStrafe" type="button">Pad sideways = sidestep</button>
+    <p class="note" id="rangeNote">The sliders stop at the training range of the variant. Keys: W S speed, A D turn, Q E sidestep, space stop, R reset, P pause, . step.</p>
+    <div class="sec-label">Push <span class="dimt">0.5 m/s</span></div>
+    <div class="grid2" id="pushes">
+      <button data-push="forward" type="button">↑ forward</button>
+      <button data-push="back" type="button">↓ back</button>
+      <button data-push="left" type="button">← left</button>
+      <button data-push="right" type="button">→ right</button>
+    </div>
+    <p class="note">A push adds a base velocity, as the training push does. You can also drag the robot with the mouse or a finger: the renderer pulls the part you touch with a spring.</p>
+    <div class="sec-label">Time</div>
+    <div class="grid3" id="speeds">
+      <button data-speed="1" type="button">1×</button>
+      <button data-speed="0.5" type="button">½×</button>
+      <button data-speed="0.25" type="button">¼×</button>
+    </div>
+    <div class="toggles">
+      <button class="tog" id="bPause" type="button">❚❚ Pause</button>
+      <button class="tog" id="bStep" type="button">Step</button>
+      <button class="tog" id="bReset" type="button">↺ Reset</button>
+    </div>
+  </section>
+
+  <section class="grp" data-grp="robot">
+    <div class="sec-label first">Variant</div>
+    <div id="variants"></div>
+    <div class="sec-label">Controller</div>
+    <div class="grid3" id="modes">
+      <button data-mode="policy" type="button">Policy</button>
+      <button data-mode="hold" type="button">Hold</button>
+      <button data-mode="limp" type="button">Limp</button>
+    </div>
+    <p class="note" id="modeNote"></p>
+    <div class="sec-label">Hardware <span class="dimt">our knobs, not upstream</span></div>
+    <div class="row"><label for="kTq">Torque</label><input type="range" id="kTq" min="0.2" max="2" step="0.05" value="1"><span class="val wide" id="kTqV"></span></div>
+    <div class="row"><label for="kLat">Latency</label><input type="range" id="kLat" min="0" max="4" step="1" value="0"><span class="val wide" id="kLatV"></span></div>
+    <div class="row"><label for="kPay">Payload</label><input type="range" id="kPay" min="0" max="5" step="0.25" value="0"><span class="val wide" id="kPayV"></span></div>
+    <div class="row"><label for="kFric">Friction</label><input type="range" id="kFric" min="0.2" max="1.5" step="0.05" value="1"><span class="val wide" id="kFricV"></span></div>
+    <button class="tog wide" id="tNoise" type="button">Observation noise (training ranges)</button>
+    <p class="note" id="knobNote"></p>
+  </section>
+
+  <section class="grp" data-grp="show">
+    <div class="sec-label first">Camera</div>
+    <div class="grid2" id="views">
+      <button data-view="chase" type="button">Chase</button>
+      <button data-view="side" type="button">Side</button>
+      <button data-view="front" type="button">Front</button>
+      <button data-view="top" type="button">Above</button>
+    </div>
+    <div class="sec-label">Show</div>
+    <div class="grid2" id="flags">
+      <button class="tog on" id="tFollow" type="button">Follow the robot</button>
+      <button class="tog" id="tColl" type="button">Collision shapes</button>
+      <button class="tog" data-flag="contactForces" type="button">Contact forces</button>
+      <button class="tog" data-flag="actuators" type="button">Actuator arrows</button>
+      <button class="tog" data-flag="jointAxes" type="button">Joint axes</button>
+      <button class="tog" data-flag="com" type="button">Centre of mass</button>
+    </div>
+    <p class="note">Collision shapes are the primitives that MuJoCo uses for contact. The grey meshes are only for the eye.</p>
+  </section>
+
+  <section class="grp" data-grp="learn">
+    <div class="sec-label first">The robot</div>
+    <div class="about" id="learn">
+      <p><b>Berkeley Humanoid Lite</b> is an open-source humanoid, 3D printed and built from low-cost parts, from the Hybrid Robotics group at UC Berkeley. This page runs its model in MuJoCo WASM. The <b>humanoid</b> variant has 22 joints (5 in each arm, 6 in each leg) and its policy runs at 25 Hz. The <b>biped</b> variant has the 12 leg joints and its policy runs at 50 Hz. In the model on this page the humanoid weighs <span id="massH">16.3</span> kg and the biped <span id="massB">11.3</span> kg.</p>
+      <p><b>The policy is the upstream one.</b> The trained networks <code>checkpoints/policy_humanoid.onnx</code> and <code>policy_biped_50hz.onnx</code> of the project were converted to plain weights and run here in JavaScript: four layers, ELU between them, no normalizer. Nothing is trained on this page.</p>
+      <p><b>The loop.</b> Each policy step reads the observation (command, body rate, gravity in the body frame, joint angles from their defaults, joint speeds, the last action) and returns one number for each joint. These set the PD targets. Physics steps every 0.5 ms (2 kHz); at each step the PD law gives a torque, which is clipped to the joint's limit:</p>
+      <div class="sci-eq" data-tex="q^{*} = q_0 + 0.25\,a,\qquad \tau = \operatorname{clip}\big(K_p\,(q^{*} - q) - K_d\,\dot q,\ \pm\tau_{\max}\big)"></div>
+      <p><b>The knobs.</b> Variant, controller mode, the observation noise and the command are the loop as upstream. <b>Torque scale, latency, payload and floor friction are knobs of this playground, not of the upstream project.</b> Torque scale multiplies the limit of every joint. Latency holds each policy output back for 0 to 4 policy steps. Payload adds mass to the base. Friction multiplies the sliding friction of every surface. Noise adds the observation noise that the training used. <i>Hold</i> pulls every joint to its stand angle with no balance; <i>Limp</i> applies no torque.</p>
+      <p><b>Reading the Data panel.</b> The velocity plot shows the command against the body speed. A torque bar turns red when the clip cuts the torque, and the percentage is the share of joint-steps that were clipped in the last policy step. The observation bars are grouped and labelled; the action bars are the policy output, before the 0.25 scale.</p>
+      <p class="links"><a href="/stella-nova/#bhl-explained" target="_top">Explainer: how the robot and its policy work</a> · <a href="https://lite.berkeley-humanoid.org" target="_blank" rel="noopener">Project site</a> · <a href="https://arxiv.org/abs/2504.17249" target="_blank" rel="noopener">Paper, arXiv:2504.17249</a> · <a href="https://github.com/HybridRobotics/Berkeley-Humanoid-Lite" target="_blank" rel="noopener">Code repository</a> · <a href="https://github.com/HybridRobotics/Berkeley-Humanoid-Lite-Assets" target="_blank" rel="noopener">Assets repository</a></p>
+      <p class="fine credits"><b>Credits.</b> Robot model and meshes: <a href="https://github.com/HybridRobotics/Berkeley-Humanoid-Lite-Assets" target="_blank" rel="noopener">Berkeley Humanoid Lite Assets</a>, CC BY-SA 4.0, meshes simplified for the web. Code and policies: <a href="https://github.com/HybridRobotics/Berkeley-Humanoid-Lite" target="_blank" rel="noopener">Berkeley-Humanoid-Lite</a>, MIT; the policies are treated as CC BY-SA 4.0 here (see <a href="../../vendor/berkeley-humanoid-lite/CREDITS.md" target="_blank" rel="noopener">CREDITS.md</a>). Physics: MuJoCo 3.15.0, Apache-2.0, Google DeepMind. The player and this page are ours.</p>
+    </div>
+  </section>
+
+  <section class="grp ana" data-grp="data" id="anaSec">
+    <div class="sec-label first">Velocity <span class="dimt">command dashed, body solid</span></div>
+    <canvas id="velPlot" class="plot vel"></canvas>
+    <div class="legend"><span class="l1"><i></i>v<sub>x</sub></span><span class="l2"><i></i>v<sub>y</sub></span><span class="l3"><i></i>ω<sub>z</sub></span></div>
+    <div class="stats"><span>clipped <b id="satV">0%</b></span><span>walked <b id="distV">0.0 m</b></span><span>t <b id="timeV">0.0 s</b></span></div>
+    <div class="sec-label">Torque <span class="dimt" id="tqN"></span></div>
+    <canvas id="tqPlot" class="plot tq"></canvas>
+    <div class="sec-label">Observation in <span class="dimt" id="obsN"></span></div>
+    <canvas id="obsPlot" class="plot obs"></canvas>
+    <div class="sec-label">Action out <span class="dimt">one per joint</span></div>
+    <canvas id="actPlot" class="plot act"></canvas>
+  </section>
+</aside>
+
+<aside id="anaPanel" aria-label="Data">
+  <button id="anaClose" type="button" aria-label="Close the data panel">✕</button>
+</aside>
+
+<nav id="dock" aria-label="Controls">
+  <button class="tab" data-grp="drive" type="button"><i>✥</i><span>Drive</span></button>
+  <button class="tab" data-grp="robot" type="button"><i>◎</i><span>Robot</span></button>
+  <button class="tab" data-grp="show" type="button"><i>◐</i><span>Show</span></button>
+  <button class="tab" data-grp="data" type="button"><i>∑</i><span>Data</span></button>
+  <button class="tab" data-grp="learn" type="button"><i>¶</i><span>Learn</span></button>
+  <button id="dockPlay" type="button" aria-label="Pause"><i>❚❚</i><span>Pause</span></button>
+</nav>
+
+<script type="importmap">
+{ "imports": {
+  "three": "../../vendor/three@0.160.0/build/three.module.js",
+  "three/addons/": "../../vendor/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module" src="../../lib/tilt.js"></script>
+<script type="module" src="saver.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
