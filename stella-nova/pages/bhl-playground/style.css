@@ -1,0 +1,217 @@
+/* ============================================================================
+   BERKELEY HUMANOID LITE PLAYGROUND  ·  stylesheet
+   ----------------------------------------------------------------------------
+   The shell of the legged-rl page (dark ink, gilt accent, Inter, STIX Two
+   Text, the system monospace for numbers): the same panel, dock, bottom sheet
+   and data column. On a phone the canvas shrinks above the sheet (--sheet-h
+   is set by main.js), so the robot stays in view while a control changes.
+     grep -n 'STAGE'      the canvas and the readout
+     grep -n 'PANEL'      the control panel (desktop: left column)
+     grep -n 'ANALYSIS'   #anaPanel (desktop: right column)
+     grep -n 'TOUCH'      44px targets for any coarse pointer
+     grep -n 'PHONE'      dock and bottom sheet
+     grep -n 'LANDSCAPE'  the phone drawer at the right edge
+     grep -n 'BHL'        the additions of this page
+   ========================================================================== */
+[hidden]{display:none!important}
+:root{
+  --ink:#08090f; --ink2:#0f111b; --ink3:#171a28; --text:#dcdde6; --dim:#8d90a6; --faint:#3a3d52;
+  --tone:#d9b36a; --cream:#ffe0aa; --steel:#8fb0ff; --ruby:#ff6a7a;
+  --m1:#62c4ff; --m2:#ff9a62; --m3:#86dc7c;
+  --line:rgba(217,179,106,0.10); --line-b:rgba(217,179,106,0.24);
+  --panel-w:320px; --ana-w:318px; --top:52px; --dock-h:0px; --sheet-h:0px;
+  --sans:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --serif:'STIX Two Text','Times New Roman',Georgia,serif;
+  --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--ink);overscroll-behavior:none}
+body{font-family:var(--sans);color:var(--text);-webkit-font-smoothing:antialiased;font-size:13px}
+button{font-family:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:1px solid var(--cream);outline-offset:1px}
+
+.topbar{position:fixed;top:0;left:0;right:0;height:var(--top);z-index:30;display:flex;align-items:center;gap:18px;padding:0 18px;background:rgba(8,9,15,0.94);border-bottom:1px solid var(--line)}
+.brand{font-family:var(--serif);font-size:1.15rem;letter-spacing:0.08em;color:#f2efe6;display:flex;align-items:center;gap:9px}
+.brand .dot{width:7px;height:7px;border-radius:50%;background:var(--cream);box-shadow:0 0 9px var(--cream)}
+.pagetitle{font-size:0.72rem;letter-spacing:0.18em;color:var(--tone);text-transform:uppercase}
+#gear{margin-left:auto;display:none;height:34px;padding:0 14px;border:1px solid var(--line-b);border-radius:8px;background:var(--ink2);color:var(--text);font-size:0.75rem}
+#gear:hover{border-color:var(--cream);color:var(--cream)}
+html.in-frame{--top:0px}
+html.in-frame .topbar{display:none}
+html.in-frame #gear{display:none!important}
+
+/* STAGE. The canvas fills the window under the topbar. On a phone the stage
+   ends above the sheet; on desktop the panels overlay it and the renderer
+   centres the robot in the whole canvas. */
+#stage{position:fixed;top:var(--top);left:0;right:0;bottom:0;overflow:hidden;background:radial-gradient(120% 90% at 60% 40%,#161826 0%,#08090f 70%)}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.pread{position:absolute;top:12px;left:calc(var(--panel-w) + 14px);font:0.72rem/1.55 var(--mono);color:var(--text);pointer-events:none;background:rgba(8,9,15,0.72);padding:6px 10px;border-radius:8px;border:1px solid var(--line)}
+.pread .hi{color:var(--cream)} .pread .lo{color:var(--dim)} .pread .bad{color:var(--ruby)}
+.pread .k{color:var(--dim)} .pread .m1{color:var(--m1)} .pread .m2{color:var(--m2)} .pread .m3{color:var(--m3)}
+.phint{position:absolute;top:12px;right:14px;max-width:46%;text-align:right;font-size:0.66rem;color:var(--dim);pointer-events:none;transition:opacity 0.8s;line-height:1.4}
+.phint.gone{opacity:0}
+body.ana-open .phint{right:calc(var(--ana-w) + 14px)}
+#nogl,#nowasm{position:fixed;top:calc(var(--top) + 20px);left:calc(var(--panel-w) + 20px);right:20px;z-index:50;padding:14px 18px;border:1px solid rgba(255,120,100,0.4);color:#ffb0a0;background:var(--ink2);border-radius:8px;max-width:60ch;line-height:1.6}
+body.panel-closed #nogl,body.panel-closed #nowasm{left:20px}
+
+/* PANEL */
+#panel{position:fixed;top:var(--top);left:0;bottom:0;width:var(--panel-w);z-index:35;background:linear-gradient(180deg,rgba(15,17,27,0.97),rgba(8,9,15,0.98));border-right:1px solid var(--line-b);padding:18px 18px 28px;overflow-y:auto;transform:translateX(-100%);transition:transform 0.28s cubic-bezier(0.4,0,0.2,1);scrollbar-width:thin;scrollbar-color:var(--faint) transparent}
+#panel.open{transform:none}
+body.panel-closed .pread{left:14px}
+#panelClose{position:absolute;top:12px;right:12px;width:30px;height:30px;border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:7px}
+#panelClose:hover{color:var(--cream);border-color:var(--cream)}
+#sheetGrip{display:none}
+.lede{font-family:var(--serif);font-size:0.98rem;line-height:1.45;color:var(--dim);margin:10px 0 4px}
+.sec-label{font-size:0.62rem;letter-spacing:0.2em;color:var(--tone);margin:20px 0 9px;text-transform:uppercase;font-weight:600;display:flex;align-items:center;gap:10px}
+.sec-label::after{content:'';flex:1;height:1px;background:var(--line)}
+.sec-label.first{margin-top:4px}
+.dimt{font-weight:400;letter-spacing:0;text-transform:none;color:var(--dim);font-size:0.62rem}
+.note{font-size:0.72rem;line-height:1.5;color:var(--dim);margin-top:8px}
+.grid2,.grid3{display:grid;gap:6px}
+.grid2{grid-template-columns:1fr 1fr}
+.grid3{grid-template-columns:1fr 1fr 1fr}
+.grid2 button,.grid3 button,.tog{padding:8px 6px;border:1px solid var(--line-b);background:var(--ink2);color:var(--dim);border-radius:7px;font-size:0.7rem;text-align:center;line-height:1.25}
+.grid2 button:hover,.grid3 button:hover,.tog:hover{color:var(--text);border-color:rgba(217,179,106,0.45)}
+.grid2 button.on,.grid3 button.on,.tog.on{border-color:var(--cream);color:var(--cream);background:rgba(255,224,170,0.07)}
+.toggles{display:flex;gap:6px;margin-top:6px}
+.tog{flex:1}
+.tog.wide{width:100%;margin-top:8px;user-select:none;-webkit-user-select:none}
+.row{display:flex;align-items:center;gap:10px;margin:7px 0}
+.row label{flex:0 0 60px;font-size:0.7rem;color:var(--dim)}
+.row input[type=range]{flex:1;min-width:0;accent-color:var(--cream)}
+.row .val{flex:0 0 40px;text-align:right;font:0.7rem var(--mono);color:var(--text)}
+.row .val.wide{flex-basis:96px;font-size:0.64rem}
+.row label sub{font-size:0.75em}
+.m1{color:var(--m1)} .m2{color:var(--m2)} .m3{color:var(--m3)}
+.about p{font-family:var(--serif);font-size:0.95rem;line-height:1.5;color:#bdbccb;margin:0 0 9px}
+.about b{color:var(--cream);font-weight:500}
+.about .fine{font-size:0.82rem;color:var(--dim)}
+.about .links{font-size:0.84rem}
+.about a{color:var(--cream)}
+.about code,.note code{font:0.85em var(--mono);color:#e9dcc0}
+.sci-eq{margin:4px 0 12px;overflow-x:auto;overflow-y:hidden;color:#efe6d2}
+.sci-eq svg{max-width:100%}
+#dock{display:none}
+
+/* PICKER */
+#variants{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#variants #engInfo{grid-column:1 / -1}
+.mv{position:relative;text-align:left;padding:9px 10px;border:1px solid var(--line-b);border-radius:10px;background:var(--ink2);color:var(--dim);overflow:hidden;transition:border-color 0.25s,color 0.25s,background 0.25s,transform 0.15s}
+.mv b{display:block;font-family:var(--serif);font-weight:500;font-size:0.98rem;color:#e9e4d6}
+.mv span{display:block;font-size:0.62rem;margin-top:2px;line-height:1.3}
+.mv:hover{border-color:rgba(217,179,106,0.5);color:var(--text)}
+.mv:active{transform:scale(0.98)}
+.mv.on{border-color:var(--cream);background:rgba(255,224,170,0.07)}
+.mv.on b{color:var(--cream)}
+
+/* ANALYSIS. Desktop: a right column (main.js moves #anaSec into it). Phone:
+   #anaSec stays in #panel as the Data tab. */
+#anaPanel{position:fixed;top:var(--top);right:0;bottom:0;width:var(--ana-w);z-index:34;background:linear-gradient(180deg,rgba(15,17,27,0.97),rgba(8,9,15,0.98));border-left:1px solid var(--line-b);padding:16px 16px 28px;overflow-y:auto;transform:translateX(100%);transition:transform 0.28s cubic-bezier(0.4,0,0.2,1);scrollbar-width:thin;scrollbar-color:var(--faint) transparent}
+#anaPanel.open{transform:none}
+#anaClose{position:absolute;top:10px;right:10px;width:28px;height:28px;border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:7px;z-index:2}
+#anaClose:hover{color:var(--cream);border-color:var(--cream)}
+#anaOpen{position:absolute;right:14px;bottom:14px;height:34px;padding:0 14px;border:1px solid var(--line-b);border-radius:8px;background:rgba(8,9,15,0.82);color:var(--text);font-size:0.74rem}
+#anaOpen:hover{border-color:var(--cream);color:var(--cream)}
+.plot{display:block;width:100%;border-radius:8px;background:rgba(8,9,15,0.55);border:1px solid var(--line)}
+.plot.vel{height:96px} .plot.obs{height:130px} .plot.act{height:84px} .plot.tq{height:140px}
+.legend{display:flex;gap:14px;font-size:0.66rem;color:var(--dim);margin-top:6px}
+.legend i{display:inline-block;width:14px;height:2px;margin-right:6px;vertical-align:middle}
+.legend .l1 i{background:var(--m1)} .legend .l2 i{background:var(--m2)} .legend .l3 i{background:var(--m3)}
+.stats{display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-size:0.68rem;color:var(--dim)}
+.stats b{font:0.72rem var(--mono);color:var(--cream);font-weight:500}
+
+@media(min-width:769px){
+  body.panel-closed #gear{display:block}
+}
+
+/* TOUCH. Any coarse pointer or narrow window: 44px targets, larger text. */
+@media (pointer:coarse), (max-width:768px){
+  :root{--panel-w:330px}
+  #panelClose,.grid2 button,.grid3 button,.tog{min-height:44px;font-size:0.78rem;border-radius:10px}
+  .row{min-height:44px;margin:3px 0}
+  .row label{flex-basis:70px;font-size:0.78rem}
+  .row .val{font-size:0.78rem;flex-basis:46px}
+  .row .val.wide{flex-basis:104px;font-size:0.7rem}
+  .row input[type=range]{-webkit-appearance:none;appearance:none;height:44px;background:transparent}
+  .row input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--faint)}
+  .row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:var(--cream);border:3px solid var(--ink2);box-shadow:0 0 0 1px var(--cream)}
+  .row input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--faint)}
+  .row input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--cream);border:3px solid var(--ink2)}
+  .note{font-size:0.8rem}
+  .pread{font-size:0.74rem}
+  .phint{font-size:0.7rem}
+}
+
+/* PHONE. The query matches PHONE_Q in main.js. */
+@media (max-width:768px), (max-height:500px) and (pointer:coarse){
+  :root{--top:calc(46px + env(safe-area-inset-top));--dock-h:calc(65px + env(safe-area-inset-bottom));--panel-w:0px}
+  html.in-frame{--top:0px}
+  .topbar{padding:env(safe-area-inset-top) 14px 0 calc(14px + env(safe-area-inset-left))}
+  .brand{font-size:1rem}
+  .pagetitle{font-size:0.62rem;letter-spacing:0.12em}
+  #gear,body.panel-closed #gear{display:none}
+  #anaPanel,#anaOpen{display:none!important}
+  /* the stage ends above the bottom sheet, so the robot stays in view */
+  #stage{bottom:calc(var(--dock-h) + var(--sheet-h))}
+  .pread{left:calc(10px + env(safe-area-inset-left));top:10px;font-size:0.66rem;padding:4px 8px}
+  .phint{max-width:70%;top:auto;bottom:10px;right:10px}
+  #dock{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:45;gap:4px;align-items:stretch;padding:6px calc(6px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));background:rgba(8,9,15,0.97);border-top:1px solid var(--line-b)}
+  #dock > button{flex:1 1 0;min-width:0;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:1px solid transparent;border-radius:12px;background:transparent;color:var(--dim);transition:color 0.2s,background 0.2s,border-color 0.2s}
+  #dock > button i{font-style:normal;font-size:1.15rem;line-height:1}
+  #dock > button span{font-size:0.62rem;letter-spacing:0.02em}
+  #dock > button.on{color:var(--cream);background:rgba(255,224,170,0.08);border-color:rgba(255,224,170,0.35)}
+  #dockPlay{flex:0 0 58px!important;border-color:var(--line-b)!important;background:var(--ink2)!important;color:var(--text)!important}
+  #panel{top:auto;left:0;right:0;bottom:var(--dock-h);width:auto;height:auto;max-height:min(46vh,440px);max-height:min(46dvh,440px);border-right:0;border-top:1px solid var(--line-b);border-radius:18px 18px 0 0;padding:0 calc(16px + env(safe-area-inset-right)) 24px calc(16px + env(safe-area-inset-left));transform:translateY(calc(100% + var(--dock-h)));transition:transform 0.3s cubic-bezier(0.4,0,0.2,1);overscroll-behavior:contain}
+  #panel.open{transform:none}
+  #panel.full{max-height:calc(100vh - var(--dock-h) - var(--top) - 8px);max-height:calc(100dvh - var(--dock-h) - var(--top) - 8px)}
+  #panel .grp{display:none}
+  #panel .grp.on{display:block;animation:grpIn 0.28s cubic-bezier(0.2,0.8,0.2,1)}
+  #panelClose{display:none}
+  #sheetGrip{display:flex;position:sticky;top:0;z-index:2;justify-content:center;align-items:center;height:40px;margin:0 -16px;background:linear-gradient(180deg,rgba(15,17,27,1) 70%,rgba(15,17,27,0));touch-action:none;cursor:grab}
+  #sheetGrip span{width:46px;height:5px;border-radius:3px;background:var(--dim);opacity:0.6}
+  #nogl,#nowasm{left:20px}
+}
+
+/* LANDSCAPE phone. The panel is a drawer at the right edge; the dock is a
+   tab at the lower left; the topbar is hidden to give the view the height. */
+@media (max-height:500px) and (orientation:landscape) and (pointer:coarse){
+  :root{--top:0px}
+  .topbar{display:none}
+  #dock{right:auto;width:min(480px,60vw);border-right:1px solid var(--line-b);border-radius:0 16px 0 0}
+  #panel .grp{display:block}
+  #panel .grp:not(.on){display:none}
+  #stage,body.sheet-open #stage{bottom:0}
+  body.sheet-open #stage{right:min(44vw,380px)}
+  #panel,#panel.full{top:0;bottom:0;left:auto;right:0;width:min(44vw,380px);height:auto;max-height:none;border-top:0;border-left:1px solid var(--line-b);border-radius:0;padding:0 calc(14px + env(safe-area-inset-right)) 20px 14px;transform:translateX(100%)}
+  #panel.open{transform:none}
+  #sheetGrip{display:none}
+  #panelClose{display:block;position:sticky;top:8px;margin:8px 0 0 auto;z-index:2;background:var(--ink2)}
+}
+@keyframes grpIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#panel,#anaPanel,.phint{transition:none}}
+
+/* BHL additions */
+.loading{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 22px;border:1px solid var(--line-b);border-radius:12px;background:rgba(8,9,15,0.86);min-width:220px;transition:opacity 0.4s}
+.loading b{font-family:var(--serif);font-weight:500;font-size:1.1rem;color:var(--cream)}
+.loading span{font-size:0.72rem;color:var(--dim)}
+.loading i{display:block;width:100%;height:4px;border-radius:2px;background:var(--ink3);overflow:hidden}
+.loading em{display:block;height:100%;width:0;background:linear-gradient(90deg,#b8862f,var(--cream));transition:width 0.2s}
+.loading.gone{opacity:0;pointer-events:none}
+.loading.err b{color:var(--ruby)}
+.fallen{position:absolute;left:50%;top:16%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 18px;border:1px solid rgba(255,106,122,0.45);border-radius:10px;background:rgba(20,8,12,0.9);z-index:5}
+.fallen b{font-family:var(--serif);font-weight:500;color:#ffb0b8;font-size:1.05rem}
+.fallen span{font-size:0.72rem;color:var(--dim)}
+.fallen button{height:36px;min-width:44px;padding:0 16px;border:1px solid rgba(255,106,122,0.5);border-radius:8px;background:rgba(255,106,122,0.1);color:#ffd0d6;font-size:0.76rem}
+.pad{position:absolute;left:calc(var(--panel-w) + 22px);bottom:22px;width:132px;height:132px;touch-action:none;user-select:none;-webkit-user-select:none;z-index:4}
+.pad .ring{position:absolute;inset:0;border-radius:50%;border:1px solid var(--line-b);background:radial-gradient(circle,rgba(255,224,170,0.06),rgba(8,9,15,0.55) 70%)}
+.pad .knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ffe8c0,#c89a4c);box-shadow:0 4px 14px rgba(0,0,0,0.5);transition:transform 0.08s}
+.pad.drag .knob{transition:none}
+.pad .pl{position:absolute;font-size:0.58rem;color:var(--dim);pointer-events:none}
+.pad .pl.t{top:-15px;left:50%;transform:translateX(-50%)} .pad .pl.l{left:-30px;top:50%;transform:translateY(-50%)}
+body.panel-closed .pad{left:22px}
+@media (max-width:768px), (max-height:500px) and (pointer:coarse){
+  .pad{left:calc(14px + env(safe-area-inset-left));bottom:14px;width:112px;height:112px}
+  body.sheet-open .pad{display:none}
+  .loading{top:40%}
+}
