@@ -8,7 +8,7 @@
 //  GREP MAP
 //    1 colour reduction   2 resample + grid size   3 finished size
 //    4 chart layout + key + SVG   5 stitches + shapes + render
-//    6 samples   7 page files and rules
+//    6 samples   7 page files and rules   8 3D threads, progress, world
 // ============================================================================
 import fs from 'node:fs';
 import path from 'node:path';
@@ -161,7 +161,7 @@ const near = (a, b, e, m) => ok(Math.abs(a - b) <= e, `${m}: got ${a}, want ${b}
   ok(/independent implementation/i.test(html), 'says independent implementation');
   ok(/nothing is uploaded/i.test(html), 'says nothing is uploaded');
   ok(!fs.existsSync(path.join(here, 'vendor')), 'no vendor folder in the page');
-  for (const f of ['index.html', 'style.css', 'main.js', 'quantize.js', 'stitch.js', 'render.js', 'chart.js', 'samples.js', 'saver.js', 'tests.mjs']) {
+  for (const f of ['index.html', 'style.css', 'main.js', 'quantize.js', 'stitch.js', 'render.js', 'chart.js', 'samples.js', 'saver.js', 'tests.mjs', 'thread3d.js', 'view3d.js']) {
     const t = fs.readFileSync(path.join(here, f), 'utf8');
     ok(/GREP MAP|grep -n/i.test(t.slice(0, 2500)), `${f} has a header with a grep map`);
   }
@@ -237,6 +237,107 @@ const near = (a, b, e, m) => ok(Math.abs(a - b) <= e, `${m}: got ${a}, want ${b}
   ok(V.plateFor(pc).title.length > 3 && V.plateFor(pc).params.length === 2, 'plate text names the stitch and gives two numbers');
   ok(/import '\.\/saver\.js'/.test(fs.readFileSync(path.join(here, 'main.js'), 'utf8')), 'main.js imports saver.js');
   console.log(`saver: ${passes - before} checks, ${pieces} pieces built, ${checked} camera samples`);
+}
+// 8 3D threads, progress, world ---------------------------------------------
+{
+  const before = passes;
+  const T3 = await import('./thread3d.js');
+  const V3 = await import('./view3d.js');
+  // paths: ends in the holes below the canvas, the arc clears the canvas threads
+  let bad = '';
+  for (const type of S.STITCH_TYPES.map(t => t.id)) for (const slant of ['/', '\\', 'alt']) {
+    const g = S.buildGrid({ w: 14, h: 14, shape: 'full', pattern: 'tartan', palette: 'heritage', angle: 0, scale: 1, plaid: true, fade: 0 });
+    const st = S.layoutStitches(g, { type, slant, thickness: 0.9 });
+    for (const s of st) {
+      const p = T3.threadPath(s, 0), e = T3.snapEnds(s);
+      if (p[0][2] >= 0 || p[p.length - 1][2] >= 0) bad += ` ends-above ${type}`;
+      if (p[0][0] !== e.x1 || p[0][1] !== e.y1 || p[p.length - 1][0] !== e.x2) bad += ` ends-off ${type}`;
+      const mid = p[Math.floor(p.length / 2)][2];
+      if (mid < T3.CANVAS_R + s.w * T3.FLAT / 2 - 1e-9) bad += ` sinks ${type}`;
+      if (!p.every(q => q.every(Number.isFinite))) bad += ` nan ${type}`;
+      // the cells a stitch covers are stitched cells of the grid
+      const r = T3.stitchCells(s);
+      if (r.x0 > r.x1 || r.y0 > r.y1) bad += ` cells-empty ${type}`;
+      for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) if (!(x >= 0 && y >= 0 && x < g.w && y < g.h && g.cells[y * g.w + x] >= 0)) bad += ` cells-off ${type}`;
+      if (['tent', 'half', 'cross', 'upcross'].includes(type) && (r.x0 !== r.x1 || r.y0 !== r.y1)) bad += ` cells-many ${type}`;
+    }
+    // tent snaps both ends onto holes
+    if (type === 'tent') ok(st.every(s => { const e = T3.snapEnds(s); return [e.x1, e.y1, e.x2, e.y2].every(Number.isInteger); }), `tent ${slant}: both ends on holes`);
+  }
+  ok(!bad, `paths and cells for every stitch type${bad.slice(0, 200)}`);
+  // the needle: nothing laid at f=0, the whole path laid and tight at f=1
+  const s0 = { x1: 2, y1: 5, x2: 3, y2: 4, w: 0.64, c: 0 };
+  const a0 = T3.needleState(s0, 0), a1 = T3.needleState(s0, 1), am = T3.needleState(s0, 0.5);
+  ok(a0.thread.length === 0 && a0.show && a0.lift === 1, 'needle at f=0: no thread laid, needle shown, slack');
+  ok(a1.thread.length >= a1.path.length && !a1.show && a1.lift === 0, 'needle at f=1: thread laid, needle gone, tight');
+  let mid = false; for (let f = 0.05; f < 0.78; f += 0.01) { const n = T3.needleState(s0, f); if (n.thread.length >= 2 && n.thread.length < a1.thread.length && n.tip[2] > 0) mid = true; }
+  ok(mid && am.thread.length >= 2, 'needle mid-stitch: part of the thread laid while the tip is over the canvas');
+  let nn = 0; for (let f = 0; f <= 1.0001; f += 0.01) { const n = T3.needleState(s0, f); if (![...n.tip, ...n.dir].every(Number.isFinite)) nn++; }
+  eq(nn, 0, 'needle tip and direction finite over f');
+  // a slack thread stands higher than a tight one
+  ok(T3.arcHeight(0.6, 0.5, 1) > T3.arcHeight(0.6, 0.5, 0), 'slack arc is higher');
+  // progress: palette change keeps all done; one painted cell is re-queued first
+  const gp = { w: 20, h: 20, shape: 'heart', pattern: 'tartan', palette: 'heritage', angle: 0, scale: 1, plaid: true, fade: 0 };
+  const g0 = S.buildGrid(gp), l0 = S.layoutStitches(g0, { type: 'tent', slant: '/', thickness: 0.9 });
+  const m0 = T3.mergeProgress(null, l0);
+  eq(m0.k, 0, 'first layout: nothing done'); eq(m0.list.length, l0.length, 'first layout: every stitch queued');
+  const order = T3.rowOrder(l0); ok(order.length === l0.length && new Set(order).size === l0.length, 'row order is a permutation');
+  const full = { list: m0.list, k: m0.list.length };
+  const m1 = T3.mergeProgress(full, S.layoutStitches(S.buildGrid({ ...gp, palette: 'ocean' }), { type: 'tent', slant: '/', thickness: 0.5 }));
+  eq(m1.k, l0.length, 'palette and thickness change keeps every stitch done');
+  const ci = g0.cells.findIndex(c => c >= 0), cx = ci % 20, cy = Math.floor(ci / 20);
+  const newC = (g0.cells[ci] + 1) % g0.palette.length;
+  const g1 = T3.applyPaint(g0, new Map([[`${cx},${cy}`, newC], ['99,99', 1], ['-1,3', 1]]));
+  eq(g1.cells[ci], newC, 'paint sets the cell'); eq([...g1.cells].filter((c, i) => c !== g0.cells[i]).length, 1, 'paint outside the grid is ignored');
+  const l1 = S.layoutStitches(g1, { type: 'tent', slant: '/', thickness: 0.9 });
+  const m2 = T3.mergeProgress(full, l1, new Set([ci]), 20);
+  eq(m2.k, l0.length - 1, 'repainted cell: its old stitch is no longer done');
+  eq(m2.fresh, 1, 'repainted cell: one fresh stitch');
+  ok(m2.list[m2.k].c === newC && T3.stitchCells(m2.list[m2.k]).x0 === cx, 'repainted cell: the needle goes there next');
+  const g2 = T3.applyPaint(g0, new Map([[`${cx},${cy}`, -1]]));
+  const m3 = T3.mergeProgress(full, S.layoutStitches(g2, { type: 'tent', slant: '/', thickness: 0.9 }), new Set([ci]), 20);
+  ok(m3.k === l0.length - 1 && m3.list.length === l0.length - 1 && m3.fresh === 0, 'unpick: the stitch is gone, nothing queued');
+  // back threads: same colour, short gaps only
+  const bt = T3.backThreads(m0.list, m0.list.length);
+  ok(bt.length > 0 && bt.every(b => m0.list[b.i].c === b.c && m0.list[b.i - 1].c === b.c && Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]) <= 2.3), `back threads: ${bt.length}, same colour, gap <= 2.3`);
+  near(T3.speedOf(0), 0.5, 1e-9, 'speed at 0'); near(T3.speedOf(100), 512, 1e-9, 'speed at 100');
+  // the three.js world, built from the vendored r185 in node
+  const THREE = await import('../../vendor/three@0.185.1/build/three.module.js');
+  const W = V3.createWorld(THREE);
+  let worldBad = '';
+  for (const type of S.STITCH_TYPES.map(t => t.id)) {
+    const g = S.buildGrid({ ...gp, w: 24, h: 18 }), l = T3.mergeProgress(null, S.layoutStitches(g, { type, slant: 'alt', thickness: 0.9 })).list;
+    W.setPiece({ grid: g, list: l, ground: S.CANVAS_COLORS[0], palette: g.palette });
+    const inf = W.info();
+    if (inf.instances !== l.length) worldBad += ` instances ${type} ${inf.instances}/${l.length}`;
+    for (const k of [0, 1.5, l.length / 2 + 0.3, l.length - 0.2, l.length]) {
+      W.setProgress(k, true);
+      const i2 = W.info();
+      if (i2.shown !== Math.min(l.length, Math.floor(k))) worldBad += ` shown ${type} k=${k} ${i2.shown}`;
+      if (i2.backShown > i2.shown) worldBad += ` back ${type}`;
+    }
+    W.setProgress(l.length / 2 + 0.4, true);
+    let nan = 0;
+    W.scene.traverse(o => {
+      if (o.isInstancedMesh) { const a = o.instanceMatrix.array; for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) nan++; }
+      if (o.isMesh && o.geometry.attributes.position) { const a = o.geometry.attributes.position.array; for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) nan++; }
+    });
+    if (nan) worldBad += ` nan ${type} ${nan}`;
+    if (!(W.activeThread.visible && W.needle.visible)) worldBad += ` needle ${type}`;
+    // pick round trip: a cell centre in the world maps back to the cell
+    for (const [x, y] of [[0, 0], [23, 17], [7, 11]]) { const w3 = W.toWorld(x + 0.5, y + 0.5); const c = W.cellAt(w3[0], w3[1]); if (!c || c.x !== x || c.y !== y) worldBad += ` pick ${x},${y}`; }
+    if (W.cellAt(-50, 0) !== null) worldBad += ' pick-outside';
+  }
+  ok(!worldBad, `3D world for every stitch type${worldBad.slice(0, 200)}`);
+  // page wiring: importmap file exists, main imports the 3D modules
+  const html = fs.readFileSync(path.join(here, 'index.html'), 'utf8'), mainSrc = fs.readFileSync(path.join(here, 'main.js'), 'utf8');
+  const imp = html.match(/"three":\s*"([^"]+)"/);
+  ok(imp && fs.existsSync(path.join(here, imp[1])), 'importmap three points at a vendored file');
+  ok(fs.existsSync(path.join(here, '../../vendor/three@0.185.1/examples/jsm/controls/OrbitControls.js')), 'OrbitControls is vendored');
+  ok(/from '\.\/thread3d\.js'/.test(mainSrc) && /from '\.\/view3d\.js'/.test(mainSrc), 'main.js imports thread3d.js and view3d.js');
+  for (const id of ['lv-3d', 'lv-canvas', 'lv-play', 'lv-prog', 'lv-speed', 'lv-flip', 'lv-t-paint', 'lv-t-unpick', 'lv-swatches', 'lv-stats']) ok(html.includes(`id="${id}"`), `index.html has #${id}`);
+  for (const m of mainSrc.matchAll(/\$\('([a-z0-9-]+)'\)/g)) ok(html.includes(`id="${m[1]}"`), `main.js id #${m[1]} exists in index.html`);
+  console.log(`3d: ${passes - before} checks`);
 }
 console.log(`${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

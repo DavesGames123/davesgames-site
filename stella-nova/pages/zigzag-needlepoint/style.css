@@ -8,6 +8,7 @@
      grep -n 'HERO'      title and jump links
      grep -n 'PANEL'     sections and the controls/stage split
      grep -n 'CONTROLS'  labels, sliders, selects, buttons (40 px high)
+     grep -n 'STUDIO'    3D stage, view and tool bars, swatches, playback
      grep -n 'RESULTS'   size box, chart, key table
      grep -n 'PHONE'     narrow screens
    ========================================================================== */
@@ -57,6 +58,25 @@ button.on{outline:2px solid var(--accent);outline-offset:1px}
 .samples{display:flex;flex-wrap:wrap;gap:8px}
 .samples button{flex:1 1 auto;background:#232838;color:var(--ink)}
 .note{margin:0;color:var(--dim);font-size:13px;min-height:1.4em}
+/* STUDIO */
+.stage-col{display:grid;gap:10px;min-width:0}
+.stage3d{position:relative;aspect-ratio:1/1;max-height:80vh;padding:0;overflow:hidden}
+.stage3d canvas{width:100%;height:100%;border-radius:10px;touch-action:none}
+.stage.painting canvas{cursor:crosshair}
+.gl-msg{position:absolute;inset:auto 12px 12px;margin:0;color:var(--dim);font-size:14px}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.bar .gap{flex:1 1 8px}
+.bar label.check{display:flex;align-items:center;gap:8px;min-height:40px;font-size:14px;color:var(--ink);padding:0 6px}
+button.seg{background:#232838;color:var(--ink);min-width:58px}
+button.seg.on{background:var(--accent);color:#1a1204;outline:0}
+button:disabled{opacity:.4;cursor:default}
+#lv-camera.dim{opacity:.35;pointer-events:none}
+.swatches{display:flex;flex-wrap:wrap;gap:8px}
+.sw-btn{width:40px;height:40px;padding:0;border-radius:50%;background:var(--c);border:2px solid #ffffff40}
+.sw-btn.on{outline:3px solid var(--accent);outline-offset:2px}
+.play{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.play label.grow{flex:1 1 170px;display:grid;gap:2px;font-size:13px;color:var(--dim)}
+.play output{color:var(--ink);float:right}
 /* RESULTS */
 .results{min-width:0}
 .results h3:first-of-type{margin-top:12px}

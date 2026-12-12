@@ -26,17 +26,30 @@
      render.js    stitches onto a canvas context or into SVG
      chart.js     symbols, colour names, key, SVG chart (no DOM)
      samples.js   three procedural sample pictures (no DOM)
-     main.js      controls, live canvas, image processor, exports
+     thread3d.js  3D thread paths, needle motion, stitch progress (no DOM)
+     view3d.js    the canvas in 3D: three.js world and mount (THREE passed in)
+     main.js      controls, live canvas (3D and flat), painting, playback,
+                  image processor, exports
      style.css    the page
      tests.mjs    node checks
 
+   THREE.JS. The importmap points at the site's vendored three r185
+   (vendor/three@0.185.1, MIT), shared by other pages.
+
    GREP MAP
      grep -n 'id="live"'    the live canvas section
+     grep -n 'id="lv-3d"'   the 3D view, its tools and playback
      grep -n 'id="lab"'     the image processor section
      grep -n 'id="about"'   what zigzag is, credit, licence
   ═══════════════════════════════════════════════════════════════════════════
 -->
 <link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "../../vendor/three@0.185.1/build/three.module.js",
+  "three/addons/": "../../vendor/three@0.185.1/examples/jsm/"
+} }
+</script>
 </head>
 <body>
 <script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
@@ -45,17 +58,39 @@
   <header class="hero">
     <p class="kicker">Studio Tools · needlepoint · after zigzag</p>
     <h1>Zigzag Needlepoint</h1>
-    <p class="lede">Watch real-looking stitches build a needlepoint canvas as you move the sliders, then drop in a picture and get a chart you can stitch from.</p>
+    <p class="lede">Watch a needle stitch a needlepoint canvas in 3D, thread by thread. Turn it over, paint your own stitches, change the pattern and see it restitched, then drop in a picture and get a chart you can stitch from.</p>
     <p class="byline">Inspired by <a href="https://github.com/simpsoka/zigzag" target="_blank" rel="noopener">zigzag</a> by simpsoka, an open-source embroidery editor. This page is an independent implementation after zigzag. <a href="#about">What that means</a>.</p>
     <nav class="jump" aria-label="Sections"><a href="#live">Live canvas</a><a href="#lab">Picture to chart</a><a href="#about">About zigzag</a></nav>
   </header>
 
   <section id="live" class="panel" aria-labelledby="live-h">
     <h2 id="live-h">Live canvas</h2>
-    <p class="sub">Every control redraws the canvas at once. Each stitch is a thread laid hole to hole across the mesh, with its own thickness, slant and shading. <span id="lv-hint"></span></p>
+    <p class="sub">A needle stitches the piece in front of you, one thread at a time. Drag to turn the canvas, pinch or scroll to zoom, and turn it over to see the back. Pick a colour and paint on the canvas: the needle comes over and stitches what you paint. <span id="lv-hint"></span></p>
     <div class="split">
-      <div class="stage"><canvas id="lv-canvas" width="640" height="640" aria-label="Needlepoint canvas, stitched live"></canvas>
-        <p class="stats" id="lv-stats" aria-live="polite"></p></div>
+      <div class="stage-col">
+        <div class="bar" role="group" aria-label="View">
+          <button type="button" class="seg on" id="lv-v3d" aria-pressed="true">3D</button><button type="button" class="seg" id="lv-v2d" aria-pressed="false">Flat</button>
+          <span class="gap"></span>
+          <button type="button" class="seg on" id="lv-t-orbit" aria-pressed="true" title="Drag turns the canvas">Turn</button><button type="button" class="seg" id="lv-t-paint" aria-pressed="false" title="Drag paints stitches">Paint</button><button type="button" class="seg" id="lv-t-unpick" aria-pressed="false" title="Drag takes stitches out">Unpick</button>
+        </div>
+        <div class="stage stage3d" id="lv-stage3d"><canvas id="lv-3d" aria-label="Needlepoint canvas in 3D, stitched live"></canvas><p class="gl-msg" id="lv-glmsg" hidden></p></div>
+        <div class="stage" id="lv-stage2d" hidden><canvas id="lv-canvas" width="640" height="640" aria-label="Needlepoint canvas, stitched live"></canvas></div>
+        <div class="swatches" id="lv-swatches" role="group" aria-label="Paint colour"></div>
+        <div class="play">
+          <button type="button" id="lv-play" aria-label="Pause">Pause</button>
+          <button type="button" class="alt" id="lv-restart">Restart</button>
+          <label class="grow">Stitched <output id="o-lv-prog"></output><input id="lv-prog" type="range" min="0" max="1000" value="0" aria-label="Stitching progress"></label>
+          <label class="grow">Speed <output id="o-lv-speed"></output><input id="lv-speed" type="range" min="0" max="100" value="50"></label>
+        </div>
+        <div class="bar" id="lv-camera">
+          <button type="button" class="alt" id="lv-flip">Turn it over</button>
+          <button type="button" class="alt" id="lv-fit">Whole piece</button>
+          <button type="button" class="alt" id="lv-close">Close to the needle</button>
+          <label class="check"><input id="lv-follow" type="checkbox"> Follow the needle</label>
+          <button type="button" class="alt" id="lv-clear">Clear my paint</button>
+        </div>
+        <p class="stats" id="lv-stats" aria-live="polite"></p>
+      </div>
       <div class="controls" id="lv-controls">
         <label>Stitch<select id="lv-type"></select></label>
         <label>Slant<select id="lv-slant"></select></label>
@@ -70,7 +105,7 @@
         <label>Stripe width <output id="o-lv-scale"></output><input id="lv-scale" type="range" min="50" max="250" value="100"></label>
         <label>Fade to bare canvas <output id="o-lv-fade"></output><input id="lv-fade" type="range" min="0" max="100" value="0"></label>
         <label class="check"><input id="lv-plaid" type="checkbox" checked> Plaid (stripes in both directions)</label>
-        <label class="check"><input id="lv-mesh-on" type="checkbox" checked> Show the mesh</label>
+        <label class="check"><input id="lv-mesh-on" type="checkbox" checked> Show the mesh (flat view)</label>
         <button type="button" id="lv-png">Save picture (PNG)</button>
       </div>
     </div>
