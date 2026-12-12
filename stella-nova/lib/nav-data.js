@@ -282,7 +282,8 @@ w.SN_NAV = [
   ] },
   { id: "papers", label: "Research", short: "Research", icon: "¶", color: "#ffa06e", color2: "#c9a7ff", groups: [
     { h: "Security", p: [
-      ["black-october", "Black October", "NEW"]
+      ["black-october", "Black October", "NEW"],
+      ["anneal", "Anneal", "NEW"]
     ] },
     { h: "Physics", p: [
       ["gravitational-imaging", "Gravitational Imaging", "NEW"],
