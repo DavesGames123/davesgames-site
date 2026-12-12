@@ -299,6 +299,7 @@ w.SN_NAV = [
       ["4d-codebench", "4DCodeBench", "NEW"],
       ["autoregressive-view-model", "Autoregressive View Model", "NEW"],
       ["facet-head-model", "FACET Head Model", "NEW"],
+      ["scene-anything", "SceneAnything", "NEW"],
       ["cnn-explainer", "CNN Explainer", "NEW"]
     ] }
   ] }
