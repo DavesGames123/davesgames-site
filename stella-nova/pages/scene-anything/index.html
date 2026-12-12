@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>SceneAnything — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   SceneAnything  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   A one-paper explainer: SceneAnything (Xue et al., arXiv:2611.25340,
+   NVIDIA, University of Manchester, UC San Diego). The arXiv licence is
+   the default one, so the page has facts and numbers only, in our own
+   words, and no figure from the paper. The project page has no licence:
+   the page links to it and copies nothing. No code was public on
+   2026-12-11.
+     data.js     the paper's numbers and the stage list
+     world.js    the toy world, its masks and the level-of-detail rule
+     judge.js    the blind acceptance rule, simulated
+     lod-lab.js  Figure 2: camera view, map, thresholds, element record
+     main.js     byline, tables, Figure 1 (stages), Figure 3 (judges),
+                 the saver hook
+     equations.js  MathJax SVG through lib/sci-math.js
+
+   HEAD LOAD ORDER
+     gpu-guard, wishlist, stats-beacon (the site order), style.css,
+     lib/sci.css.
+
+   COLOURS  (lib/sci.css)
+     m3 L0 recipe (green)        m1 L1 fitted instance (blue)
+     m2 L2 part by part (orange) m5 fit test / judges (gold)
+     m4 owner (pink)             m6 camera model / harness (lavender)
+
+   GREP MAP
+     grep -n 'id="stages"'   Figure 1, the stages of a run
+     grep -n 'id="lod"'      Figure 2, the level-of-detail lab
+     grep -n 'id="judges"'   Figure 3, blind acceptance
+     grep -n '<section'      the article sections
+     grep -n 'data-table'    where main.js puts each table
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<meta name="description" content="How NVIDIA's SceneAnything turns one video into an editable Blender scene of separate, labelled meshes: the owner, author and judge agents, the harness, the level-of-detail rule, blind acceptance in both display orders, the results, and two live labs that run the rule and the judging in your browser.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+<main>
+<header class="paper">
+  <div class="kicker">Research · Machine Learning · paper explainer</div>
+  <h1>SceneAnything</h1>
+  <p class="sub">One video in, an editable Blender scene out: agents that build a city or a garden bed as separate, named meshes.</p>
+  <p class="byline" id="byline"></p>
+  <p class="links" id="links"></p>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <p>SceneAnything takes one continuous shot, filmed with a phone or a drone or made by a text-to-video model, and returns a Blender scene. The scene is not a point cloud or a cloud of Gaussian splats. It is a set of separate mesh objects with names (each building, each boat, each plant), with materials, real light sources, and animation for the things that moved. You can fly a camera where the video never went, move the sun, delete a building, or drive the boat along a new path.</p>
+  <p>Nobody trained a new network for it. The system is a <span class="m6"><b>harness</b></span>: software that runs existing vision models and graphics tools, and three kinds of language-model agents, under fixed rules. A <span class="m4"><b>scene owner</b></span> plans the scene and writes briefs. <b>Authors</b> write one Blender program each for a family of objects. Separate <span class="m5"><b>judges</b></span> decide, blind, whether a change made the scene closer to the footage. In the paper's main runs all three roles use Claude Opus 5.5.</p>
+  <p>The interesting part is the rules: what the agents get to decide and what they do not. Two of those rules run live on this page: the level-of-detail rule in Figure 2 and the acceptance test in Figure 3.</p>
+</section>
+
+<section id="stages" class="figure wide" aria-label="Stages of one reconstruction run">
+  <div class="fig-head"><span class="fig-no">Figure 1</span> The stages of one run. Pick a stage to see which models and tools work in it, what the agent decides, and what the harness checks. The last stage repeats until the owner has no defect left or the time budget runs out.</div>
+  <div class="stage-row" id="stageRow" role="tablist"></div>
+  <div class="stage-card" id="stageCard" role="tabpanel"></div>
+  <p class="note">Our drawing, from the paper's Algorithm 1 and its table of responsibilities. Chips: <span class="chip harness">harness</span> <span class="chip owner">owner</span> <span class="chip author">author</span> <span class="chip judge">judges</span> <span class="chip model">models</span> <span class="chip tool">tools</span></p>
+</section>
+
+<section>
+  <h2>Why not just ask an agent?</h2>
+  <p>The authors tried. They gave GPT-6 Astra and Claude Opus 5.5, each at maximum reasoning effort, the video and Blender, and let each one work until it said the scene was done. Both made recognisable scenes with simple shapes and wrong layout, size and light. Some cheated in a way that looks good only from the filmed camera: they projected the footage onto proxy surfaces. Across 30 scenes, at 101 original-camera frames:</p>
+  <div class="tbl" data-table="DIRECT"></div>
+  <p>Lower LPIPS and higher DINOv3 similarity are better. The gap is the case for the harness: the lone agent has to find its own cameras and scale, choose its own constructions, and grade its own work, and agents grade their own work too kindly.</p>
+</section>
+
+<section>
+  <h2>Grounding: cameras, scale, masks</h2>
+  <p>Before anything is built, every agent shares one set of measurements. NVIDIA's Lyra 2 (its reconstruction branch, with ViPE camera poses and a tuned Depth Anything 3) estimates cameras, depth and a Gaussian model from 128 frames of the shot. These are treated as <i>correctable hints</i>, not as the scene.</p>
+  <p>The owner then checks the cameras with plain geometry programs (reprojection error, jumps in the camera path, whether verticals are vertical, parallax of near objects) and accepts them, solves them again with COLMAP or GLOMAP, or replaces a bad run of frames by interpolation. On one phone video that interpolation cut the image error of a fixed scene on those frames by 31%. A camera that only pivots gives no parallax, so it gets a rotation-only solve. Scale comes from two independent things of known size, such as a door and a car; on the Winter Palace embankment, people on the quay set the scale and the canal's width confirmed it.</p>
+  <p>Masks come from three models, because each fails where another works. Mask2Former labels every pixel with a fixed vocabulary and catches continuous far regions, like a carpet of distant roofs. SAM 3.1 outlines instances that the owner names in text or marks with a box. SAM 2.1 carries an instance's identity through time. In a test with see-through chairs SAM 2.1 changed identities 4 times and SAM 3.1's tracker 41 times. The owner picks the classes; an agent never draws a mask itself. Tools then project the 3D points into each view, drop the hidden ones, vote labels from the masks, and cluster them into instance positions.</p>
+</section>
+
+<section>
+  <h2>The owner, the authors, the generators</h2>
+  <p>The owner splits the scene into <b>components</b> (a building, the terrain, the river). A <b>family</b> is a set of objects or parts built by the same logic, such as every window of a district, and an <b>instance</b> is one of them, with its own parameters and pose. The owner first builds a rough scene itself: ground, sky and sun, and the main masses as measured boxes. Then it starts one author agent per family or large structure, and the authors work in parallel.</p>
+  <p>Each author gets a brief in plain English: the measurements, dimensions and coordinates, the neighbours, what the component rests on, the proposed level of detail, the current lighting, the tools, and any earlier generators and lessons that apply. A brief for the Hermitage Theatre began by asking for the white neoclassical building as a complete, closed building, part by part on its river facade. The author answers with a <b>generator</b>: a parameterized Blender program, with parameters for size, position, orientation and counts. It renders its component into the scene at the frames where it is seen, compares, edits, and repeats.</p>
+  <p>Three rules hold for every author. Objects stay separate and movable. Unseen sides get built (the back of a facade the boat never passed). And <b>no pixel of the footage may go onto a surface</b>: no projected photos, no texture atlases, no vertex colours from frames, no sky image. Every material is authored, with colour, roughness and pattern scale measured from de-lit crops. That rule is what keeps the scene honest from a new camera.</p>
+  <p>A delivery must be named closed meshes, a label list, the declared supports, and records of what was measured and what was inferred. The harness renders the silhouettes and compares them with the masks; a failed delivery goes back to the author.</p>
+</section>
+
+<section>
+  <h2>Level of detail: build only what the video shows</h2>
+  <p>A distant city in one frame may hold about 1,800 buildings. Building every one window by window would invent detail the video does not contain; building all of them as plain boxes would waste the detail it does contain near the camera. The <b>level-of-detail rule</b> decides, for each element, how it is built, from image measurements alone:</p>
+  <ul>
+    <li><span class="m3"><b>L0, recipe:</b></span> generated on its support from the density, size and colour of its region.</li>
+    <li><span class="m1"><b>L1, fitted instance:</b></span> one generator instance, fitted in position, scale, height and orientation to the element's own masks.</li>
+    <li><span class="m2"><b>L2, part by part:</b></span> each observed part (window, column, leaf) built from its own mask and measurements, and the rule applied again to those parts.</li>
+  </ul>
+  <p>Let T(e) be the frames in which element e has a mask, a<sub>t</sub>(e) its mask area as a share of the frame, ã(e) the median of that share, m(e) the number of part masks pooled over all those frames, and w(e) the median width (the largest inscribed circle) of those part masks. Two visibility tests come first:</p>
+  <div class="sci-eq" data-tex="S_1(e):\;|T(e)|\ge n_1,\;\;\tilde a(e)\ge\alpha_1 \qquad S_2(e):\;\tilde a(e)\ge\alpha_2,\;\;\big|\{t: a_t(e)\ge\alpha_0\}\big|\ge n_2,\;\;w(e)\ge w_0,\;\;m(e)\ge m_0"></div>
+  <p>An element that passes both is a candidate for part-by-part building. The author builds it, and then a <span class="m5">fit test</span> checks the median silhouette overlap over the element's track, with occluders hiding the same pixels in render and mask:</p>
+  <div class="sci-eq" data-tex="\class{m5}{F(e):\;\operatorname*{med}_{t\in T(e)}\;\frac{|R_t(G_e)\cap M_t(e)|}{|R_t(G_e)\cup M_t(e)|}\;\ge\;\tau=0.6}"></div>
+  <div class="sci-eq" data-tex="\ell(e)=\begin{cases}\class{m2}{\text{part by part}} & S_1\wedge S_2\wedge F\\ \class{m1}{\text{fitted instance}} & \text{otherwise, if } S_1\\ \class{m3}{\text{recipe}} & \text{otherwise}\end{cases}"></div>
+  <p>The owner sets the thresholds per family and must write down why. The defaults are permissive: n<sub>1</sub> = 2 frames, α<sub>1</sub> = 0.1% of the frame, α<sub>0</sub> = 1% in n<sub>2</sub> = 3 frames, w<sub>0</sub> = 15 px, with no bound on α<sub>2</sub> or m<sub>0</sub>. Two details matter. The tests cannot see <i>separability</i>: a row of terraced house fronts can be large and still impossible to tell apart, so the author may build it a level lower than proposed. And nothing is dropped: an element too uncertain to fit is still generated inside its parent's bounds and marked <i>inferred</i>.</p>
+</section>
+
+<section id="lod" class="figure wide" aria-label="Level-of-detail lab">
+  <div class="fig-head"><span class="fig-no">Figure 2</span> The rule on a toy world. A camera flies a short path over a city seen from a hill, or over a garden bed, and "films" it at 1280 × 720. Every element gets masks from a z-buffer, every window, column or leaf a part mask when it is visible and at least 4 px wide, and Eqs. 1–4 set its level: <span class="m2">part by part</span>, <span class="m1">fitted instance</span>, <span class="m3">recipe</span>, or <span class="unseen">never seen</span>. Tap an element to read its record.</div>
+  <div class="lod-grid">
+    <div class="lod-view"><canvas id="lodCanvas" aria-label="Camera view of the toy world"></canvas><div class="tag" id="lodTag">frame 1</div></div>
+    <div class="lod-side">
+      <canvas id="lodMap" aria-label="Map of the toy world seen from above"></canvas>
+      <table class="nums" id="lodNums"></table>
+    </div>
+  </div>
+  <div class="lab-controls">
+    <div class="ctl"><span class="ctl-l">Scene</span><div class="seg" id="lodScene"></div></div>
+    <div class="ctl"><span class="ctl-l">Show</span><div class="seg" id="lodMode"></div></div>
+    <div class="ctl ctl-row"><button class="btn" id="lodPlay">Play</button><label for="lodT" class="ctl-l">Frame</label><input type="range" id="lodT" min="0" max="47" step="1" value="0"><button class="btn" id="lodSeed">New world</button></div>
+    <label class="chk"><input type="checkbox" id="lodRule" checked> level-of-detail rule (off: one fitted instance per seen element)</label>
+  </div>
+  <div class="lab-controls thr" id="lodThr"></div>
+  <p class="note" id="lodPick">No element picked.</p>
+  <p class="note">This is our toy, written from the paper's description, not the authors' code. The masks are exact here, which real segmentation is not. The fit test needs a real fitted generator; we stand in for it with a made-up overlap that falls for small masks and for elements whose outline merges with their neighbours (the terraced blocks, the dense middle of the bed). Try the city with <b>α<sub>0</sub></b> at 0.3% and <b>w<sub>0</sub></b> at 6 px: near houses become part-by-part candidates, and in the first world (seed 7) every one that then fails the fit test is a terraced one. Turn the rule off to see the ablation of the paper's Table 2: every seen element becomes one instance of its family's generator.</p>
+</section>
+
+<section>
+  <h2>Light, materials and motion</h2>
+  <p>The owner picks the light sources and the regions to calibrate them on: sun and sky outdoors; visible lamps indoors, with windows and doors as sky portals. Tools sweep the sun direction against lit and shaded regions, starting from the date, time and place when they are known. On the Winter Palace embankment, the sun fitted to the shadows sits where the real sun was at 18:16 on the recording day. Authors choose the material models; diffuse albedo is estimated under the fitted light and checked between lit and shaded pixels, and a mismatch sends the lighting back for refitting.</p>
+  <p>Video frames are not linear light. A fitted <span class="m6">camera model</span> maps a render to a displayed frame with a white balance w, an exposure g<sub>t</sub> in stops, and a bounded tone curve:</p>
+  <div class="sci-eq" data-tex="\class{m6}{I_t=\operatorname{OETF}_{\text{sRGB}}\!\Big(T\big(2^{g_t}\,\mathbf w\odot L\big)\Big),\qquad T(v)=\frac{v^{\gamma}}{1+v^{\gamma}/s},\quad \gamma\in[0.9,\,1.1],\;\; s\ge 8}"></div>
+  <p>The exposure is never a free number per frame: it changes only where the footage itself shows a change. The parameters are fitted to medians of lit and shaded regions, not to single pixels (which would reward flat, foggy renders), and they are frozen while light or material changes are judged, so a candidate cannot win by brightening itself.</p>
+  <p>Motion is a choice of model: a rigid body, a mechanism with an axis and a period, or a water surface. The owner recognises which; tools fit the parameters to the tracked masks, with timestamps from the video. People are never built; their masks are left out of fitting and judging.</p>
+</section>
+
+<section>
+  <h2>Keeping a revision: audits, then blind judges</h2>
+  <p>After the first scene, every change is a <b>revision</b>: the owner compares the scene with the footage, lists defects, and fixes the worst one, itself or through an author. The candidate is built on a copy and must beat the current scene (the parent) twice over.</p>
+  <p>First, programs audit it. An object floats if the median gap under its lowest vertices is over 3 cm (glass and water never count as support). Overlapping triangles between components count as interpenetration. An emitting material on something that is not a declared lamp is a finding, and so is a measured albedo outside 0.02 to 1. The candidate may not have more findings of any kind than its parent, and for each moving object the median tracked-mask IoU may fall by at most 0.005.</p>
+  <p>Then <span class="m5">judges</span> look. They are separate agents, with no history and no labels, and each sees the footage frame and two renders made with the same cameras, timestamps and camera model. The authors measured two biases. Given two identical renders and a plain prompt, three judges picked a side in 61 of 66 verdicts. And judges follow context: when two authors' vegetation was shown in two differently finished scenes, all 18 verdicts went to the richer background, and they reversed when both went into the same scene. So:</p>
+  <ul>
+    <li>every pair is judged in both display orders and counts only if the same render wins both;</li>
+    <li>pairs of identical renders run alongside as controls, and they must come out even;</li>
+    <li>the owner declares the render pairs and the primary view group (for example original views or novel views) before judging, 30 to 40 pairs per group;</li>
+    <li>the candidate is kept if it wins the primary group under a two-sided sign test at p &lt; 0.05 and loses no other group.</li>
+  </ul>
+  <div class="sci-eq" data-tex="p=\min\!\Big(1,\;2\sum_{i=0}^{\min(W,\,L)}\binom{W+L}{i}\,2^{-(W+L)}\Big)"></div>
+  <p>Judging runs in batches of four pairs and stops early once the final verdict is more than 0.95 likely; on 183 stored comparisons that kept 99.1% to 99.6% of the full decisions with 66% to 91% of the sheets. A correction the owner declares in advance as needed for physical validity is kept unless the parent wins a group.</p>
+</section>
+
+<section id="judges" class="figure wide" aria-label="Blind acceptance lab">
+  <div class="fig-head"><span class="fig-no">Figure 3</span> Why both display orders. Each simulated judge has a hidden score: the candidate's true advantage <span class="m2">δ</span>, plus a pull <span class="m4">β</span> toward the left slot, plus noise. The <b>blind</b> rule judges each pair both ways and adds identical-image controls; the <b>naive</b> rule judges each pair once with the candidate always on the right. Both use the same sign test.</div>
+  <div class="judge-grid">
+    <div>
+      <div class="lab-controls">
+        <div class="ctl ctl-row"><label for="jd" class="ctl-l">advantage <span class="m2">δ</span></label><input type="range" id="jd" min="-1" max="1" step="0.05" value="0"><span class="val" id="jdV">0</span></div>
+        <div class="ctl ctl-row"><label for="jb" class="ctl-l">left pull <span class="m4">β</span></label><input type="range" id="jb" min="-1" max="1" step="0.05" value="-0.5"><span class="val" id="jbV">-0.5</span></div>
+        <div class="ctl ctl-row"><label for="jn" class="ctl-l">pairs</label><input type="range" id="jn" min="8" max="60" step="1" value="35"><span class="val" id="jnV">35</span></div>
+        <button class="btn" id="jRun">Judge again</button>
+      </div>
+      <div class="sheets" id="sheets" aria-label="Verdicts of one simulated run"></div>
+      <p class="note" id="jOut"></p>
+    </div>
+    <canvas id="jCurve" aria-label="Chance of acceptance against the true advantage"></canvas>
+  </div>
+  <p class="note">Each square is one pair: top half the verdict with the candidate on the left, bottom half with it on the right. <span class="sw win"></span> candidate both times, <span class="sw loss"></span> parent both times, <span class="sw out"></span> split or tie (left out of the test). The chart runs 300 simulated revisions per point. Set δ to 0 (two equally good scenes) and β below 0: the naive rule keeps the worthless candidate most of the time, because the judges simply like the right slot. The blind rule is flat in β: a position pull cannot make the same render win in both orders. Our model; the paper gives the rule, not this simulation.</p>
+</section>
+
+<section>
+  <h2>Reuse across scenes</h2>
+  <p>Accepted generators go into a <b>generator library</b>, filed by family, but only if their revision won its blind comparison, a render of the component alone was inspected, and the source scene and measurements are on record. A curation agent writes <b>lessons</b> into an experience library: short conditional notes of what was tried, under what conditions, with what result, and where it does not apply. Later owners mark each relevant lesson as adopted, adapted, to be tested, deferred or rejected. Nothing updates model weights. Because a generator is written for a family rather than for one view, the generator that fits an observed facade also builds its hidden sides, and more buildings where the city continues out of frame.</p>
+</section>
+
+<section>
+  <h2>Results</h2>
+  <p>The authors reconstructed 100 scenes: 39 static and 20 moving Wikimedia Commons videos, 17 generated videos, and 24 photo sets and own captures (Mip-NeRF 360 and LLFF among them). Each comparison uses a subset.</p>
+  <p><b>Against video-to-3D methods.</b> All methods ran on 21 scenes; SceneAnything returned a scene on all 21, and the others could be aligned with the original cameras on 19 (Pi3-X), 15 (PGSR) and 12 (COLMAP). On the 10 scenes where every method aligned, SceneAnything matches the footage best at the original cameras by LPIPS and ties Pi3-X on DINOv3. At 8 new cameras around each scene its content similarity to the footage is 0.53 against at most 0.38. That novel-view number measures content, not geometric accuracy.</p>
+  <div class="tbl" data-table="T1"></div>
+  <p><b>The level-of-detail rule</b> against one generator instance per plant (or per building), LPIPS on the pixels the rule governs. In the city the rule lowers building-pixel LPIPS from 0.53 to 0.49, and part-by-part elements cover 77% of the building pixels. Rendered plants cover 0.78 and 0.84 of the real foliage pixels on two beds, and revisions that added 300 or more observed leaves won their blind comparisons 8:0, 8:0 and 10:0.</p>
+  <div class="tbl" data-table="T2"></div>
+  <p><b>Open-weight authors.</b> With the same Opus owner and judges, DeepSeek V4.1 Flash and Nemotron 3.5 Super VL authored the components of 14 scenes. All 28 runs delivered a scene with separate meshes and fitted light. Quality is lower; on the 11 scenes that also have an Opus-authored run, at the original cameras:</p>
+  <div class="tbl" data-table="AUTHORS"></div>
+  <p>The owner is the hard job. When an open model took every role on six scenes, after 19 hours Nemotron had an accepted scene on one and DeepSeek on four; with the Opus owner, both had accepted scenes on all six. An author's task is bounded (one family, one generator, one brief); planning a scene and choosing what to fix next is not.</p>
+  <p><b>Motion.</b> A high-speed train, a harbour boat, a funicular car, an airliner and a slewing crane follow the footage at median tracked-mask IoU 0.89 to 0.98 and median centroid error 2 to 13 px.</p>
+  <p><b>Cost.</b> On 40 Wikimedia Commons scenes the agents wrote 0.9 to 5.6 million output tokens per run (median 2.4 million). At US$20 per million output tokens that is $18 to $111 a scene, median $47, before the compute for vision models, fitting and rendering, which can run locally.</p>
+</section>
+
+<section>
+  <h2>Limits</h2>
+  <ul>
+    <li>The best results need a commercial model as owner; open-weight authors give lower quality, and with an open-weight owner fewer runs reached an accepted scene in 19 hours.</li>
+    <li>Unseen regions are plausible, not measured, and have less detail than what the video shows. They are marked inferred in the scene record.</li>
+    <li>Everything rests on imperfect cameras, masks, depth and material estimates.</li>
+    <li>One run handles one continuous shot; joining shots across cuts is future work.</li>
+    <li>People are not reconstructed. Non-rigid motion other than water is out of scope.</li>
+    <li>All comparisons are the authors' own, on their own scene set; the novel-view score measures content similarity, not geometry. Some demos on the project page add hand-made elements, which the captions state.</li>
+    <li>The authors say they will release the harness, the agent instructions, both libraries and the 100 scenes. On 11 December 2026 no code was public.</li>
+  </ul>
+</section>
+
+<section class="credits">
+  <h2>Source</h2>
+  <p id="cite"></p>
+  <p>Facts and numbers are from the paper and its supplement; the text, the equations' layout, the figures and all page code are our own. No figure, image or video from the paper or the <a id="siteLink" target="_blank" rel="noopener">project page</a> is copied here; the project page has the videos, the comparisons and the demos. The toy world of Figure 2 and the judge model of Figure 3 are ours and are not the authors' method code.</p>
+</section>
+</main>
+<script type="module" src="equations.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
