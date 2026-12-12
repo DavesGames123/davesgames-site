@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Anneal — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   Anneal  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   A research explainer on Google's Anneal (github.com/google/anneal), a
+   verifier that proves Rust programs free of undefined behaviour, and
+   correct against a specification, in Lean 4. Read at commit e99b752
+   (12 December 2026). The project is BSD-2-Clause OR Apache-2.0 OR MIT;
+   the one code excerpt carries its notice. The text and all page
+   code are our own.
+     data.js   the facts and numbers the text quotes
+     mir.js    our toy: u8 input spaces, a toy MIR, a toy verifier
+     audit.js  our model of which gate stops which attack
+     main.js   Figures 1 to 5, the saver hook
+
+   HEAD LOAD ORDER
+     gpu-guard, wishlist, stats-beacon (the site order), style.css,
+     lib/sci.css.
+
+   GREP MAP
+     grep -n 'id="space"'     Figure 1, input space and preconditions
+     grep -n 'id="pipeline"'  Figure 2, the six stages
+     grep -n 'id="toy"'       Figure 3, the toy verifier
+     grep -n 'id="gates"'     Figure 4, attacks and gates
+     grep -n 'id="zones"'     Figure 5, lines by trust zone
+     grep -n '<section'       the article sections
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<meta name="description" content="How Google's Anneal verifies Rust in Lean 4: why unsafe code needs more than types, the six stages from rustc MIR to a kernel-checked receipt, the small trusted base, the gates that stop a false proof, and live labs for preconditions, a toy MIR verifier and the audit gates.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+<main>
+<header class="paper">
+  <div class="kicker">Research · Security · software explainer</div>
+  <h1>Anneal</h1>
+  <p class="sub">"If it compiles, it works", carried from safe Rust to unsafe Rust: a verifier that turns a program, a specification and a proof into a receipt that Lean's kernel has checked.</p>
+  <p class="byline" id="byline"></p>
+  <p class="links" id="links"></p>
+</header>
+
+<section>
+  <h2>What it is</h2>
+  <p>Anneal is a formal verifier for Rust, from Google; it moved into its own open-source repository in November 2026. You give it three things: your <b>program</b>, a <b>specification</b> of what the program must do, and a <b>proof</b> that the program meets the specification. Anneal checks the three against each other and writes a <b>receipt</b>: what was proven, what was assumed, and what failed.</p>
+  <p>Two ideas make it unusual. First, the property it always checks is the absence of <b>undefined behaviour</b> (UB), in unsafe code too, where the Rust compiler checks nothing. Your own specification is optional and comes on top. Second, it is built so that you do not have to trust most of it. Every obligation becomes a theorem in <a data-link="lean">Lean 4</a>, a proof assistant with a small kernel. Proof search, tactics and a half-million-line proof library all sit outside the trusted part: they can make a proof fail, but they cannot make a false theorem pass.</p>
+  <p>The project calls itself alpha (version 0.2.0-alpha, "Stage 0"). Today the default profile checks only a scalar, pointer-free subset of Rust on x86-64 Linux, and the authors say plainly that it is not yet a trustworthy oracle for correctness, but already a useful oracle for bugs.</p>
+</section>
+
+<section>
+  <h2>Why types are not enough for unsafe code</h2>
+  <p>A safe Rust function must be memory-safe for <i>every</i> value its types allow. <code>u8::strict_div(self, rhs)</code> has to do something sensible when <code>rhs</code> is 0, and it does: it panics, which is defined behaviour. The compiler rejects any safe body that could go wrong.</p>
+  <p>An unsafe function makes a weaker promise. <code>unchecked_div_exact(self, rhs)</code> is UB when <code>rhs == 0</code> or when <code>self % rhs != 0</code>, and Rust's types cannot say "a pair of integers where the second divides the first". So the signature is too permissive: <b>some type-correct values are illegal</b>. Today the rule lives in a <code># Safety</code> comment, and a person checks every call by hand. Anneal turns the comment into a precondition that a machine checks, like a type.</p>
+</section>
+
+<section id="space" class="figure wide" aria-label="Input space of an unsafe operation">
+  <div class="fig-head"><span class="fig-no">Figure 1</span> All 65,536 inputs of one u8 operation: <i>self</i> left to right, <i>rhs</i> top to bottom. Pick an operation and a precondition. A proof can pass only if the precondition admits no <span class="bugc">UB pair</span>. A precondition that is too strong also passes, but forbids <span class="lostc">legal pairs</span> that callers then cannot use. The white ring marks the first counterexample.</div>
+  <div class="sp-grid">
+    <div class="sp-view"><canvas id="spCanvas" aria-label="Grid of all input pairs"></canvas><div class="tag" id="spTag">self →   rhs ↓</div></div>
+    <div class="sp-side">
+      <div class="ctl"><span class="ctl-l">operation</span><div class="seg" id="spOp"></div></div>
+      <p class="sig"><code id="spSig"></code><br><span class="dim" id="spDoc"></span></p>
+      <div class="ctl"><span class="ctl-l">precondition (requires …)</span><div class="seg col" id="spSpec"></div></div>
+      <table class="nums" id="spNums"></table>
+      <p class="verdict" id="spVerdict"></p>
+    </div>
+  </div>
+  <p class="note">Our figure: the UB rules are those of Rust's standard library for u8. <code>rhs &lt;= 8</code> for the shift and <code>self &lt;= 255 - rhs + 1</code> for the add are deliberate off-by-one mistakes; both fail on exactly one row or diagonal of inputs. A test suite that does not happen to try those pairs passes them.</p>
+</section>
+
+<section>
+  <h2>The promise</h2>
+  <p>Anneal's principles state its guarantee as one conditional sentence. Paraphrased:</p>
+  <blockquote><b>If</b> the code in your trusted-base audit log is correct, its assumptions hold, <b>and</b> Anneal reports no error, <b>then</b> your program is free of undefined behaviour and does what its specifications state.</blockquote>
+  <p>Three consequences follow. Code that Anneal cannot reason about does not pass: it <b>fails closed</b>, with an explicit refusal, instead of being approximated. UB-freedom is always on, even when you write no specification, because almost nothing can be proven about a program that may have UB: an optimising compiler that assumes UB never happens may change the program's behaviour even before the bad instruction runs. And a weak specification gives a weak result. "Does what its specifications state" is not "does what you meant" unless the specifications say what you meant.</p>
+  <p>The goal is to support all program <i>behaviours</i>, not all programs: for a dark corner of Rust it will never model, Anneal should tell you a safer way to write the same thing.</p>
+</section>
+
+<section>
+  <h2>One run, six stages</h2>
+  <p>The command is <code>cargo anneal verify</code>, the counterpart of <code>cargo check</code>. Anneal does not read your Rust source. It reads rustc's <b>MIR</b> (Mid-level Intermediate Representation): the control-flow graph of basic blocks that rustc builds after type checking and borrow checking, where every operation is explicit, including the checks that the source hides.</p>
+</section>
+
+<section id="pipeline" class="figure wide" aria-label="The six stages of a verification run">
+  <div class="fig-head"><span class="fig-no">Figure 2</span> The six stages that <code>cargo anneal verify</code> prints, coloured by who must be trusted: <span class="chip z-trusted">trusted (TCB)</span> <span class="chip z-untrusted">untrusted, sandboxed</span> <span class="chip z-human">read by a person</span>. Pick a stage.</div>
+  <div class="pipe-row" id="pipeRow" role="tablist"></div>
+  <div class="pipe-card" id="pipeCard" role="tabpanel"></div>
+  <p class="note">Stage names are the ones the tool prints; the descriptions are our summary of docs/alpha.md and docs/how-anneal-earns-trust.md.</p>
+</section>
+
+<section>
+  <p>The trusted computing base (TCB) has four parts:</p>
+  <ol id="tcbList"></ol>
+  <p>Capture is deliberately mindless. The architecture document names the tension: a proof wants a clean, stable language, but every rewrite done in Rust before the kernel sees the program is unchecked code that could change what the program means. So the capture copies MIR into Lean as it is, and the cleaning-up happens inside Lean, where a mistake makes a proof fail instead of passing silently.</p>
+  <p>The repository's first example proves that <code>pub fn zero() -> u64 { 0 }</code> returns zero. The specification module is short; its core is:</p>
+  <pre class="code">def expectedReturn : TerminalOut :=
+  .returned ⟨.scalar ⟨.i64, false, BitVec.ofNat 128 0⟩, ⟨[]⟩⟩
+
+noncomputable def returnsZero (program : Program) : Prop :=
+  let entry := entryProgForBody program 0
+  let call : Query := { args := [] }
+  SatisfiesPost entry call (fun outcome => outcome = expectedReturn) ∧
+    (¬ Diverges entry call) ∧ Behavior entry call expectedReturn</pre>
+  <p class="excerpt">Excerpt from <a data-link="example">trusted/cargo-anneal/assets/scalar/Spec.lean</a>. Copyright 2026 The Fuchsia Authors, BSD-2-Clause OR Apache-2.0 OR MIT.</p>
+  <p>Read it as: run the captured function with no arguments; it must return the scalar 0 as a 64-bit integer, it must not run forever, and that must be its behaviour. The proof module first lets Lean simply evaluate the captured MIR (<code>execProg … := rfl</code>), then turns that into the weakest-precondition form the top-level claim asks for. Change the Rust to return 1 and the same proof fails with <code>[FAIL]</code> and exit code 1. Each relaxation flag taints the receipt, and the passing status then changes to a <code>tainted_…</code> one:</p>
+  <table class="plain" id="taintList"></table>
+</section>
+
+<section>
+  <h2>Proving it: a toy you can run</h2>
+  <p>In Figure 3 we have written seven small functions of our own and their MIR, in the shape rustc prints with optimisations off, and a toy that runs it. Step through a call to see the locals change, or press <b>Verify</b> to check the chosen specification on every input. Note how <code>a / b</code> turns into an <code>assert</code> that guards the division: rustc inserts the panic check, and in Profile v1 a reachable panic is a failure, so the proof must show that the assert cannot fire.</p>
+</section>
+
+<section id="toy" class="figure wide" aria-label="Toy MIR verifier">
+  <div class="fig-head"><span class="fig-no">Figure 3</span> A toy verifier. Pick a function and a specification; set the inputs; step through the MIR or run it. <b>Verify</b> runs every input of the u8 domain (up to 65,536 runs), stops at the first counterexample, loads it into the stepper and writes a toy receipt.</div>
+  <div class="ctl"><span class="ctl-l">function</span><div class="seg" id="tyProg"></div></div>
+  <div class="ctl" style="margin-top:10px"><span class="ctl-l">specification</span><div class="seg col" id="tySpec"></div></div>
+  <p class="note" id="tySpecNote"></p>
+  <div class="ty-grid">
+    <div><div class="pane-h">Rust</div><pre class="code" id="tyRust"></pre><div class="pane-h">locals</div><table class="nums" id="tyLocals"></table></div>
+    <div><div class="pane-h">MIR (our rendering)</div><pre class="code mir" id="tyMir"></pre></div>
+  </div>
+  <div class="lab-controls">
+    <div id="tyArgs" class="ctl-row" style="display:flex;gap:18px;flex-wrap:wrap"></div>
+    <button class="btn" id="tyStep" type="button">Step</button>
+    <button class="btn" id="tyRun" type="button">Run</button>
+    <button class="btn" id="tyReset" type="button">Reset</button>
+    <button class="btn primary" id="tyVerify" type="button">Verify</button>
+  </div>
+  <p class="out" id="tyOut"></p>
+  <div class="receipt" id="tyReceipt"></div>
+  <p class="note">Our toy, not Anneal. It checks by trying every input, which works only because u8 is small; Anneal proves a theorem for all inputs, and Lean's kernel checks the proof, so a u64 argument costs the same. Unchecked arithmetic is drawn as the binary operation it stands for (at opt level 0 rustc emits a call). <code>[SCOPED]</code> is the card Anneal prints for a selected function; <code>[OK]</code> is reserved for an untainted whole crate.</p>
+</section>
+
+<section>
+  <h2>The destination, not the journey</h2>
+  <p>Anneal's trust document puts the key idea in one line: when you prove theorems about code, the destination matters, not the journey. Any proof that the kernel accepts is as good as any other. So the tactics, the automation and the 494,659 lines of proof library in <code>theory/</code> need not be trusted. What must be trusted is the <i>statement</i>: does the theorem say what you think it says?</p>
+  <p>That moves the attack surface. A dishonest or buggy proof does not need to break the kernel; it can try to change the question, skip the question, or tamper with the machine that asks it. Figure 4 lists the ways we could think of, from the project's documents, and the gate that stops each one. Turn gates off to do what Anneal's CI does to itself: its guard-mutation checks break defensive checks on purpose and fail the build if the tests still pass.</p>
+</section>
+
+<section id="gates" class="figure wide" aria-label="Attacks against the audit gates">
+  <div class="fig-head"><span class="fig-no">Figure 4</span> Attacks against the gates. A dot means "this gate stops this attack"; a hollow dot is a gate you turned off. Two relaxation flags let an attack through but mark the receipt <span class="panc">TAINTED</span>. Pick a row to read the attack.</div>
+  <div class="gt-gates" id="gtGates"></div>
+  <div class="gt-flags">
+    <label class="chk"><input type="checkbox" id="gtSorry"> <code>--allow-sorry-in-proof</code></label>
+    <label class="chk"><input type="checkbox" id="gtUnbox"> <code>--allow-unsandboxed-elaboration</code></label>
+    <button class="btn" id="gtReset" type="button">Reset</button>
+  </div>
+  <div class="tblwrap"><table class="gt-table" id="gtTable"></table></div>
+  <p class="verdict" id="gtSum"></p>
+  <div class="gt-detail"><pre class="code" id="gtCode"></pre><p id="gtTell"></p></div>
+  <p class="note">Our simplified map, drawn from how-anneal-earns-trust.md, alpha.md and THREAT_MODEL.md; the Lean snippets are our sketches. Defaults: independent kernels are opt-in (and currently need an unpinned Lean), and isolating the build host is your job. The weak-specification row is the one no machine catches.</p>
+</section>
+
+<section>
+  <h2>Who checks the checker</h2>
+  <p>The weakest link left is the MIR semantics: the Lean definition of what each statement does. If it says a write is fine where real Rust says UB, every proof built on it is worthless, and no internal test can see that, because the tests share the model's mistake. The trust document names this risk for AI-written code in particular: an agent can write a subtle error into a model, then a test harness with the same error, and report a 100% pass rate.</p>
+  <p>So Anneal anchors its semantics to authorities it did not write:</p>
+  <ul>
+    <li><b>Refinement proofs against <a data-link="leanMiri">lean-miri</a>:</b> in blocking CI, kernel-checked theorems show that Anneal's MIR semantics soundly abstract a pinned lean-miri reference model, for the default Profile v1. For the experimental Profile v2 there are canary proofs only.</li>
+    <li><b>Correspondence to <a data-link="miniRust">MiniRust</a>:</b> proofs tied to a pinned copy of the MiniRust specification.</li>
+    <li><b>Differential testing:</b> real and generated programs run through rustc at <code>-O0</code> and <code>-O2</code>, through <a data-link="miri">Miri</a> with Tree Borrows, and through Anneal's semantics; return values, traces, panics and UB verdicts must agree.</li>
+    <li><b>Red-teaming:</b> an agent-driven harness mutates guards in <code>trusted/</code>, semantic rules and user code, and attacks the capture, sandbox and audit boundaries, to check that broken input fails closed.</li>
+  </ul>
+</section>
+
+<section id="zones" class="figure wide" aria-label="Lines of code by trust zone">
+  <div class="fig-head"><span class="fig-no">Figure 5</span> Lines in the .lean and .rs files of each top-level folder at commit e99b752, tests included. <span class="chip z-trusted">trusted</span> <span class="chip z-ground">grounding</span> <span class="chip z-untrusted">untrusted</span></div>
+  <div class="zone-bars" id="zoneBars"></div>
+  <p class="note">Our count (<code>find | xargs cat | wc -l</code>). The trusted Rust includes capture, the auditor, the cargo-anneal driver and their tests, so "small" in Anneal's sense means small compared with what it guards: the proof library alone is about eight times the trusted Lean.</p>
+</section>
+
+<section>
+  <h2>What it can check today</h2>
+  <p>Coverage comes in <b>profiles</b>. Capture picks Profile v2 for the whole program as soon as one body needs it. Anything outside both profiles is refused at capture.</p>
+  <div class="profiles" id="profiles"></div>
+  <p>The scope can be one selected function (and named concrete instances of generic ones, up to 512 instances and a chain of 32) or a whole crate with no required dependencies. The project tests itself on real code: its CI verifies proof units in <a data-link="zerocopy">zerocopy</a>, the Google crate for safe byte-level conversions (Anneal's first two versions lived in the zerocopy repository), and an end-to-end check covers the endianness conversion of the eBPF core in Fuchsia's Starnix.</p>
+  <p>The tool is also built for proof agents. <code>cargo anneal skill</code> prints a bundled SKILL.md, and companion skills cover writing specifications, scaling proofs and auditing boundaries. That fits the design: if the kernel and the statement check are sound, a proof written by an untrusted model is as good as one written by a person.</p>
+</section>
+
+<section>
+  <h2>Limits</h2>
+  <ul>
+    <li>Alpha: the TCB has not had an independent audit, and the documents say not to rely on alpha runs as a production security guarantee. Expect breaking changes.</li>
+    <li>Narrow scope: the default Profile v1 has no references, pointers, structs or floats. Profile v2 adds them, but without a pointer aliasing model, so it refuses bodies that mix references and raw pointers, and its semantics are not yet universally tied to lean-miri.</li>
+    <li>x86-64 Linux with glibc only; the Lean sandbox is Linux-only.</li>
+    <li>rustc, build scripts and proc macros run outside the sandbox, so the build host must be intact.</li>
+    <li>Specifications are written in Lean today; inline Rust-syntax specifications are planned, with an untrusted lowering tool in the meantime.</li>
+    <li>Calls to <code>unsafe fn</code> inside the crate are refused for now, because callee contracts are not yet checked at call sites.</li>
+    <li>A proof is only as good as the specification. The always-on part is UB-freedom; everything else is what you wrote.</li>
+  </ul>
+</section>
+
+<section class="credits">
+  <h2>Source</h2>
+  <p>Anneal, <a data-link="repo">github.com/google/anneal</a>, read at commit e99b752 on 12 December 2026, and <a data-link="site">anneal.rs</a>. Copyright 2026 The Fuchsia Authors, BSD-2-Clause OR Apache-2.0 OR MIT. Facts are from the README, PRINCIPLES.md, THREAT_MODEL.md, <a data-link="trust">how-anneal-earns-trust.md</a>, <a data-link="alpha">alpha.md</a> and <a data-link="arch">architecture.md</a>. The code excerpt is marked; the rest of the text, the figures, the seven toy functions, the Lean sketches of Figure 4 and all page code are our own. The toy verifier is not Anneal and proves nothing; it shows the shape of the idea.</p>
+</section>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
