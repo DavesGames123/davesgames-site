@@ -273,7 +273,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `wave-membrane` | Standing Wave Membrane | Sound & Vibration > Resonance | SIM | Chladni modes of a vibrating drum. |  | shown | hook, tier 2, default | yes |
 | `chladni-plate` | Chladni Plate | Sound & Vibration > Resonance | NEW | Sand finds the nodal lines of guitar and violin tops. |  | shown | hook, tier 3, default | yes |
 | `black-october` | Black October | Research > Security | NEW | The October 2026 security incidents, event by event, with every source. |  | shown | hook, tier 3, default | yes |
-| `anneal` | Anneal | Research > Security | NEW | Google proves Rust free of undefined behaviour in Lean 4; preconditions, toy verifier and audit-gate labs. |  | shown | no | no |
+| `anneal` | Anneal | Research > Security | NEW | Google proves Rust free of undefined behaviour in Lean 4; preconditions, toy verifier and audit-gate labs. |  | shown | hook, tier 3, default | yes |
 | `gravitational-imaging` | Gravitational Imaging | Research > Physics | NEW | A million Suns of dark mass, found by the dent it makes in a lensed arc. |  | shown | no | no |
 | `circular-rydberg` | Circular Rydberg Atoms | Research > Physics | NEW | Giant circular electron orbits that lived 11 ms at room temperature. |  | shown | hook, tier 3, default | yes |
 | `alpha-qudits` | Alpha from Entangled Qudits | Research > Physics | NEW | A proposed closed form for the fine-structure constant from entangled qudits, explained. |  | shown | hook, tier 3, default | no |
