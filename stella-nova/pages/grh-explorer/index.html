@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>GRH proof explorer — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   GRH proof explorer  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   An explorer for the Lean 4 proof of the Riemann Hypothesis and the
+   Generalized Riemann Hypothesis for Dirichlet L-functions: five theorems,
+   an L-function lab, the spine of the proof, a size atlas of 38 folders and
+   a reader for all 796 source files.
+   The Lean source is github.com/lsernau/grh-lean, folder grh-compact
+   (Apache 2.0, Copyright 2026 Anthropic, PBC). The data/ folder holds it as
+   JSON; LICENSE and NOTICE sit next to this file. The page code is ours.
+     math.js        Hurwitz zeta, Dirichlet L-functions, zero finder (LF)
+     main.js        every section, the highlighter, the reader, the saver hook
+     style.css      page styles
+     data/          manifest.json, decls.json, groups.json, code/<folder>.json
+                    (data/code is NOT precached: see tools/offline-manifest.mjs)
+     tests.mjs      node checks
+
+   HEAD LOAD ORDER
+     gpu-guard, wishlist, stats-beacon (the site order), style.css.
+     math.js and main.js load at the end of the body.
+
+   ROUTING
+     In the shell the URL is #grh-explorer/<route>. Section links (#theorems)
+     and file links (#f-<path>) are the page's own hash; main.js setFileHash()
+     tells the shell with parent.snNav and rewrites the hash with replaceState.
+
+   GREP MAP
+     grep -n 'id="theorems"'   the five theorems
+     grep -n 'id="lab"'        the L-function lab (math.js LF)
+     grep -n 'id="atlas"'      the 38 folder cards
+     grep -n 'id="code"'       the source reader
+     grep -n 'function setFileHash'   shell hash routing (main.js)
+     grep -n 'snSaver'                screensaver hook (main.js)
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<meta name="description" content="Explore a 76,000-line Lean 4 proof of the Riemann Hypothesis and the Generalized Riemann Hypothesis for Dirichlet L-functions: the five theorems, a live L-function lab, the spine of the proof, a size atlas and a reader for all 796 source files.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+<span class="probe"><i class="pa"></i><i class="ps"></i><i class="pi"></i><i class="pm"></i><i class="pl"></i></span>
+<nav><div class="scroll"><a class="home" href="#top">GRH in Lean</a><a href="#theorems">Theorems</a><a href="#lab">L-function lab</a><a href="#spine">The spine</a><a href="#scales">Scales</a><a href="#atlas">Atlas</a><a href="#code">Source code</a></div></nav>
+
+<header class="hero band" id="top">
+ <div class="wrap">
+  <div>
+   <h1>The Riemann Hypothesis, proved in 76,000 lines of Lean</h1>
+   <p>The compact edition of a Lean 4 proof of <a href="https://en.wikipedia.org/wiki/Riemann_hypothesis">RH</a> and of the <a href="https://en.wikipedia.org/wiki/Generalized_Riemann_hypothesis">Generalized Riemann Hypothesis</a> for <a href="https://en.wikipedia.org/wiki/Dirichlet_L-function">Dirichlet L-functions</a>, built on Mathlib. The proof is Levent Alpöge's, with Claude. Every file is on this page.</p>
+   <div class="figs">
+    <div><b>76k</b><span>lines of code</span></div>
+    <div><b>796</b><span>Lean files</span></div>
+    <div><b>6,207</b><span>theorems and lemmas</span></div>
+    <div><b>3</b><span>axioms: propext, Classical.choice, Quot.sound</span></div>
+   </div>
+   <div class="status">Status, from the repository: the proof has passed machine checks only (Lean's kernel replay and the Comparator tool). No mathematician has read it through, and no paper comes with it.</div>
+   <p class="cap" style="margin-top:14px">Source: <a href="https://github.com/lsernau/grh-lean">github.com/lsernau/grh-lean</a>, folder grh-compact · method: <a href="https://alpo.ge/remark.pdf">alpo.ge/remark.pdf</a></p>
+  </div>
+  <div>
+   <canvas id="heroCv" aria-label="The value of the Riemann zeta function on the critical line traced in the complex plane; each pass through the origin is a zero"></canvas>
+   <p class="cap" id="heroCap">ζ(½ + it) for 0 ≤ t ≤ 60, computed live on this page. Each pass through 0 is a nontrivial zero on the critical line.</p>
+  </div>
+ </div>
+</header>
+
+<section class="band" id="theorems">
+ <div class="wrap">
+  <h2>Five theorems, stated in Mathlib's own terms</h2>
+  <p><code>src/Statements.lean</code> imports only Mathlib. <code>src/Main.lean</code> proves the five statements below. To trust the result, read these statements and the axiom list, then build or replay the files. Every other definition occurs only inside the proof.</p>
+  <div class="wl"><a href="https://en.wikipedia.org/wiki/Riemann_zeta_function">Riemann zeta function</a><a href="https://en.wikipedia.org/wiki/Dirichlet_character">Dirichlet character</a><a href="https://en.wikipedia.org/wiki/Dirichlet_L-function">Dirichlet L-function</a><a href="https://en.wikipedia.org/wiki/Functional_equation_(L-function)">Functional equation</a><a href="https://en.wikipedia.org/wiki/Lean_(proof_assistant)">Lean</a></div>
+  <div class="thms" id="thms"></div>
+ </div>
+</section>
+
+<section class="band" id="lab" style="background:var(--bg2)">
+ <div class="wrap">
+  <h2>Every zero lands on the line ½</h2>
+  <p>Pick a modulus N and a character χ. The page computes L(s, χ) from the <a href="https://en.wikipedia.org/wiki/Hurwitz_zeta_function">Hurwitz zeta function</a> by <a href="https://en.wikipedia.org/wiki/Euler%E2%80%93Maclaurin_formula">Euler–Maclaurin</a> summation. The strip shows the phase of L, where every colour meets at a zero. The curve below it is |L(½ + it, χ)|.</p>
+  <div class="lab">
+   <div>
+    <div class="mut" style="font-size:14px">Modulus N</div>
+    <div class="ctl" id="modBtns"></div>
+    <div class="mut" style="font-size:14px">Character χ</div>
+    <div class="ctl" id="chiBtns"></div>
+    <canvas id="chiCv" aria-label="Values of the chosen character on the unit circle"></canvas>
+    <p class="mut" style="font-size:14px;margin-top:8px" id="chiNote"></p>
+   </div>
+   <div>
+    <canvas id="stripCv" aria-label="Phase plot of L(s, chi) on the strip"></canvas>
+    <canvas id="absCv" aria-label="Absolute value of L on the critical line"></canvas>
+    <p class="zl" id="zeroList">Computing zeros…</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="spine">
+ <div class="wrap">
+  <h2>One covolume, bounded from both sides</h2>
+  <p>The argument builds theta lifts from <em>columns</em> (algebraic forms on a definite unitary group U(k)) to <em>rows</em> (cusp forms on an indefinite U(r)). It bounds one covolume of those lifts from above (Theorems A and B) and from below (Theorem C). The two bounds meet only if a weighted count of non-split primes has a small error. Landau's lemma turns that one-sided bound into the absence of zeros right of ½. Select a step to open its source.</p>
+  <div class="flow" id="flow"></div>
+  <div class="ineq">h<sub>main</sub> ≤ (V + 2δ) / rowDim ≤ h<sub>main</sub> − m · remainder &nbsp;⟹&nbsp; <span class="a">m · remainder ≤ (log b)² · budget</span></div>
+  <div class="cols2">
+   <div>
+    <h3>What cancels, and where</h3>
+    <table><thead><tr><th>Quantity</th><th>Cancels against</th></tr></thead><tbody>
+     <tr><td>𝖴, as h_main</td><td>upper bound against lower bound, last step of <code>star_inequality</code></td></tr>
+     <tr><td>Chowla–Selberg constant</td><td>a row of length a against <code>mainAsk</code>, in the period <code>bigOmega</code> with Stirling; <code>heightPerRow_le</code></td></tr>
+     <tr><td>m (w̄ + G)</td><td>the level against the m excesses; <code>heightPerRow_le</code>, third step</td></tr>
+     <tr><td>log x, log x₁</td><td>prime sums against <code>mainAsk</code>; <code>remainder_eq</code></td></tr>
+    </tbody></table>
+   </div>
+   <div>
+    <h3>The letters</h3>
+    <table class="stack"><thead><tr><th>Letter</th><th>Meaning</th></tr></thead><tbody id="letters"></tbody></table>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="scales" style="background:var(--bg2)">
+ <div class="wrap">
+  <h2>The scales: log b ≪ x ≪ x₁ ≪ b</h2>
+  <p>All sizes are tied to one large parameter x. The proof needs (log b)¹⁰⁰ ≤ x, x^(10⁶) ≤ x₁ and x₁^(10⁶) ≤ b. The bars show each size as a power of x, from <code>New/Data/Magnitudes</code> and the comment at the top of <code>New/Main.lean</code>. The saving x^(−½) in the final bound is 1/m.</p>
+  <div id="ruler" style="max-width:900px;margin-top:20px"></div>
+ </div>
+</section>
+
+<section class="band" id="atlas">
+ <div class="wrap">
+  <h2>An atlas of the mathematics, folder by folder</h2>
+  <p><code>src/New</code> (219 files) holds the set-up and the steps of the argument. <code>src/Lib</code> (573 files) proves background results from the literature that Mathlib lacks; it imports nothing from <code>src/New</code>. The bar is every folder, sized by lines. Select a card to see its files.</p>
+  <div class="overview" id="overview"></div>
+  <div class="ovl"><span>src/New: the argument</span><span>src/Lib: background</span></div>
+  <div class="grp"><h3>The argument: src/New</h3><div class="cards" id="cardsNew"></div></div>
+  <div class="grp"><h3>The background: src/Lib</h3><div class="cards" id="cardsLib"></div></div>
+ </div>
+</section>
+
+<section class="band" id="code" style="background:var(--bg2)">
+ <div class="wrap">
+  <h2>All 796 files</h2>
+  <p>Select a file, or search declaration names and the full text. Underlined names link to their declarations. Import chips open the imported file. The code is read from the public repository, which you load once from GitHub.</p>
+  <div class="xp">
+   <div class="side">
+    <div class="top">
+     <input type="search" id="q" placeholder="Search declarations, e.g. star_inequality" aria-label="Search">
+     <div class="modes"><button id="mDecl" aria-pressed="true">Names</button><button id="mText" aria-pressed="false">Full text</button></div>
+     <div class="prog" id="prog" hidden><i></i></div>
+    </div>
+    <div class="tree" id="tree"><p class="empty" id="loadMsg">Looking for the source…</p></div>
+    <div class="load" id="loadPanel" hidden>
+     <b>Load the source to read it here</b>
+     <ol><li>Download <a href="https://github.com/lsernau/grh-lean/archive/refs/heads/main.zip">grh-lean-main.zip</a> from GitHub.</li><li>Drop the zip here, or choose it. The page reads grh-compact in your browser and sends nothing anywhere.</li></ol>
+     <div class="drop" id="drop">Drop the zip or the grh-compact folder here</div>
+     <div style="display:flex;gap:8px;flex-wrap:wrap"><label for="zipIn">Choose zip</label><input type="file" id="zipIn" accept=".zip"><label for="dirIn">Choose folder</label><input type="file" id="dirIn" webkitdirectory multiple></div>
+     <p class="mut" style="margin:0;font-size:13.5px" id="loadState">The page keeps the files in this browser, so you load them once.</p>
+    </div>
+    <div class="tree hits" id="hits" hidden></div>
+   </div>
+   <div class="main">
+    <div class="head" id="head"><div class="crumb"><span class="mut">No file open</span></div></div>
+    <div class="code" id="codeView"><p class="empty">Open <code>Main.lean</code> or any file from the list.</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<footer class="band">
+ <div class="wrap">
+  <p>Source code: <a href="https://github.com/lsernau/grh-lean">lsernau/grh-lean</a>, folder grh-compact, Apache 2.0, Copyright 2026 Anthropic, PBC. The proof is Levent Alpöge's, with Claude; the Lean text and documents were written by Claude. This page shows the files unchanged. Folder summaries and links on this page are drawn from the files' own docstrings and <code>GUIDE.md</code>. Discussion: <a href="https://www.reddit.com/r/mathematics/comments/1y5l48o/shorter_lean_proof_of_grh_995_reduced_from_17m/">r/mathematics</a>.</p>
+ </div>
+</footer>
+<script src="math.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

@@ -70,6 +70,7 @@ const EXCLUDE = [
   /^stella-nova\/pages\/stem-splitter\/test\//,    // node test vectors
   /^stella-nova\/vendor\/pengpt@[^/]+\/(sketch|words)\.npz$/,  // drawing model, 75.7 MB: fetched on a button press only
   /^play\//,                                       // game demo, ~110 MB: sw.js PASS_PATH
+  /^stella-nova\/pages\/grh-explorer\/data\/code\//,  // 7.3 MB of Lean source as JSON: the sw caches each chunk at runtime when read
 ];
 // Code and fonts: a page cannot start without them. Core takes them at any
 // size, and any other file up to CORE_MAX_BYTES (icons, thumbnails, small
