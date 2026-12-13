@@ -163,3 +163,8 @@ footer a{color:#5cc8b8}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-family:var(--sans);color:var(--mut)}.stack td:empty{display:none}}
 
 [hidden]{display:none !important}
+
+/* gh-saver: the saver canvas alone, full window */
+html.gh-saver,html.gh-saver body{overflow:hidden;background:#0d1417}
+html.gh-saver body > :not(#ghSaver):not(script){display:none !important}
+#ghSaver{position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:50}

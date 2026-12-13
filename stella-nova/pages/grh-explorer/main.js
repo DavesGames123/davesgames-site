@@ -672,4 +672,83 @@ buildLab();
 const labRO = new ResizeObserver(() => { drawAbs(); }); labRO.observe($('#absCv'));
 if (RM) redrawStatic(); else requestAnimationFrame(loop);
 if (!location.hash.startsWith('#f-')) setTimeout(() => { if (!cur && MAN.length) openPath('src/New/Main.lean', 0, true, true); }, 1500);
+
+/* ---------- screensaver hook (window.snSaver) ----------
+   The shell calls enter({calm, seconds, caption, seed}) and exit(). The hook adds one
+   full-window canvas (#ghSaver) and hides the page (html.gh-saver). It traces the path of
+   zeta(1/2+it), or of an L-function for a small character, for a seeded shuffle of shots.
+   Each shot lasts 5 to 12 s and has its own window of t. A coral ring pulses at the origin
+   each time the head passes a zero. The plot sits in the clear band of the shell label
+   plate (plateBand from lib/saver-clear.js). calm: the trace takes the whole shot, so it is
+   slower and the head is dimmer. grep -n 'snSaver' */
+let ghBand = null;
+import('../../lib/saver-clear.js').then(m => { ghBand = m.plateBand; }).catch(() => {});
+let ghTimer = 0, ghRaf = 0, ghCv = null, ghOn = false;
+function ghRng(seed) { let a = (seed >>> 0) || 1; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const GH_SHOTS = [
+  { name: 'zeta', ch: () => [[1, 0]], win: r => { const t0 = [0, 0, 30, 60][Math.floor(r() * 4)]; return [t0, t0 + 40 + r() * 20]; } },
+  ...[3, 4, 5, 7].map(N => ({ name: 'L mod ' + N, ch: r => { const cs = LF.characters(N).filter(c => c.some(v => v[1] || (v[0] !== 1 && v[0] !== 0))); return cs[Math.floor(r() * cs.length)] || LF.characters(N)[0]; },
+    win: r => { const T = 30 + r() * 15; return [-T, T]; } })),
+];
+function ghMakeShot(r) {
+  const k = GH_SHOTS[Math.floor(r() * GH_SHOTS.length)], ch = k.ch(r), [a, b] = k.win(r), n = 2400, pts = [];
+  for (let i = 0; i <= n; i++) { const t = a + (b - a) * i / n, v = LF.L(0.5, t, ch, 30); pts.push([v[0], v[1]]); }
+  const mag = pts.map(p => Math.hypot(p[0], p[1])), zeros = [];
+  for (let i = 1; i < n; i++) if (mag[i] < mag[i - 1] && mag[i] <= mag[i + 1] && mag[i] < 0.09) zeros.push(i);
+  let x0 = 0, x1 = 0, y0 = 0, y1 = 0; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  return { pts, zeros, box: [x0, x1, y0, y1], dur: 5000 + r() * 7000, mirror: r() < .5 };
+}
+function ghFrame(cv, shot, now, t0, calm) {
+  const x = cv.getContext('2d'), d = cv.width / (innerWidth || 1), W = innerWidth, H = innerHeight;
+  x.setTransform(d, 0, 0, d, 0, 0);
+  x.fillStyle = '#0d1417'; x.fillRect(0, 0, W, H);
+  const band = ghBand ? ghBand(H) : null, top = band ? band.t : H * .08, bot = band ? band.b : H * .08, pw = band ? Math.min(W, band.w) : W;
+  const bx = (W - pw) / 2 + pw * .06, bw = pw * .88, by = top, bh = Math.max(40, H - top - bot);
+  const [x0, x1, y0, y1] = shot.box, sc = Math.min(bw / (x1 - x0 || 1), bh / (y1 - y0 || 1));
+  const ox = bx + bw / 2 - sc * (x0 + x1) / 2, oy = by + bh / 2 + sc * (y0 + y1) / 2, fl = shot.mirror ? -1 : 1;
+  const X = v => W / 2 + fl * (ox + sc * v - W / 2), Y = v => oy - sc * v;
+  const el = now - t0, run = shot.dur * (calm ? .95 : .62), frac = Math.min(1, el / run), n = shot.pts.length, head = Math.floor(frac * (n - 1));
+  x.lineWidth = 1; x.strokeStyle = '#24353a'; x.beginPath(); x.moveTo(bx - 10, Y(0)); x.lineTo(bx + bw + 10, Y(0)); x.moveTo(X(0), by - 6); x.lineTo(X(0), by + bh + 6); x.stroke();
+  x.lineJoin = 'round'; x.lineCap = 'round';
+  x.strokeStyle = 'rgba(92,200,184,.42)'; x.lineWidth = 1.4; x.beginPath();
+  for (let i = 0; i <= head; i++) { const p = shot.pts[i]; i ? x.lineTo(X(p[0]), Y(p[1])) : x.moveTo(X(p[0]), Y(p[1])); } x.stroke();
+  const tail = 360, k = 6;
+  for (let j = 0; j < k; j++) {
+    const a = Math.max(0, head - tail + Math.floor(tail * j / k)), b = Math.max(0, head - tail + Math.floor(tail * (j + 1) / k));
+    if (b <= a) continue;
+    x.strokeStyle = `rgba(190,255,242,${((j + 1) / k) * (calm ? .55 : .9)})`; x.lineWidth = 1.4 + 1.6 * (j + 1) / k; x.beginPath();
+    for (let i = a; i <= b; i++) { const p = shot.pts[i]; i === a ? x.moveTo(X(p[0]), Y(p[1])) : x.lineTo(X(p[0]), Y(p[1])); } x.stroke();
+  }
+  const hp = shot.pts[head], hx = X(hp[0]), hy = Y(hp[1]), g = x.createRadialGradient(hx, hy, 0, hx, hy, 18);
+  g.addColorStop(0, 'rgba(220,255,248,.95)'); g.addColorStop(1, 'rgba(92,200,184,0)'); x.fillStyle = g; x.beginPath(); x.arc(hx, hy, 18, 0, 7); x.fill();
+  x.strokeStyle = '#ff6a4d'; x.lineWidth = 2; x.beginPath(); x.arc(X(0), Y(0), 6, 0, 7); x.stroke();
+  const per = shot.dur ? run / n : 1;
+  for (const zi of shot.zeros) { if (zi > head) break; const age = (head - zi) * per; if (age < 1100) { const q = age / 1100; x.strokeStyle = `rgba(255,106,77,${1 - q})`; x.lineWidth = 2; x.beginPath(); x.arc(X(0), Y(0), 8 + 46 * q, 0, 7); x.stroke(); } }
+  const fade = Math.min(1, el / 500); if (fade < 1) { x.fillStyle = `rgba(13,20,23,${1 - fade})`; x.fillRect(0, 0, W, H); }
+  return el < shot.dur;
+}
+window.snSaver = {
+  enter(opts = {}) {
+    ghOn = true;
+    document.documentElement.classList.add('gh-saver');
+    const cv = ghCv = document.createElement('canvas'); cv.id = 'ghSaver'; document.body.appendChild(cv);
+    const size = () => { const d = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(innerWidth * d); cv.height = Math.round(innerHeight * d); };
+    size(); addEventListener('resize', size);
+    cv._gh = size;
+    const r = ghRng(Math.abs(Math.floor(opts.seed ?? Math.random() * 1e6))), calm = !!opts.calm && opts.calm !== 0;
+    let shot = ghMakeShot(r), t0 = performance.now();
+    const tick = now => {
+      if (!ghOn) return;
+      if (!ghFrame(cv, shot, now, t0, calm)) { shot = ghMakeShot(r); t0 = now; }
+      ghRaf = requestAnimationFrame(tick);
+    };
+    ghRaf = requestAnimationFrame(tick);
+    return { canvas: cv, warmupMs: 300 };
+  },
+  exit() {
+    ghOn = false; cancelAnimationFrame(ghRaf); clearTimeout(ghTimer);
+    if (ghCv) { removeEventListener('resize', ghCv._gh); ghCv.remove(); ghCv = null; }
+    document.documentElement.classList.remove('gh-saver');
+  },
+};
 }

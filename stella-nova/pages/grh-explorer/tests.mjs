@@ -10,6 +10,8 @@
 //    6  decls.json is an array of arrays that names a manifest module
 //    7  node --check on main.js and math.js
 //    8  files: LICENSE and NOTICE exist; index.html has no artifact meta
+//    9  saver hook: shots last 5 to 12 s, the plot stays in the plate band,
+//       enter/exit leave no canvas or class behind (stub 2D context, no pixels)
 // ============================================================================
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -64,6 +66,43 @@ const MAN = JSON.parse(rd('data/manifest.json')), GR = JSON.parse(rd('data/group
 { // 8
   const h = rd('index.html');
   check('8 files', fs.existsSync(path.join(here, 'LICENSE')) && fs.existsSync(path.join(here, 'NOTICE')) && !/claude:search/.test(h) && /<title>GRH proof explorer — Stella Nova · davesgames\.io<\/title>/.test(h));
+}
+{ // 9
+  const src = rd('main.js'), i = src.indexOf('/* ---------- screensaver hook');
+  const code = src.slice(i, src.lastIndexOf('}')).replace(/import\('\.\.\/\.\.\/lib\/saver-clear\.js'\)/, 'PLATE');
+  const W = 1280, H = 800, T = 0.2 * H, B = 0.2 * H;
+  const calls = { y: [], x: [], strokes: 0, coral: 0 };
+  const g2 = { addColorStop() {} };
+  const ctx2d = new Proxy({}, { get: (t, k) => {
+    if (k === 'moveTo' || k === 'lineTo') return (x, y) => { calls.x.push(x); calls.y.push(y); };
+    if (k === 'stroke') return () => { calls.strokes++; };
+    if (k === 'createRadialGradient') return () => g2;
+    if (k in t) return t[k]; return () => {};
+  }, set: (t, k, v) => { t[k] = v; if (k === 'strokeStyle' && /255,106,77/.test(v)) calls.coral++; return true; } });
+  const body = []; const classes = new Set();
+  const cv = { id: '', width: 0, height: 0, getContext: () => ctx2d, remove() { body.splice(body.indexOf(cv), 1); } };
+  const sandbox = {
+    LF, Math, Number, Object, Array, Promise, performance: { now: () => 0 }, innerWidth: W, innerHeight: H, devicePixelRatio: 1,
+    document: { documentElement: { classList: { add: c => classes.add(c), remove: c => classes.delete(c) } }, createElement: () => cv, body: { appendChild: c => body.push(c) } },
+    addEventListener() {}, removeEventListener() {}, requestAnimationFrame: f => { sandbox._raf = f; return 1; }, cancelAnimationFrame() {},
+    setTimeout, clearTimeout, window: {}, PLATE: Promise.resolve({ plateBand: () => ({ t: T, b: B, w: W }) }),
+  };
+  const vm = await import('node:vm');
+  vm.createContext(sandbox);
+  const api = vm.runInContext(`(function(){${code}\n;return { snSaver: window.snSaver, ghMakeShot, ghRng };})()`, sandbox);
+  await Promise.resolve(); await Promise.resolve();
+  const r = api.ghRng(42), durs = [], zeros = [];
+  for (let k = 0; k < 20; k++) { const s = api.ghMakeShot(r); durs.push(s.dur); zeros.push(s.zeros.length); }
+  const okDur = durs.every(d => d >= 5000 && d <= 12000);
+  const ret = api.snSaver.enter({ seed: 7, calm: 0.5 });
+  let t = 0; const err = [];
+  try { for (let f = 0; f < 400; f++) { t += 25; const fn = sandbox._raf; fn(t); } } catch (e) { err.push(e.message); }
+  const curveY = calls.y.slice(); // all moveTo/lineTo points, plot and axes
+  const within = curveY.length > 1000 && curveY.every(y => y >= T - 7 && y <= H - B + 7);
+  const entered = body.length === 1 && classes.has('gh-saver') && ret.canvas === cv;
+  api.snSaver.exit();
+  check('9 saver hook', okDur && !err.length && within && entered && calls.strokes > 0 && calls.coral > 0 && body.length === 0 && !classes.size && zeros.some(z => z > 3),
+    `20 shots ${Math.min(...durs).toFixed(0)}-${Math.max(...durs).toFixed(0)} ms, zeros per shot ${Math.min(...zeros)}-${Math.max(...zeros)}, ${calls.strokes} strokes, coral rings ${calls.coral}, y in [${curveY.reduce((a, b) => Math.min(a, b), 1e9).toFixed(0)}, ${curveY.reduce((a, b) => Math.max(a, b), -1e9).toFixed(0)}] of band [${T}, ${H - B}], errors [${err}]`);
 }
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);
