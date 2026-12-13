@@ -128,7 +128,7 @@ A port is a page that runs or translates code that we did not write.
 ## Page table
 
 <!-- PAGES:BEGIN (written by tools/nav-sync.js; do not edit by hand) -->
-266 registered pages in 6 regions and 26 constellations.
+267 registered pages in 6 regions and 26 constellations.
 Columns: Home = how the home page uses the page (shown; search only for the EXCLUDED ports; directory only).
 Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb = thumbs/list.js names the key.
 
@@ -253,6 +253,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `basel-problem` | The Basel Problem | Mathematics > Analysis & Primes | MATH | Six proofs that 1 + 1/4 + 1/9 + ... = pi squared over 6. |  | shown | hook, tier 3, default | yes |
 | `riemann-zeta` | Riemann Zeta Function | Mathematics > Analysis & Primes | MATH | The zeta function in the complex plane: colour maps, zeros, Z(t). |  | shown | hook, tier 3, default | yes |
 | `zeta-and-primes` | How Zeta Knows the Primes | Mathematics > Analysis & Primes | MATH | From the Euler product to the explicit formula: zeros make primes. |  | shown | hook, tier 3, default | yes |
+| `grh-explorer` | GRH Proof Explorer | Mathematics > Analysis & Primes | MATH | Read a Lean 4 proof of the Generalized Riemann Hypothesis: five theorems, an L-function lab and 796 source files. |  | shown | no | no |
 | `blast-scaling` | Dimensional Analysis: The Blast Wave | Mathematics > Geometry & Tensors | NEW | How units alone give the energy of a point explosion: E is about rho R^5 / t^2. |  | shown | hook, tier 4, default | yes |
 | `hopf-fibration` | Hopf Fibration | Mathematics > Geometry & Tensors | GPU | The 3-sphere as linked circles, in 3D. |  | shown | hook, tier 4, default | yes |
 | `tensor-calculus` | Tensor Calculus | Mathematics > Geometry & Tensors | 3D | Tensor calculus in three linked views: the index equation, a 3D picture and its Penrose diagram, played step by step. |  | shown | hook, tier 4, default | yes |

@@ -250,7 +250,8 @@ w.SN_NAV = [
     { h: "Analysis & Primes", p: [
       ["basel-problem", "The Basel Problem", "MATH"],
       ["riemann-zeta", "Riemann Zeta Function", "MATH"],
-      ["zeta-and-primes", "How Zeta Knows the Primes", "MATH"]
+      ["zeta-and-primes", "How Zeta Knows the Primes", "MATH"],
+      ["grh-explorer", "GRH Proof Explorer", "MATH"]
     ] },
     { h: "Geometry & Tensors", p: [
       ["blast-scaling", "Dimensional Analysis: The Blast Wave", "NEW"],
