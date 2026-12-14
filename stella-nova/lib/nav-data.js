@@ -282,14 +282,14 @@ w.SN_NAV = [
     ] }
   ] },
   { id: "papers", label: "Research", short: "Research", icon: "¶", color: "#ffa06e", color2: "#c9a7ff", groups: [
-    { h: "Security", p: [
-      ["black-october", "Black October", "NEW"],
-      ["anneal", "Anneal", "NEW"]
-    ] },
     { h: "Physics", p: [
       ["gravitational-imaging", "Gravitational Imaging", "NEW"],
       ["circular-rydberg", "Circular Rydberg Atoms", "NEW"],
       ["alpha-qudits", "Alpha from Entangled Qudits", "NEW"]
+    ] },
+    { h: "Security", p: [
+      ["black-october", "Black October", "NEW"],
+      ["anneal", "Anneal", "NEW"]
     ] },
     { h: "Biology & Medicine", p: [
       ["alphafold", "How AlphaFold Works", "ML", "alphafold-explained"],
@@ -302,6 +302,7 @@ w.SN_NAV = [
       ["autoregressive-view-model", "Autoregressive View Model", "NEW"],
       ["facet-head-model", "FACET Head Model", "NEW"],
       ["scene-anything", "SceneAnything", "NEW"],
+      ["mosaic4d", "Mosaic4D", "NEW"],
       ["cnn-explainer", "CNN Explainer", "NEW"]
     ] }
   ] }

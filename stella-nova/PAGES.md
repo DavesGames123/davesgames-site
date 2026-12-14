@@ -128,7 +128,7 @@ A port is a page that runs or translates code that we did not write.
 ## Page table
 
 <!-- PAGES:BEGIN (written by tools/nav-sync.js; do not edit by hand) -->
-267 registered pages in 6 regions and 26 constellations.
+268 registered pages in 6 regions and 26 constellations.
 Columns: Home = how the home page uses the page (shown; search only for the EXCLUDED ports; directory only).
 Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb = thumbs/list.js names the key.
 
@@ -273,11 +273,11 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `resonance-3d` | Resonance 3D | Sound & Vibration > Resonance | 3D | Resonance figures in 3D. |  | shown | hook, tier 2, default | yes |
 | `wave-membrane` | Standing Wave Membrane | Sound & Vibration > Resonance | SIM | Chladni modes of a vibrating drum. |  | shown | hook, tier 2, default | yes |
 | `chladni-plate` | Chladni Plate | Sound & Vibration > Resonance | NEW | Sand finds the nodal lines of guitar and violin tops. |  | shown | hook, tier 3, default | yes |
-| `black-october` | Black October | Research > Security | NEW | The October 2026 security incidents, event by event, with every source. |  | shown | hook, tier 3, default | yes |
-| `anneal` | Anneal | Research > Security | NEW | Google proves Rust free of undefined behaviour in Lean 4; preconditions, toy verifier and audit-gate labs. |  | shown | hook, tier 3, default | yes |
 | `gravitational-imaging` | Gravitational Imaging | Research > Physics | NEW | A million Suns of dark mass, found by the dent it makes in a lensed arc. |  | shown | no | no |
 | `circular-rydberg` | Circular Rydberg Atoms | Research > Physics | NEW | Giant circular electron orbits that lived 11 ms at room temperature. |  | shown | hook, tier 3, default | yes |
 | `alpha-qudits` | Alpha from Entangled Qudits | Research > Physics | NEW | A proposed closed form for the fine-structure constant from entangled qudits, explained. |  | shown | hook, tier 3, default | no |
+| `black-october` | Black October | Research > Security | NEW | The October 2026 security incidents, event by event, with every source. |  | shown | hook, tier 3, default | yes |
+| `anneal` | Anneal | Research > Security | NEW | Google proves Rust free of undefined behaviour in Lean 4; preconditions, toy verifier and audit-gate labs. |  | shown | hook, tier 3, default | yes |
 | `alphafold` (pages/alphafold-explained) | How AlphaFold Works | Research > Biology & Medicine | ML | How AlphaFold turns a sequence into a structure. |  | shown | hook, tier 3, default | yes |
 | `enzyme-design` | De Novo Enzyme Design | Research > Biology & Medicine | NEW | Design an enzyme from scratch: hold the chemistry still and grow a protein around it. |  | shown | no | yes |
 | `mrna-vaccine` | The mRNA Vaccine | Research > Biology & Medicine | NEW | The decades of science behind the 2020 mRNA vaccines. |  | shown | hook, tier 3, default | yes |
@@ -286,6 +286,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `autoregressive-view-model` | Autoregressive View Model | Research > Machine Learning | NEW | A scene made as a stream of views, with no 3D model. |  | shown | hook, tier 3, default | yes |
 | `facet-head-model` | FACET Head Model | Research > Machine Learning | NEW | Cut a head model into regions and get more out of a few hundred scans. |  | shown | hook, tier 3, default | yes |
 | `scene-anything` | SceneAnything | Research > Machine Learning | NEW | NVIDIA agents turn one video into an editable Blender scene; live level-of-detail and blind-judge labs. |  | shown | hook, tier 3, default | yes |
+| `mosaic4d` | Mosaic4D | Research > Machine Learning | NEW | Video to a mesh per frame: one tight box per frame on its camera rays; box, pad, scale and H-RoPE labs. |  | shown | no | no |
 | `cnn-explainer` | CNN Explainer | Research > Machine Learning | NEW | A real convolutional network sorts a photo in your browser. Watch every kernel, ReLU, pool and softmax step. |  | shown | hook, tier 3, default | yes |
 
 ### Machines
