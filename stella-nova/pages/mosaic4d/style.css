@@ -1,0 +1,118 @@
+/* ============================================================================
+   Mosaic4D  ·  stylesheet
+   ----------------------------------------------------------------------------
+   A research explainer: one reading column, three paper figures, five wide
+   lab figures. Type from lib/sci.css (loaded after this file): STIX Two Text
+   for headings, Inter for text, the system mono for numbers.
+     grep -n 'FIGURE'   frame and controls     grep -n 'PAPERFIG'  images
+     grep -n 'BOXES'    Figure 2               grep -n 'SCALE'     Figure 3
+     grep -n 'PAD'      Figure 4               grep -n 'ROPE'      Figure 5
+     grep -n 'BENCH'    Figure 7               grep -n 'PHONE'     one column
+     grep -n 'm4-saver' saver mode
+   Box colours match COL in main.js.
+   ========================================================================== */
+:root{--bg:#06080b;--bg2:#0d1117;--ink:#d8dee6;--dim:#8692a0;--line:rgba(150,180,210,0.12);--line-b:rgba(150,180,210,0.24);
+  --seq:#f0b04a;--cube:#7fb2ff;--ray:#5fe0c8;--bug:#ff5454;--d4:#b49cff;--d3:#8692a0}
+[hidden]{display:none!important}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);overflow-x:hidden}
+body{font-family:var(--sci-sans);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;line-height:1.65}
+a{color:#9fd3ff}
+main{max-width:1120px;margin:0 auto;padding:40px 24px 80px}
+html.in-frame main{padding-top:24px}
+.paper{max-width:760px;margin:0 auto 28px}
+.kicker{font-size:0.78rem;color:var(--dim)}
+h1{font-family:var(--sci-serif);font-weight:400;font-size:2.3rem;line-height:1.15;color:#f0f3f6;margin:6px 0 4px}
+.sub{font-family:var(--sci-serif);font-style:italic;font-size:1.15rem;color:#c9d2db}
+.byline{font-size:0.82rem;color:var(--dim);margin-top:10px}
+.links{font-size:0.82rem;margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 14px}
+section{max-width:760px;margin:0 auto 34px}
+section p,section li{font-size:0.95rem;color:#c4ccd5;margin:10px 0}
+section ul,section ol{padding-left:20px}
+h2{font-family:var(--sci-serif);font-weight:400;font-size:1.45rem;color:#eef2f4;margin:10px 0 6px;padding-top:18px;border-top:1px solid var(--line)}
+b{color:var(--ink);font-weight:600}
+code{font-family:var(--sci-mono);font-size:0.86em;color:#e6d7c3}
+.eq{font-family:var(--sci-serif);font-size:1.02rem!important;color:#e8edf2!important;background:#0a0e13;border:1px solid var(--line);border-radius:8px;padding:10px 14px;overflow-x:auto;white-space:nowrap}
+.eqn{color:var(--dim);font-family:var(--sci-sans);font-size:0.78rem}
+.dim{color:var(--dim)}
+.bugc{color:var(--bug)}
+.c-seq{color:var(--seq)} .c-cube{color:var(--cube)} .c-ray{color:var(--ray)} .c-4d{color:var(--d4)} .c-3d{color:var(--d3)}
+ol.stages li{margin:8px 0}
+
+/* PAPERFIG */
+figure.paper-fig{max-width:1120px;margin:0 auto 34px}
+figure.paper-fig img{display:block;width:100%;height:auto;border-radius:10px;background:#fff}
+figure.paper-fig figcaption{max-width:760px;margin:10px auto 0;font-size:0.86rem;color:#c4ccd5}
+.credit{display:block;font-size:0.76rem;color:var(--dim);margin-top:4px}
+
+/* FIGURE */
+section.figure{max-width:1120px;padding:16px;border:1px solid var(--line-b);border-radius:12px;background:#080b0f}
+.fig-head{font-size:0.86rem;color:#c4ccd5;margin-bottom:12px}
+.fig-no{font-family:var(--sci-serif);font-weight:600;color:#eef2f4;margin-right:4px}
+.ctl{display:flex;flex-direction:column;gap:4px;margin:0 0 12px}
+.ctl-l{font-size:0.74rem;color:var(--dim)}
+.ctl-l b{color:var(--ink);font-family:var(--sci-mono);font-weight:500}
+input[type=range]{width:100%;accent-color:var(--ray)}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg.col{flex-direction:column}
+.seg button,.btn{font:inherit;font-size:0.78rem;color:#c4ccd5;background:#111720;border:1px solid var(--line-b);border-radius:6px;padding:5px 10px;cursor:pointer;text-align:left}
+.seg button.on{background:rgba(95,224,200,0.14);border-color:var(--ray);color:#eef2f4}
+.btn:hover,.seg button:hover{border-color:#5d7088}
+.row{display:flex;gap:8px;margin:0 0 12px}
+.row.wrap{flex-wrap:wrap;gap:8px 16px}
+table.nums{border-collapse:collapse;font-size:0.78rem;width:100%}
+table.nums td{padding:3px 0;border-bottom:1px solid var(--line);color:#c4ccd5}
+table.nums td:last-child{text-align:right;font-family:var(--sci-mono);color:#eef2f4}
+.note{font-size:0.8rem!important;color:var(--dim)!important;margin:12px auto 0!important;max-width:900px}
+.sig{font-size:0.82rem;color:#c4ccd5;margin:6px 0}
+canvas{display:block;width:100%;height:100%;border-radius:8px;background:#06080b}
+
+/* BOXES */
+.bx-grid{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:16px}
+.bx-view{height:520px;border:1px solid var(--line);border-radius:8px}
+
+/* SCALE */
+.sc-grid{display:grid;grid-template-columns:minmax(0,0.8fr) minmax(0,1fr) 250px;gap:16px}
+.sc-view{height:340px;border:1px solid var(--line);border-radius:8px}
+
+/* PAD */
+.pd-grid{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:16px}
+.pd-view{height:280px;border:1px solid var(--line);border-radius:8px}
+
+/* ROPE */
+.rp-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 250px;gap:16px}
+.rp-view{height:320px;border:1px solid var(--line);border-radius:8px}
+#rpHad{cursor:pointer}
+
+/* BENCH */
+.bars{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.bar{display:grid;grid-template-columns:210px minmax(0,1fr);gap:10px;align-items:center;font-size:0.8rem}
+.bl{color:#c4ccd5}
+.fx{color:var(--seq);font-size:0.7rem}
+.bt{position:relative;height:20px;background:#0d1117;border-radius:4px}
+.bf{height:100%;border-radius:4px;background:var(--d3);opacity:0.7}
+.k-4d .bf{background:var(--d4)} .k-ours .bf{background:var(--ray);opacity:0.9}
+.bt span{position:absolute;left:8px;top:1px;font-family:var(--sci-mono);font-size:0.74rem;color:#06080b;mix-blend-mode:normal}
+.bar.best .bl{color:#eef2f4;font-weight:600}
+.bt span{color:#eef2f4;text-shadow:0 0 3px #000,0 0 3px #000}
+
+/* PHONE */
+@media (max-width:820px){
+  main{padding:24px 14px 60px}
+  h1{font-size:1.9rem}
+  .bx-grid,.sc-grid,.pd-grid,.rp-grid{grid-template-columns:1fr}
+  .bx-view{height:440px}
+  .sc-view,.rp-view{height:300px}
+  .bar{grid-template-columns:130px minmax(0,1fr)}
+  .eq{white-space:normal}
+}
+
+/* m4-saver: Figure 2's canvas alone at full window */
+html.m4-saver,html.m4-saver body{overflow:hidden;background:#06080b}
+html.m4-saver main>*{visibility:hidden}
+html.m4-saver #boxes{visibility:visible;position:fixed;inset:0;max-width:none;margin:0;padding:0;border:0;border-radius:0;background:#06080b;z-index:10}
+html.m4-saver #boxes>*:not(.bx-grid){display:none}
+html.m4-saver .bx-grid{display:block;height:100%}
+html.m4-saver .bx-side{display:none}
+html.m4-saver .bx-view{height:100vh;border:0}
+html.m4-saver #bxCanvas{border-radius:0}

@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Mosaic4D — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   Mosaic4D  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   A research explainer on "Mosaic4D: Ray-Anchored 4D Mesh Generation"
+   (Robin Borth, Matthias Nießner, TU Munich, arXiv:2612.18685v1,
+   11 December 2026). The paper is CC BY 4.0: Figures 1, 6 and 8 here are
+   crops of its Figures 1, 4 and 6, credited under each image. The text,
+   the toy labs and all page code are our own. The code repository had no
+   code and no licence on 14 December 2026.
+     data.js   the facts and numbers the text quotes, tables 1-5 and S1
+     boxes.js  our 2D toy: creature, rays, the three boxes, p*, Eq. 4, Eq. S2
+     hrope.js  frame codes: none, T-RoPE, H-RoPE (16 and 128 codes)
+     main.js   Figures 2, 3, 4, 5 and 7, the stage list, the saver hook
+
+   HEAD LOAD ORDER
+     gpu-guard, wishlist, stats-beacon (the site order), style.css,
+     lib/sci.css.
+
+   GREP MAP
+     grep -n 'id="boxes"'   Figure 2, three boxes in flatland
+     grep -n 'id="scale"'   Figure 3, scale from ratios (Eq. S2)
+     grep -n 'id="pad"'     Figure 4, box optimization (Eq. 4)
+     grep -n 'id="rope"'    Figure 5, frame codes and attention
+     grep -n 'id="bench"'   Figure 7, Table 1 as bars
+     grep -n '<section'     the article sections
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<meta name="description" content="How Mosaic4D turns a video into 4D meshes: one tight generation box per frame, anchored on that frame's camera rays, a box token that recovers relative scale and depth, Hadamard RoPE frame codes, and live labs for the boxes, the pad optimization, scale recovery and order-free attention.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+<main>
+<header class="paper">
+  <div class="kicker">Research · Machine Learning · paper explainer</div>
+  <h1>Mosaic4D</h1>
+  <p class="sub">Video in, a mesh for every frame out: give each frame its own tight box, pinned to the rays of its own camera, and let one transformer make all the frames agree.</p>
+  <p class="byline" id="byline"></p>
+  <p class="links" id="links"></p>
+</header>
+
+<figure class="paper-fig" id="teaser">
+  <img src="artwork/fig1-teaser.jpg" width="1462" height="666" alt="Input video frames of a person, a dog and a robot vacuum in a living room, and the 4D meshes Mosaic4D generates for each moving object, placed into a reconstructed static scene." loading="eager">
+  <figcaption><span class="fig-no">Figure 1</span> From one video of a dynamic scene, a mesh per frame for every moving object, aligned with the input frames and placed into a reconstructed room. <span class="credit">Figure 1 of Borth and Nießner, arXiv:2612.18685, <a data-link="ccby">CC BY 4.0</a>; cropped, caption ours.</span></figcaption>
+</figure>
+
+<section>
+  <h2>What it does</h2>
+  <p>Mosaic4D takes a video of something that moves and changes shape (a walking person, a wind-up dog, a flower that opens) and generates <b>one textured mesh per frame</b>, in the camera of the input. Put the meshes in order and you have a 4D asset: geometry that changes through time, ready for a game engine, AR, or a robotics simulator.</p>
+  <p>The hard part is two demands that pull against each other. Every frame's mesh must match that frame's pixels exactly, and all frames must agree with each other, so that the back of the dog, seen only in frame 12, is still there in frame 3. Mosaic4D gets both from one idea, the <b>ray-anchored box</b>, and sets the state of the art on two benchmarks, one of them new.</p>
+  <p>It is built on a pretrained image-to-3D model: the TRELLIS.2-based release of Pixal3D, which itself builds on Microsoft's <a data-link="trellis2">TRELLIS.2</a>. The authors fine-tune it to generate all frames of a clip together.</p>
+</section>
+
+<section>
+  <h2>The problem with one box</h2>
+  <p>A 3D generator of this family works inside a box: a cube divided into voxels (a 16<sup>3</sup> grid of latent tokens, decoded to a 64<sup>3</sup> occupancy grid and finer). The model only makes geometry inside the box, so the box sets the resolution.</p>
+  <p>Earlier 4D generators use <b>one box for the whole clip</b>, around all frames or around the first. That box must hold every pose and every position. A dog that runs across the room fills only a small part of it in any one frame, so most voxels are spent on empty air. The box also has no link to the camera: where the object sits in the picture is learned, not built in, and is recovered afterwards, if at all.</p>
+  <p>The obvious fix, a fresh cube around the object in every frame, gives back the resolution but throws away depth. Each frame is normalized on its own, so nothing says whether the dog got bigger or came closer. The frames no longer line up in time.</p>
+</section>
+
+<section>
+  <h2>Pixels on rays</h2>
+  <p>The base model is <b>pixel-aligned</b>. It does not ask each voxel to find its place in the image through attention. Instead every voxel projects its centre into the image and adds the image feature (from DINOv3) at that one pixel to its token. Geometry and pixels line up by construction, which gives sharp, faithful shapes.</p>
+  <p>For one image that is enough. For a video it breaks: if you project every frame into one shared grid, a fixed voxel sees different points of a deforming surface in different frames, and no single feature describes it. Mosaic4D keeps the pixel alignment but drops the shared grid.</p>
+</section>
+
+<section>
+  <h2>One box per frame, pinned to the rays</h2>
+  <p>For frame <i>t</i>, turn a virtual camera (rotation <i>R<sub>t</sub></i>, no roll) toward the centre of the object's mask. Take the silhouette pixels, enlarge their crop by a pad <i>p<sub>t</sub></i>, and call the half angle of that crop <i>α<sub>t</sub></i>. The unit generation box sits on the virtual axis at the distance where its mid-plane fills the crop exactly:</p>
+  <p class="eq">tan <i>α<sub>t</sub></i> = <i>p<sub>t</sub></i> · max over silhouette rays of max(|<i>r′<sub>x</sub></i>|, |<i>r′<sub>y</sub></i>|) / |<i>r′<sub>z</sub></i>|, &nbsp;&nbsp; <i>d<sub>t</sub></i> = 1 / (2 tan <i>α<sub>t</sub></i>) &nbsp;&nbsp;<span class="eqn">(Eq. 1)</span></p>
+  <p class="eq"><b>Q</b> = <i>s<sub>t</sub></i> <i>R<sub>t</sub></i><sup>⊤</sup> <b>X</b> + (0, 0, <i>d<sub>t</sub></i>) &nbsp;&nbsp;<span class="eqn">(Eq. 2)</span></p>
+  <p>Eq. 2 maps a camera-space point <b>X</b> into box coordinates <b>Q</b>. It is a rotation and a scaling by <i>s<sub>t</sub></i> about the <b>camera centre</b>, so changing <i>s<sub>t</sub></i> slides every point along its own ray. The projection does not depend on <i>s<sub>t</sub></i>: a voxel keeps reading the same pixel wherever the box slides. Rigid motion leaves the generation problem; only one number per frame is left to find.</p>
+</section>
+
+<section id="boxes" class="figure wide" aria-label="Three generation boxes in a flat world">
+  <div class="fig-head"><span class="fig-no">Figure 2</span> A flat world seen from above. The camera sits at the bottom and its image is one row of pixels (the strip). A creature walks for 16 frames. Compare the <span class="c-seq">sequence box</span>, the <span class="c-cube">per-frame cube</span> and the <span class="c-ray">ray-anchored box</span>; the readout counts the 64 × 64 grid cells that land on the creature. Drag <b>slide along rays</b>: the ray-anchored box moves and resizes, but the highlighted voxel keeps its pixel.</div>
+  <div class="bx-grid">
+    <div class="bx-view"><canvas id="bxCanvas" aria-label="Top view of camera rays, creature and boxes"></canvas></div>
+    <div class="bx-side">
+      <div class="ctl"><span class="ctl-l">motion</span><div class="seg col" id="bxPath"></div></div>
+      <div class="ctl"><span class="ctl-l">box</span><div class="seg" id="bxMode"></div></div>
+      <div class="ctl"><span class="ctl-l">pad</span><div class="seg" id="bxPad"></div></div>
+      <label class="ctl"><span class="ctl-l">frame <b id="bxTv">0</b> of 15</span><input type="range" id="bxT" min="0" max="15" value="0"></label>
+      <label class="ctl"><span class="ctl-l">slide along rays: scale × <b id="bxSv">1.00</b></span><input type="range" id="bxS" min="-60" max="60" value="0"></label>
+      <div class="row"><button type="button" class="btn" id="bxPlay">Play</button></div>
+      <table class="nums" id="bxNums"></table>
+    </div>
+  </div>
+  <p class="note">Our toy, in 2D: box coordinates follow Eqs. 1 and 2, the scale is the training scale <i>s</i> = <i>d</i> / <i>z̄</i> (box centre at the object's depth midpoint), and red marks surface points that fall outside the box. With the fixed pad, the frames where the creature turns to face along the rays are cut off in depth, because the crop is narrow there but the body is long. Figure 4 fixes that.</p>
+</section>
+
+<section>
+  <h2>Scale is one number, and only ratios are visible</h2>
+  <p>The scale <i>s<sub>t</sub></i> couples the object's depth and its size. In training it is known: slide the object along its rays until its depth midpoint <i>z̄<sub>t</sub></i> is at the box centre, <i>s<sub>t</sub></i> = <i>d<sub>t</sub></i> / <i>z̄<sub>t</sub></i>. At test time it is not, and one frame cannot tell a small near object from a large far one. What the frames <i>can</i> tell is how the scales of two frames compare.</p>
+  <p>So each frame gets a <b>box token</b>: an extra token built from the frame's DINOv3 class token and log <i>d<sub>t</sub></i>. The box tokens of all frames see each other through global attention. A scale head reads two of them and predicts the log-ratio <i>r̂<sub>uv</sub></i> of their scales (Eq. 7), trained with a Huber loss against log(<i>s<sub>u</sub></i>/<i>s<sub>v</sub></i>). At test time the pairwise ratios become one log-scale per frame, relative to the median frame:</p>
+  <p class="eq"><i>λ<sub>t</sub></i> = mean<sub><i>n</i></sub> <i>r̂<sub>tn</sub></i> − median<sub><i>m</i></sub> mean<sub><i>n</i></sub> <i>r̂<sub>mn</sub></i> &nbsp;&nbsp;<span class="eqn">(Eq. S2)</span></p>
+  <p>and inverting Eq. 2 with <i>e</i><sup>−<i>λ<sub>t</sub></i></sup> places every frame's mesh in the input camera, up to one global scale for the whole clip (Eq. 3).</p>
+</section>
+
+<section id="scale" class="figure wide" aria-label="Recovering per-frame scale from pairwise ratios">
+  <div class="fig-head"><span class="fig-no">Figure 3</span> Left: the noisy pairwise log-ratios <i>r̂<sub>uv</sub></i> for the 16 frames of Figure 2's motion. Right: the creature's centre placed back in the camera from three guesses at the scale, against the truth (white rings). The <span class="c-ray">scale head</span> uses Eq. S2 on the noisy ratios; <span class="c-cube">constant size</span> sets every <i>λ<sub>t</sub></i> = 0, which is right only if the object never changes size.</div>
+  <div class="sc-grid">
+    <div class="sc-view"><canvas id="scMat" aria-label="Pairwise log-ratio matrix"></canvas></div>
+    <div class="sc-view"><canvas id="scMap" aria-label="Recovered positions in the camera"></canvas></div>
+    <div class="sc-side">
+      <label class="ctl"><span class="ctl-l">noise on each ratio: σ = <b id="scNv">0.10</b></span><input type="range" id="scN" min="0" max="60" value="10"></label>
+      <div class="row"><button type="button" class="btn" id="scRe">New noise</button></div>
+      <table class="nums" id="scNums"></table>
+    </div>
+  </div>
+  <p class="note">Our toy: the true scales come from Figure 2's boxes at the pad target, and the noise stands in for the scale head, antisymmetric as Eq. 7 makes it. Each <i>λ<sub>t</sub></i> averages 16 ratios, so the noise shrinks by about a factor of four. The clip is aligned at the median frame, which is the one global scale the method leaves free.</p>
+</section>
+
+<section>
+  <h2>A box that fits itself</h2>
+  <p>The pad decides how much depth the box covers, and it must be chosen before generation. Too small and a long object is cut off; too large and resolution is wasted. The target <i>p*<sub>t</sub></i> is the smallest pad whose box holds all visible surface points with a two-voxel margin at 64<sup>3</sup>, so it never goes below 1/(1 − 4/64) ≈ 1.07.</p>
+  <p>Because sliding a box along its rays never changes which pixel a voxel reads, the pad can be tuned at test time. Start every frame at 1.2. Run <b>one</b> denoising step from noise, read the pad head's prediction <i>q̂<sub>t</sub></i> of log(<i>p*<sub>t</sub></i>/<i>p<sub>t</sub></i>), re-crop every frame, and repeat:</p>
+  <p class="eq"><i>p<sub>t</sub></i><sup>(<i>n</i>+1)</sup> = max( <i>p<sub>t</sub></i><sup>(<i>n</i>)</sup> · exp <i>q̂<sub>t</sub></i><sup>(<i>n</i>)</sup>, 1.07 ) &nbsp;&nbsp;<span class="eqn">(Eq. 4)</span></p>
+  <p>Each step costs the same as one sparse-structure step. In the paper's ablation (Table 4) a single re-crop already gives the best sequence-level error; the frames that need a pad above 1.8 keep improving up to four.</p>
+</section>
+
+<section id="pad" class="figure wide" aria-label="Ray-anchored box optimization">
+  <div class="fig-head"><span class="fig-no">Figure 4</span> Eq. 4 on the 16 frames of Figure 2. Bars: the pad of each frame after <i>K</i> re-crops; ticks: the target <i>p*</i>. Frames whose box still cuts off part of the creature are <span class="bugc">red</span>. Our oracle predicts <i>q̂</i> = log(<i>p*</i>/<i>p</i>) plus noise, in place of the trained pad head.</div>
+  <div class="pd-grid">
+    <div class="pd-view"><canvas id="pdCanvas" aria-label="Pads per frame"></canvas></div>
+    <div class="pd-side">
+      <label class="ctl"><span class="ctl-l">re-crops: <i>K</i> = <b id="pdKv">1</b></span><input type="range" id="pdK" min="0" max="4" value="1"></label>
+      <label class="ctl"><span class="ctl-l">pad-head noise: σ = <b id="pdNv">0.10</b></span><input type="range" id="pdN" min="0" max="50" value="10"></label>
+      <div class="row"><button type="button" class="btn" id="pdRe">New noise</button></div>
+      <table class="nums" id="pdNums"></table>
+    </div>
+  </div>
+  <p class="note">Our toy: <i>p*</i> here counts every surface point of the creature, hidden legs too, so a box at <i>p*</i> never clips. Because <i>p*</i> keeps a two-voxel margin, a pad a little below it may still hold the whole creature; a frame is red only when points really fall outside. A pad far above <i>p*</i> wastes cells. The max with 1.07 is the floor of Eq. 4.</p>
+</section>
+
+<section>
+  <h2>One transformer for every frame</h2>
+  <p>A single 1.34B-parameter structure transformer (30 blocks of width 1536) denoises all frames together. Each frame is 4,096 latent tokens (16<sup>3</sup>) plus its box token, and every voxel token adds the image feature of its own frame's pixel in every block. The blocks alternate: frame-wise attention inside one frame, as in the pretrained model, then <b>global attention over all frames</b> (15 of the 30 blocks). Global attention is how the back of the object, seen late in the clip, reaches the early frames, and how the box tokens compare scales.</p>
+  <p>Global attention has a catch. The pretrained model's 3D rotary position embedding (RoPE) gives tokens at the same voxel in different frames the same phase, so attention cannot tell the frames apart. Helix4D's T-RoPE fixes that by rotating a band of rotary pairs by an angle that grows with the frame index, which builds in an <b>order</b>.</p>
+  <p>Mosaic4D's <b>H-RoPE</b> marks which tokens share an image and nothing else. Each head has 128 dimensions in 64 rotary pairs; 16 of them form a frame band (the five lowest-frequency pairs of each axis plus the one spare pair). Frame <i>t</i> rotates band pair <i>k</i> by 0 or π, following row <i>h<sub>t</sub></i> of the 16 × 16 Sylvester–Hadamard matrix, drawn in random order. Two Hadamard rows agree on exactly 8 of 16 entries. For a query and key with the same content, the band adds +16 to the attention logit inside one frame and 8 − 8 = 0 between any two different frames: a same-image signal with no notion of order or distance.</p>
+</section>
+
+<section id="rope" class="figure wide" aria-label="Frame codes and their attention bias">
+  <div class="fig-head"><span class="fig-no">Figure 5</span> Left: the 16 × 16 Sylvester–Hadamard matrix; the two picked rows are outlined and the columns where they agree are marked. Right: the bias <i>β<sub>mn</sub></i> that the 16-pair band adds between frames <i>m</i> and <i>n</i> (Eq. S3, query and key with equal unit content), for three choices of frame code. <b>Shuffle</b> redraws the code order, as the sampler does at every step.</div>
+  <div class="rp-grid">
+    <div class="rp-view"><canvas id="rpHad" aria-label="Hadamard matrix"></canvas></div>
+    <div class="rp-view"><canvas id="rpBeta" aria-label="Attention bias matrix"></canvas></div>
+    <div class="rp-side">
+      <div class="ctl"><span class="ctl-l">frame code</span><div class="seg" id="rpKind"></div></div>
+      <label class="ctl"><span class="ctl-l">images in the sample: <b id="rpTv">16</b></span><input type="range" id="rpT" min="2" max="20" value="16"></label>
+      <div class="row"><button type="button" class="btn" id="rpShuf">Shuffle</button></div>
+      <p class="sig" id="rpSay"></p>
+    </div>
+  </div>
+  <p class="note">Above 16 images there are no more orthogonal ±1 codes of length 16. The paper then allows quarter turns and takes 8 bases of 16 codes (128 codes) that overlap by 0 inside a basis and by 4 of 16 across bases; its 20-image training samples draw from these. The paper does not list the phase patterns; ours come from our own search over quadratic forms mod 4, and the page's tests check every overlap.</p>
+</section>
+
+<section>
+  <h2>Why no order is a feature</h2>
+  <p>An order-free code means the same model handles a video, a set of unposed photos, and a rigid object seen from several views, because all three are just "several images of one thing". That let the authors add <b>Rigid HQ</b>, 15k high-quality static Objaverse-XL objects given synthetic rigid motion, to the roughly 10k animated objects (9,705 after filtering). Animated assets are few and often low quality; the static ones teach shape.</p>
+  <p>On video alone T-RoPE and H-RoPE are on par. With Rigid HQ added, H-RoPE gives the best temporal alignment and the best multi-view result (Table 2: M4DB multi-view F1 0.691 against 0.675 for T-RoPE), and with no frame code at all the frames drift. It also makes long clips simple: windows of at most 16 frames share 4 anchor frames spread over the clip, the anchors are just more images in every window, and the per-window scales chain through them. Cost grows linearly with clip length; the paper shows clips of 96 and 240 frames.</p>
+</section>
+
+<section>
+  <h2>The pipeline</h2>
+  <ol class="stages" id="stages"></ol>
+  <p>The shape and texture stages window their global attention for memory; the paper finds full global attention matters most in the structure stage, which settles depth and scale. Sampling uses 25 steps with classifier-free guidance 3. The structure generator was fine-tuned for 50k iterations on four NVIDIA GH200 GPUs.</p>
+</section>
+
+<figure class="paper-fig" id="compare">
+  <img src="artwork/fig4-compare.jpg" width="1462" height="1016" alt="Normal-shaded meshes from Mosaic4D and five other 4D generators for three inputs: a wind-up toy dog, a pop-up castle book and a lotus clock, each at two time steps." loading="lazy">
+  <figcaption><span class="fig-no">Figure 6</span> Two time steps of three clips, seen from the input view. Mosaic4D keeps thin, separate parts: the dog's wind-up key, the castle spires, the clock inside the petals. <span class="credit">Figure 4 of Borth and Nießner, arXiv:2612.18685, <a data-link="ccby">CC BY 4.0</a>; cropped, caption ours. The input images were made with image generators, as the paper's LLM usage statement says.</span></figcaption>
+</figure>
+
+<section>
+  <h2>Results</h2>
+  <p>Two benchmarks, 128 animated objects each, 16 frames at 512<sup>2</sup>. <b>ActionBench</b> is the existing one, with simple motion and a static camera. <b>Mosaic4DBench</b> (M4DB) is new: 128 high-quality rigged objects from TexVerse, chosen from a pool of 18.8k across 13 categories, with more deformation and more movement, rendered from a static camera and from one that orbits 180° in steps of 12°. Every method gets the same 16 masked frames.</p>
+</section>
+
+<section id="bench" class="figure wide" aria-label="Table 1 as bars">
+  <div class="fig-head"><span class="fig-no">Figure 7</span> Table 1 of the paper as bars. Pick a benchmark and a metric; the best value is marked. <span class="c-ray">Mosaic4D</span>, <span class="c-4d">4D generators</span>, <span class="c-3d">per-frame 3D generators</span>; ◆ marks methods that keep one mesh topology for the clip.</div>
+  <div class="row wrap"><div class="seg" id="bnBench"></div><div class="seg" id="bnMetric"></div></div>
+  <p class="sig" id="bnAbout"></p>
+  <div class="bars" id="bnBars"></div>
+  <p class="note">Numbers from Table 1. CD-4D keeps the first frame's alignment for the whole clip, so it punishes drift as well as shape; on the orbiting split the camera rotation is undone first.</p>
+</section>
+
+<section>
+  <h2>Reading the numbers</h2>
+  <ul>
+    <li><b>Drift is where the gap is.</b> On M4DB static, Mosaic4D's CD-4D is 0.088 against 0.133 for the next best (SS4D) and 0.285 for per-frame Pixal3D, its own base model run frame by frame.</li>
+    <li><b>The orbit helps only Mosaic4D.</b> Under the orbiting camera its F1 rises from 0.656 to 0.681 (0.631 to 0.637 with a fixed topology); the F1 of every other method drops. Seeing more sides of the object is information only if the frames can share it.</li>
+    <li><b>The box is the main lever.</b> In Table 3, on objects that move at least half their size, the sequence box has CD-4D 0.586 and the ray-anchored box with the scale head 0.309, close to the ground-truth oracle at 0.300. A per-frame cube with the same scale head stays at 0.404, because its scale is not tied to depth.</li>
+    <li><b>Both halves count.</b> Table S1 trains four otherwise identical models for 10k steps. On M4DB orbit, CD-4D goes 0.205 (cross-attention, per frame), 0.187 (cross-attention, joint), 0.183 (ray-anchored, per frame), 0.173 (ray-anchored, joint).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>One topology, and whole scenes</h2>
+  <p>The per-frame meshes are <b>topology-free</b>: each frame is its own mesh, so parts can split, merge and deform freely. When an animator needs one mesh that moves, the meshes' placement on the rays makes that cheap: a 2D tracker's tracks lift onto every frame's mesh with one ray cast each, and one source mesh is deformed through the clip with a track term, a point-to-plane data term and a weak prior from a learned deformation network (Eq. 10). On M4DB static the fit tracks visible points to 5.22 px end-point error with 76.4% of points within 8 px, against 7.79 px and 66.2% for ActionMesh's deformation alone (Table 5).</p>
+  <p>Because every object is generated in its own camera-anchored box, a <b>4D scene</b> is just composition. SAM 3 segments the moving objects, an image editor completes the parts hidden by occluders (four crops in one 2 × 2 grid per edit, so the completion agrees across frames), GenRecon builds the static room, Mosaic4D generates each object, and VGGT-Ω fits each object's one free scale to the scene.</p>
+</section>
+
+<figure class="paper-fig" id="scenes">
+  <img src="artwork/fig6-scenes.jpg" width="1462" height="931" alt="Two generated 4D scenes at three time steps: a robot arm and boxes in a workshop, and a person, a car and a small robot in a garage, with textured close-ups and surface normals." loading="lazy">
+  <figcaption><span class="fig-no">Figure 8</span> 4D scenes from single videos: input frames on the left, the composed scene at three times, with textured close-ups and surface normals. <span class="credit">Figure 6 of Borth and Nießner, arXiv:2612.18685, <a data-link="ccby">CC BY 4.0</a>; cropped, caption ours.</span></figcaption>
+</figure>
+
+<section>
+  <h2>Limits</h2>
+  <ul>
+    <li>On real video it depends on three other models: object masks, a focal-length estimate (the median of per-frame MoGe-2 estimates) and an image editor for occluded parts. A part hidden by an occluder stays missing unless the editor fills it in.</li>
+    <li>Scale is relative. The method places every frame correctly up to one global scale; a scene needs an outside depth model to fix it.</li>
+    <li>The fixed-topology fit can fail where no track reaches the surface, such as the back of an object, and cannot represent parts that split or merge.</li>
+    <li>Objects are generated one at a time, so a hand and the box it carries do not inform each other. The authors name joint scene generation as the next step.</li>
+    <li>Training data is small for 4D: about 10k animated objects, plus 15k static ones with synthetic rigid motion.</li>
+    <li>No code or weights yet. On 14 December 2026 the repository held a README and a teaser image ("Code coming soon"), so nothing on this page was run against the real model.</li>
+  </ul>
+</section>
+
+<section class="credits">
+  <h2>Source</h2>
+  <p>Robin Borth and Matthias Nießner, "Mosaic4D: Ray-Anchored 4D Mesh Generation", Technical University of Munich, <a data-link="arxiv">arXiv:2612.18685v1</a>, 11 December 2026, with its supplement. <a data-link="site">Project page</a>, <a data-link="video">video</a>, <a data-link="repo">repository</a>. The paper is licensed <a data-link="ccby">CC BY 4.0</a>: Figures 1, 6 and 8 are crops of its Figures 1, 4 and 6, with our captions. All numbers are from its tables and text. The article text, Figures 2 to 5 and 7, the flatland creature, the noisy stand-ins for the trained heads and the H-RoPE phase patterns are our own; the toys show the geometry of the method and are not the model.</p>
+</section>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
