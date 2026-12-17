@@ -1,0 +1,103 @@
+/* ============================================================================
+   Proxima-1  ·  stylesheet
+   ----------------------------------------------------------------------------
+   A reading column and five wide lab figures. Type from lib/sci.css (loaded
+   after this file). Colours match COL in main.js.
+     grep -n 'FIGURE'   frame and controls    grep -n 'ROOM'  Figure 1
+     grep -n 'CUP'      Figure 2              grep -n 'PUSH'  Figure 3
+     grep -n 'FLOOD'    Figure 4              grep -n 'EXPORT' Figure 5
+     grep -n 'PHONE'    one column            grep -n 'pr-saver' saver mode
+   ========================================================================== */
+:root{--bg:#07090c;--bg2:#0e1218;--ink:#d8dee6;--dim:#8692a0;--line:rgba(150,180,210,0.12);--line-b:rgba(150,180,210,0.24);
+  --mv:#5fe0c8;--su:#f0b04a;--fx:#7fb2ff;--ex:#ff7a7a;--pc:#b49cff}
+[hidden]{display:none!important}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);overflow-x:hidden}
+body{font-family:var(--sci-sans);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;line-height:1.65}
+a{color:#9fd3ff}
+main{max-width:1120px;margin:0 auto;padding:40px 24px 80px}
+html.in-frame main{padding-top:24px}
+.paper{max-width:760px;margin:0 auto 28px}
+.kicker{font-size:0.78rem;color:var(--dim)}
+h1{font-family:var(--sci-serif);font-weight:400;font-size:2.3rem;line-height:1.15;color:#f0f3f6;margin:6px 0 4px}
+.sub{font-family:var(--sci-serif);font-style:italic;font-size:1.15rem;color:#c9d2db}
+.byline{font-size:0.82rem;color:var(--dim);margin-top:10px}
+.links{font-size:0.82rem;margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 14px}
+section{max-width:760px;margin:0 auto 34px}
+section p,section li{font-size:0.95rem;color:#c4ccd5;margin:10px 0}
+section ul{padding-left:20px}
+h2{font-family:var(--sci-serif);font-weight:400;font-size:1.45rem;color:#eef2f4;margin:10px 0 6px;padding-top:18px;border-top:1px solid var(--line)}
+b{color:var(--ink);font-weight:600}
+code{font-family:var(--sci-mono);font-size:0.86em;color:#e6d7c3}
+.c-mv{color:var(--mv)} .c-su{color:var(--su)} .c-fx{color:var(--fx)} .c-ex{color:var(--ex)} .c-pc{color:var(--pc)}
+table.cmp{border-collapse:collapse;width:100%;font-size:0.86rem;margin:12px 0}
+table.cmp th,table.cmp td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);color:#c4ccd5}
+table.cmp th{color:var(--dim);font-weight:500;font-size:0.76rem}
+table.cmp td:first-child{color:#eef2f4;white-space:nowrap}
+
+/* FIGURE */
+section.figure{max-width:1120px;padding:16px;border:1px solid var(--line-b);border-radius:12px;background:#090c10}
+.fig-head{font-size:0.86rem;color:#c4ccd5;margin-bottom:12px}
+.fig-no{font-family:var(--sci-serif);font-weight:600;color:#eef2f4;margin-right:4px}
+.ctl{display:flex;flex-direction:column;gap:4px;margin:0 0 12px}
+.ctl-l{font-size:0.74rem;color:var(--dim)}
+.ctl-l b{color:var(--ink);font-family:var(--sci-mono);font-weight:500}
+input[type=range]{width:100%;accent-color:var(--mv)}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button,.btn{font:inherit;font-size:0.78rem;color:#c4ccd5;background:#111720;border:1px solid var(--line-b);border-radius:6px;padding:5px 10px;cursor:pointer;text-align:left}
+.seg button.on{background:rgba(95,224,200,0.14);border-color:var(--mv);color:#eef2f4}
+.btn:hover,.seg button:hover{border-color:#5d7088}
+.row{display:flex;gap:8px;margin:0 0 12px}
+.row.wrap{flex-wrap:wrap;gap:8px 12px}
+.chk{font-size:0.78rem;color:#c4ccd5;display:flex;align-items:center;gap:6px;cursor:pointer}
+table.nums{border-collapse:collapse;font-size:0.78rem;width:100%}
+table.nums td{padding:3px 0;border-bottom:1px solid var(--line);color:#c4ccd5}
+table.nums td:last-child{text-align:right;font-family:var(--sci-mono);color:#eef2f4}
+.note{font-size:0.8rem!important;color:var(--dim)!important;margin:12px auto 0!important;max-width:900px}
+.sig{font-size:0.9rem!important;color:#c4ccd5}
+canvas{display:block;width:100%;height:100%;border-radius:8px;background:#06080b;touch-action:none}
+#cpCanvas{touch-action:manipulation}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font:inherit;font-size:0.74rem;border-radius:999px;padding:3px 10px;cursor:pointer;background:#0e131a;border:1px solid var(--line-b);color:#c4ccd5}
+.chip.r-movable{border-color:var(--mv);color:var(--mv)} .chip.r-support{border-color:var(--su);color:var(--su)}
+.chip.r-fixed{border-color:var(--fx);color:var(--fx)} .chip.r-excluded{border-color:var(--ex);color:var(--ex);text-decoration:line-through}
+
+/* ROOM */
+.rm-grid{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:16px}
+.rm-view{height:430px;border:1px solid var(--line);border-radius:8px}
+
+/* CUP */
+.cp-grid{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:16px}
+.cp-view{height:400px;border:1px solid var(--line);border-radius:8px}
+
+/* PUSH */
+.ps-grid{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:16px}
+.ps-view{height:340px;border:1px solid var(--line);border-radius:8px}
+
+/* FLOOD */
+.fl-grid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:16px}
+.fl-view{height:460px;border:1px solid var(--line);border-radius:8px}
+
+/* EXPORT */
+.ex-grid{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px}
+pre.code{font-family:var(--sci-mono);font-size:0.7rem;line-height:1.45;color:#cfd8e2;background:#06080b;border:1px solid var(--line);border-radius:8px;padding:10px 12px;height:380px;overflow:auto;white-space:pre}
+
+/* PHONE */
+@media (max-width:820px){
+  main{padding:24px 14px 60px}
+  h1{font-size:1.9rem}
+  .rm-grid,.cp-grid,.ps-grid,.fl-grid,.ex-grid{grid-template-columns:1fr}
+  .rm-view{height:320px} .cp-view{height:330px} .ps-view{height:280px} .fl-view{height:300px}
+  pre.code{height:300px}
+  table.cmp td:first-child{white-space:normal}
+}
+
+/* pr-saver: Figure 4's canvas alone at full window */
+html.pr-saver,html.pr-saver body{overflow:hidden;background:#06080b}
+html.pr-saver main>*{visibility:hidden}
+html.pr-saver #flood{visibility:visible;position:fixed;inset:0;max-width:none;margin:0;padding:0;border:0;border-radius:0;background:#06080b;z-index:10}
+html.pr-saver #flood>*:not(.fl-grid){display:none}
+html.pr-saver .fl-grid{display:block;height:100%}
+html.pr-saver .fl-side{display:none}
+html.pr-saver .fl-view{height:100vh;border:0}
+html.pr-saver #flCanvas{border-radius:0}

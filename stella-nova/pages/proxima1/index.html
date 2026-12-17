@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Proxima-1 — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   Proxima-1  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   An explainer, with five playable physics toys, on SpAItial's "Proxima-1"
+   release (SpAItial team, 16 December 2026): a phone scan becomes a metric
+   3D world whose objects carry mass, colliders and a role, and is checked
+   under gravity. The source is a company blog post and a docs page, both all
+   rights reserved, with no paper or code linked. We use its facts and
+   numbers only, in our words; no image, text or code is copied. The toys,
+   the engine and all page code are our own and are not the company's model.
+     data.js       facts and numbers the text quotes, and where they came from
+     physics2d.js  our 2D rigid-body engine (polygons, compounds, friction)
+     scene.js      room, armchair colliders, push test
+     flood.js      the ball flood
+     exports.js    our MJCF and URDF writer for the room
+     main.js       the five labs, the stage walk-through, the saver hook
+
+   HEAD LOAD ORDER
+     gpu-guard, wishlist, stats-beacon (the site order), style.css,
+     lib/sci.css.
+
+   GREP MAP
+     grep -n 'id="stagesBox"'  the six stages, clickable
+     grep -n 'id="room"'       Figure 1, the room and its four roles
+     grep -n 'id="cup"'        Figure 2, convex colliders for an armchair
+     grep -n 'id="push"'       Figure 3, a guessed mass against the true one
+     grep -n 'id="flood"'      Figure 4, the ball flood (the saver canvas)
+     grep -n 'id="exp"'        Figure 5, the room as MJCF and URDF
+     grep -n '<section'        the article sections
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<meta name="description" content="What SpAItial's Proxima-1 does (a phone scan becomes separate objects with mass, convex colliders and roles, checked under gravity) and five live physics toys: a room with four roles, convex colliders, a wrong mass guess, a flood of 3,000 balls, and the scene as MJCF and URDF.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+<main>
+<header class="paper">
+  <div class="kicker">Research · Machine Learning · model explainer with physics toys</div>
+  <h1>Proxima-1</h1>
+  <p class="sub">A phone scan of a room becomes a world you can shake: every object its own mesh, with a mass, a set of convex collision shapes and a role, and a physics check before it is handed over.</p>
+  <p class="byline" id="byline"></p>
+  <p class="links" id="links"></p>
+</header>
+
+<section>
+  <h2>What it is</h2>
+  <p>Most 3D scans of a room are good to look at and useless to push. A splat or a single mesh of the whole space has no separate chair in it: nothing to pick up, nothing to knock over. <b>Proxima-1</b>, from the company SpAItial, is a model that turns a handheld phone video into a metric-scale 3D world in which the <b>individual objects can be simulated</b>.</p>
+  <p>The release post gives no paper, no code and no accuracy table, so this page explains what the model is said to produce, and then lets you play with the ideas behind each output on small physics toys we wrote ourselves. They are toys of the ideas, not the model: nothing here runs Proxima-1.</p>
+  <table class="cmp">
+    <tr><th>model</th><th>what a scan gives you</th></tr>
+    <tbody id="outputs"></tbody>
+  </table>
+</section>
+
+<section id="stagesBox" aria-label="The six stages">
+  <h2>Six stages, as described</h2>
+  <p>The documentation lists what happens to a scan. Pick a stage; where one of our toys shows the idea, there is a link.</p>
+  <div class="seg" id="stageSeg"></div>
+  <p class="sig" id="stageSays"></p>
+  <p class="sig" id="stageLab"></p>
+</section>
+
+<section>
+  <h2>Separate bodies, and a role for each</h2>
+  <p>The first two stages are perception: pick the movable things (furniture, objects on a table) out of the static architecture, rebuild each as its own textured mesh, and fill in the floor, wall or countertop that the object was hiding. Without that fill, lifting a vase would leave a hole in the table.</p>
+  <p>Then every body gets a <b>role</b>. Movable bodies are rigid and have mass. Supports and fixed bodies do not move; the difference is intent, a support being something other things are meant to rest on, a fixed body something that is simply in the way. Excluded bodies get no physics, for things the scan did not capture well. Walls, floor and ceiling are always fixed.</p>
+</section>
+
+<section id="room" class="figure wide" aria-label="A room with four object roles">
+  <div class="fig-head"><span class="fig-no">Figure 1</span> A toy room with one item per role. <span class="c-mv">Movable</span> things are rigid bodies, <span class="c-su">support</span> and <span class="c-fx">fixed</span> things are pinned, <span class="c-ex">excluded</span> things vanish from the physics. Drag any movable object, or switch to <b>roles</b> and click an object (or its chip) to cycle its role: make the table excluded and watch the books fall. <b>Shake room</b> adds a sideways pulse, as an earthquake would. <b>Run the check</b> copies the room and runs it for 5 seconds without drawing.</div>
+  <div class="rm-grid">
+    <div class="rm-view"><canvas id="rmCanvas" aria-label="Side view of a room with a table, books, a mug, a ball, an armchair, a fridge and crates"></canvas></div>
+    <div class="rm-side">
+      <div class="ctl"><span class="ctl-l">click or drag on the canvas</span><div class="seg" id="rmMode"></div></div>
+      <div class="ctl"><span class="ctl-l">playback speed</span><div class="seg" id="rmSpeed"></div></div>
+      <label class="ctl"><span class="ctl-l">gravity: <b id="rmGv">9.81</b> m/s²</span><input type="range" id="rmG" min="0" max="20" step="0.01" value="9.81"></label>
+      <label class="ctl"><span class="ctl-l">friction × <b id="rmFv">1.00</b></span><input type="range" id="rmF" min="0" max="2" step="0.05" value="1"></label>
+      <div class="row wrap"><label class="chk"><input type="checkbox" id="rmCol"> colliders</label><label class="chk"><input type="checkbox" id="rmLab" checked> labels</label></div>
+      <div class="row wrap"><button type="button" class="btn" id="rmShake">Shake room</button><button type="button" class="btn" id="rmCheck">Run the check</button><button type="button" class="btn" id="rmReset">Reset</button><button type="button" class="btn" id="rmNew">New layout</button></div>
+      <table class="nums" id="rmNums"></table>
+    </div>
+  </div>
+  <div class="chips" id="rmItems"></div>
+  <p class="note">Our toy: a 2D side view, polygons only (the ball is a 14-sided polygon), our own solver. Real scenes are 3D with meshes, and the real check is run by the product on its own scene. What it shows: how roles change outcomes, and what a settle check can and cannot catch (it tells you the room came to rest, not that the masses are right).</p>
+</section>
+
+<section>
+  <h2>Colliders: convex pieces, not the mesh</h2>
+  <p>A physics engine collides <b>convex</b> shapes quickly and robustly. A chair is not convex: it has a seat you can sit in. So each object gets a set of convex collision shapes that together cover it. The release post shows a wooden armchair with 32 of them, and 15 kg of estimated mass.</p>
+  <p>The trade is the usual one. A single convex hull of the chair is cheap but fills the seat, so a thing dropped on the chair never reaches the cushion. Many pieces follow the shape but cost more to simulate. How the real model picks its pieces is not described; our toy uses the simplest rule that shows the trade.</p>
+</section>
+
+<section id="cup" class="figure wide" aria-label="Convex pieces for an armchair">
+  <div class="fig-head"><span class="fig-no">Figure 2</span> A side view of an armchair on a 12 × 10 grid of cells. The rule: split the cells until the convex hull of each group is no bigger than the group by more than a tolerance. Move <b>tolerance</b> and watch the number of <span class="c-pc">collider pieces</span>, the <b>overshoot</b> (collider area over true area) and where dropped balls end up. Click the canvas to drop a ball, or rain twelve.</div>
+  <div class="cp-grid">
+    <div class="cp-view"><canvas id="cpCanvas" aria-label="Armchair with convex collider pieces and falling balls"></canvas></div>
+    <div class="cp-side">
+      <label class="ctl"><span class="ctl-l">tolerance: <b id="cpTv">0.15</b> (0 = exact pieces, large = one hull)</span><input type="range" id="cpT" min="0" max="6" step="1" value="2"></label>
+      <div class="row wrap"><button type="button" class="btn" id="cpRain">Rain 12 balls</button><button type="button" class="btn" id="cpClear">Clear balls</button></div>
+      <table class="nums" id="cpNums"></table>
+    </div>
+  </div>
+  <p class="note">Our toy: the chair is a pixel profile and the rule is a plain recursive split, so we get 11 pieces at best, not 32, and the size of the real model's decomposition is not ours to claim. It shows the trade: pieces against overshoot against a ball that can really sit in the seat.</p>
+</section>
+
+<section>
+  <h2>Mass from how it looks</h2>
+  <p>Mass is not in a photograph. Proxima-1 estimates each object's material and mass from its appearance and its real-world scale, which is why the scene is metric. That estimate decides how a thing responds when pushed: a heavy thing barely moves when hit, a light one flies. The post reports no error figures for these estimates, so whether they are good is something the reader cannot tell from it.</p>
+  <p>Our Figure 3 makes the stakes concrete. A 40 kg puck hits a block and the block slides until friction stops it. One lane has the true mass, one a guess you set. The slide distance is a one-line physics result (momentum in the impact, then Coulomb friction), and it is very sensitive to the guess.</p>
+</section>
+
+<section id="push" class="figure wide" aria-label="Wrong mass against true mass">
+  <div class="fig-head"><span class="fig-no">Figure 3</span> The same puck, at the same speed, hits two copies of one block. Top lane: the true mass. Bottom lane: the mass <span class="c-pc">guessed</span> by a scale factor. The dashed marks are the closed-form prediction, v<sub>b</sub> = (1 + e)·m<sub>p</sub>/(m<sub>p</sub> + m<sub>b</sub>)·v<sub>0</sub> and d = v<sub>b</sub>² / (2·μ·g).</div>
+  <div class="ps-grid">
+    <div class="ps-view"><canvas id="psCanvas" aria-label="Two lanes in which a puck hits a block and the block slides"></canvas></div>
+    <div class="ps-side">
+      <div class="ctl"><span class="ctl-l">material of the block</span><div class="seg" id="psMat"></div></div>
+      <label class="ctl"><span class="ctl-l">guessed mass × <b id="psGv">1.00</b></span><input type="range" id="psG" min="-20" max="20" value="0"></label>
+      <label class="ctl"><span class="ctl-l">puck speed: <b id="psVv">3.0</b> m/s</span><input type="range" id="psV" min="20" max="50" value="30"></label>
+      <div class="row"><button type="button" class="btn" id="psGo">Launch again</button></div>
+      <table class="nums" id="psNums"></table>
+    </div>
+  </div>
+  <p class="note">Our toy: a rigid box on a floor, one impact, our solver. What it shows: how an error in mass becomes an error in motion, so it belongs in any check that is more than "does it settle". It does not show how well the real model guesses mass.</p>
+</section>
+
+<section>
+  <h2>Scale: a flood of balls</h2>
+  <p>The post's demo for scale is a flood of 3,000 balls poured into a scene, which says the physics scene is meant to be stepped in earnest and not just posed. Our Figure 4 pours as many in a 12 × 5 m room with pegs and two ramps: you can tilt gravity and sweep the cursor through them. The readout shows what that costs a plain browser tab on a plain solver.</p>
+</section>
+
+<section id="flood" class="figure wide" aria-label="A flood of balls">
+  <div class="fig-head"><span class="fig-no">Figure 4</span> Up to 3,000 balls, one solver. <b>Flood</b> pours until the count you set is reached. Tilt gravity, change the bounce and friction, and drag on the canvas to push balls with a paddle. The colour of a ball is its speed: <span class="c-pc">teal</span> at rest, warm when fast.</div>
+  <div class="fl-grid">
+    <div class="fl-view"><canvas id="flCanvas" aria-label="A room full of coloured balls with pegs and ramps"></canvas></div>
+    <div class="fl-side">
+      <label class="ctl"><span class="ctl-l">balls to pour: <b id="flNv">3000</b></span><input type="range" id="flN" min="100" max="3000" step="100" value="3000"></label>
+      <label class="ctl"><span class="ctl-l">gravity tilt: <b id="flGv">0</b>°</span><input type="range" id="flG" min="-60" max="60" step="1" value="0"></label>
+      <label class="ctl"><span class="ctl-l">bounce: <b id="flBv">0.30</b></span><input type="range" id="flB" min="0" max="0.8" step="0.05" value="0.3"></label>
+      <label class="ctl"><span class="ctl-l">friction: <b id="flMv">0.30</b></span><input type="range" id="flM" min="0" max="0.8" step="0.05" value="0.3"></label>
+      <div class="row wrap"><button type="button" class="btn" id="flGo">Flood</button><button type="button" class="btn" id="flClear">Clear</button><button type="button" class="btn" id="flPause">Pause</button></div>
+      <table class="nums" id="flNums"></table>
+    </div>
+  </div>
+  <p class="note">Our toy: circles in 2D with a position push-out and impulse solver on a hash grid. Real 3D rigid bodies with convex colliders cost far more per object; the point is the order of magnitude and the feel, not a benchmark of anything SpAItial built.</p>
+</section>
+
+<section>
+  <h2>Export for free: one scene, four formats</h2>
+  <p>The same scene is built once, in one shared metric frame, and written out for the tools that robotics and simulation people use. The post lists four: a MuJoCo scene (compatible with MuJoCo 3 and 4) with a free joint and colliders per movable body; an Isaac Sim OpenUSD stage with PhysX rigid bodies; URDF files with mass and inertia tensors plus the room layout; and a segmented GLB, the room shell and one file per object.</p>
+  <p>The two text formats are public and small enough to read, so Figure 5 writes our toy room in both. Change a role in Figure 1 and the text here changes with it: an excluded object disappears, a fixed one loses its joint (MJCF) or its inertia (URDF).</p>
+</section>
+
+<section id="exp" class="figure wide" aria-label="The toy room as MJCF and URDF">
+  <div class="fig-head"><span class="fig-no">Figure 5</span> Our writer's output for the Figure 1 room, as it stands now. Each 2D polygon is extruded by its item's depth, each convex piece is a mesh geom, mass is split by area.</div>
+  <div class="ex-grid">
+    <div class="ex-side">
+      <div class="ctl"><span class="ctl-l">format</span><div class="seg" id="exFmt"></div></div>
+      <div class="row wrap"><button type="button" class="btn" id="exNow">Refresh now</button><button type="button" class="btn" id="exCopy">Copy</button></div>
+      <table class="nums" id="exNums"></table>
+    </div>
+    <pre class="code" id="exText" tabindex="0"></pre>
+  </div>
+  <p class="note">Our own writer of two public formats; the extrusion and the bounding-box inertia terms are our simplification, and we have not loaded the output into MuJoCo or any ROS tool. SpAItial's exporter and its files are not shown here.</p>
+</section>
+
+<section>
+  <h2>The robot test</h2>
+  <p>The post's argument for why this matters is training data for robots. The team trained <code>pi0.5</code> controllers (a LoRA fine-tune of the OpenPI model) on camera streams rendered from Proxima-1 scenes, with tabletop distractors and no synthetic grasp shortcuts, and compared them with pretrained baselines on two robots, TidyBot and the Unitree G1. The post shows demonstrations but gives no success rates, so the size of any gain is not stated.</p>
+</section>
+
+<section>
+  <h2>What we can and cannot say</h2>
+  <ul>
+    <li><b>No numbers on quality.</b> The post's figures are examples (15 kg, 32 colliders, 3,000 balls), not measurements of accuracy. There is no error on mass, no collider-fit metric and no robot success rate.</li>
+    <li><b>The check is narrow.</b> A 5-second settle test finds a scene that explodes or collapses. It does not find a chair that is twice as heavy as it should be (Figure 3).</li>
+    <li><b>Capture matters.</b> The docs ask you to film movable objects from several sides, leave gaps between touching things, keep people and pets still, and hold the light constant. Objects pressed together can be merged into one, and things that move during the scan can come out doubled or blurred.</li>
+    <li><b>Not every world.</b> Preparing an existing world for simulation is not available for worlds made from text, an image or a panorama.</li>
+    <li><b>Closed.</b> There is no paper or code to check against, so this page reports claims, and our toys are not evidence about the model.</li>
+  </ul>
+</section>
+
+<section class="credits">
+  <h2>Source</h2>
+  <p>The SpAItial Team, <a data-link="blog">"Proxima-1 release"</a>, 16 December 2026, and the product documentation page <a data-link="docs">docs.spaitial.ai/create/proxima-1</a>, both read on 16 December 2026. Both are © 2026 SpAItial Ltd, all rights reserved, with no open licence stated, and neither links a paper or a repository. We took facts and numbers only, in our own words: the six stages, the four roles, the four export formats, the three model outputs, the capture advice, the 15 kg and 32 colliders of the example armchair, the 3,000-ball scene, the 5-second check, and the robot test setup. No image, text or code from them is on this page.</p>
+  <p>Ours: the article text, the 2D physics engine, the room, the armchair profile and its splitting rule, the push test, the ball flood and the MJCF and URDF writer (formats of <a data-link="mujoco">MuJoCo</a> and <a data-link="urdf">ROS</a>). The toys show the ideas behind each output and are not the model, and nobody has tested them against it.</p>
+</section>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
