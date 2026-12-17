@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Ariadne — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   Ariadne  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   A research explainer on "Ariadne: Discrete Tokenization for the Physical
+   Sciences on Arbitrary Domains" (Lingsch, Mousavi, De Lorenzis, Mishra,
+   ETH Zurich, arXiv:2612.19893v1, 12 December 2026). The paper is
+   CC BY-NC-SA 4.0, so this page copies no figure and no text: the numbers
+   are facts in data.js, the article and every lab are our own. The code
+   and weights are MIT; nothing of them is used here.
+     data.js      the facts and numbers the text quotes
+     engine.js    our 2D toy tokenizer: field, points, quadtree, codebook,
+                  encode, blend (Eq. 2), optimized tokens
+     geometry.js  our 2D toy of a shape as a signed distance
+     main.js      Figures 2-9 and the saver hook
+
+   HEAD LOAD ORDER
+     gpu-guard, wishlist, stats-beacon (the site order), style.css,
+     lib/sci.css.
+
+   GREP MAP
+     grep -n 'id="patches"'   Figure 2, patches and the two graphs
+     grep -n 'id="token"'     Figure 3, one patch, one token
+     grep -n 'id="decode"'    Figure 4, hard tiles vs blending
+     grep -n 'id="optimize"'  Figure 5, optimized tokens
+     grep -n 'id="shape"'     Figure 6, geometry as a signed distance
+     grep -n 'id="bench"'     Figures 7-9, the paper's numbers
+     grep -n '<section'       the article sections
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<meta name="description" content="How Ariadne turns physics fields on any mesh, surface or point cloud into 23-bit tokens from one shared vocabulary: adaptive patches, graph encoders, a morphology code and an amplitude level, neural-field patches blended as a partition of unity, and shapes stored as signed distances. With live labs you can poke.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+<main>
+<header class="paper">
+  <div class="kicker">Research · Machine Learning · paper explainer</div>
+  <h1>Ariadne</h1>
+  <p class="sub">One vocabulary for physics data on any shape: cut the field into patches that follow the points, turn each patch into a 23-bit word, and read the words back as a smooth field you can sample anywhere.</p>
+  <p class="byline" id="byline"></p>
+  <p class="links" id="links"></p>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <p>Language models read text as tokens: numbers from a fixed vocabulary. Image and video generators do the same with picture tokens. A tokenizer is two things at once: a <b>lossy compressor</b> with an exact number of bits per token, and the <b>alphabet</b> that a later model learns to speak.</p>
+  <p>Ariadne is a tokenizer for scientific simulation data. Its input can be a regular grid, an unstructured mesh, values on a car's surface, a cloud of points in the air around a wing, or the shape of an object itself. Whatever the input, the output is a list of 23-bit tokens from one shared vocabulary of 8,192 shapes × 1,024 levels, made by <b>one set of 14.3M weights</b> trained jointly on 22 field datasets and 3 shape datasets.</p>
+  <p>Its predecessor, <a data-link="phaedra">Phaedra</a> (same group), did this for regular grids with a convolutional network. Real engineering data rarely lives on a grid: meshes are refined at walls and shocks, and point density can change by orders of magnitude. Ariadne replaces the convolutions with graph networks and an adaptive tree of patches. The name follows the myth: Ariadne is Phaedra's sister, whose thread led out of the labyrinth.</p>
+</section>
+
+<section>
+  <h2>Why not one network per sample?</h2>
+  <p>The usual neural way to compress a field off the grid is an <b>implicit neural representation</b> (INR), such as SIREN: train a small network until it reproduces one sample. It is accurate, but every sample needs its own training run (seconds for a small 2D field, hours for a big 3D one), and the result is a file of weights, not a representation that another model can read.</p>
+  <p>A tokenizer encodes in one forward pass, and all samples share one vocabulary. The paper's question is whether that convenience costs accuracy. The answer, below, is "a little, and it can be bought back".</p>
+</section>
+
+<section>
+  <h2>Patches that follow the points</h2>
+  <p>A sample is a set of points with one or more values at each. Ariadne cuts it into <b>patches</b> and makes one token per patch. On a grid a patch is a fixed block (4 × 4 pixels on a 128 × 128 grid). Everywhere else the patches are the leaves of an adaptive <b>quadtree</b> (2D) or <b>octree</b> (3D): any square holding more than <i>n</i><sub>max</sub> points splits into four. Where the solver put more points (walls, shocks, steep gradients) there are more, smaller patches, and so more tokens. The number of tokens grows with the sample, whether it has thousands of points or hundreds of millions.</p>
+  <p>Each point gets local coordinates <i>u</i> = (<i>p</i> − <i>c<sub>P</sub></i>) / <i>h<sub>P</sub></i> in [−1, 1], from the patch centre and half-size, so a patch looks the same to the network whatever its size.</p>
+</section>
+
+<section id="patches" class="figure wide" aria-label="Adaptive patches and the two encoder graphs">
+  <div class="fig-head"><span class="fig-no">Figure 2</span> A made-up density field around an airfoil in supersonic flow, sampled the way a solver would: dense at the wall and along the bow shock, sparse far away. Grey squares are the patches. <b>Click a patch</b>: its points and the <span class="c-patch">all-pairs graph inside it</span> (the intra-patch encoder), the dashed <span class="c-patch">1.5× support</span> it will decode onto, and the <span class="c-nbr">12 nearest patches</span> it exchanges messages with (the inter-patch encoder).</div>
+  <div class="lab-grid">
+    <div class="lab-view tall"><canvas id="pcCanvas" aria-label="Points, patches and graphs"></canvas></div>
+    <div class="lab-side">
+      <div class="ctl"><span class="ctl-l">data</span><div class="seg col" id="pcKind"></div></div>
+      <div class="ctl"><span class="ctl-l">most points per patch, <i>n</i><sub>max</sub></span><div class="seg" id="pcN"></div></div>
+      <table class="nums" id="pcNums"></table>
+    </div>
+  </div>
+  <p class="note">Our toy, in 2D: the field, the airfoil sampling and the point counts are ours. Ariadne trains with <i>n</i><sub>max</sub> of 16, 32 and 64; the paper finds the error falls as the number of tokens to a power between −0.27 and −0.64 on 17 of its 18 point datasets. Compression here counts the field values against 32-bit floats and leaves out the coordinates, as the paper does.</p>
+</section>
+
+<section>
+  <h2>The encoder: shape apart from size</h2>
+  <p>Before anything is learned, each patch is normalized by its own mean and spread:</p>
+  <p class="eq"><i>μ<sub>P</sub></i> = mean<sub><i>j</i>∈<i>P</i></sub> <i>y<sub>j</sub></i>, &nbsp; <i>σ<sub>P</sub></i> = ( mean<sub><i>j</i>∈<i>P</i></sub> (<i>y<sub>j</sub></i> − <i>μ<sub>P</sub></i>)² + <i>ε</i>² )<sup>½</sup>, &nbsp; <i>r<sub>j</sub></i> = (<i>y<sub>j</sub></i> − <i>μ<sub>P</sub></i>) / <i>σ<sub>P</sub></i> &nbsp;&nbsp;<span class="eqn">(Eq. 1)</span></p>
+  <p>That separates <b>what the patch looks like</b> (a front, a ramp, a bump) from <b>how high and how strong</b> it is. Physics data is heavy-tailed: the same shock shape turns up at very different amplitudes, so a vocabulary of shapes can be shared across equations.</p>
+  <p>A graph network with three message-passing layers runs over all pairs of points in the patch and pools them into one vector, joined with <i>μ<sub>P</sub></i> and log <i>σ<sub>P</sub></i>. A second graph network lets each patch read its 12 nearest patches (their vectors, sizes, point counts and offsets) and adds what it learns. Fields of different datasets are first brought to a common scale by a fixed per-dataset affine map, with an extra asinh squash for very heavy tails.</p>
+</section>
+
+<section>
+  <h2>23 bits per patch</h2>
+  <p>A small network maps the patch vector to nine numbers. One is the <b>amplitude</b>, rounded to one of 1,024 levels (10 bits). The other eight are the <b>morphology</b>: a direction in 8 dimensions, snapped to whichever of 8,192 learned unit vectors it points closest to (largest cosine similarity, 13 bits). Ten plus thirteen is one 23-bit token. Phaedra used a fixed grid of values (finite scalar quantization) for the morphology; Ariadne's learned codebook is 8% more accurate at the same 23 bits.</p>
+</section>
+
+<section id="token" class="figure wide" aria-label="One patch becomes one token">
+  <div class="fig-head"><span class="fig-no">Figure 3</span> The selected patch of Figure 2, close up. Rings: the true values at its points. Background: what its token decodes to, over the whole 1.5× support. Right: our toy codebook of 256 shapes; the <span class="c-patch">chosen code</span> and the <span class="c-opt">next seven by cosine</span> are outlined. <b>Click any shape</b> to force it onto this patch and watch Figures 4 and 5 react.</div>
+  <div class="tk-grid">
+    <div class="lab-view sq"><canvas id="tkPatch" aria-label="The selected patch and its decoded field"></canvas></div>
+    <div class="lab-view sq"><canvas id="tkBook" aria-label="The toy codebook of shapes"></canvas></div>
+    <div class="lab-side">
+      <div class="bits" id="tkBits" aria-label="The token bits"></div>
+      <div class="bits-key"><span class="b-amp">level, 10 bits</span> <span class="b-morph">shape, 8 bits</span> <span class="b-scale">scale, 5 bits</span></div>
+      <table class="nums" id="tkNums"></table>
+      <div class="row"><button type="button" class="btn" id="tkReset">Re-encode all patches</button></div>
+    </div>
+  </div>
+  <p class="note">Our toy, not the model: in place of the learned networks, each code is a hand-made shape (64 ramps, 128 fronts, 32 curved fronts, 16 bumps, 16 bowls), the encoder picks the shape with the largest cosine to the patch values and fits the level and the scale by weighted least squares over the support. Ariadne's decoder reads the level and the scale out of the whole token with a learned network; our toy spends 8 of the 13 morphology bits on the shape and 5 on the scale.</p>
+</section>
+
+<section>
+  <h2>Decoding: a field you can query anywhere</h2>
+  <p>The decoder does not return a list of points. It returns a <b>function</b>. First a graph network with four layers updates every token from its neighbours. Then one shared neural field, steered by the token (FiLM: the token scales and shifts the hidden features of each layer), takes a position <i>u</i> in the patch and returns the normalized value there. The position is first expanded into sines and cosines, from one to 32 periods across the patch, so that the field can make sharp fronts. A small network reads the level and scale back from the token: <i>f<sub>P</sub></i>(<i>u</i>) = <i>m<sub>P</sub></i> + e<sup><i>s<sub>P</sub></i></sup> <i>g<sub>P</sub></i>(<i>u</i>).</p>
+  <p>Rounding to tokens loses information, and if each patch were decoded alone the result would show the patch grid as seams. So each patch is evaluated on a support <b>1.5 times its size</b>, and overlapping patches are blended as a <b>partition of unity</b>, the same device as in the partition-of-unity finite element method:</p>
+  <p class="eq"><i>ŷ</i>(<i>p</i>) = Σ<sub><i>P</i></sub> <i>w<sub>P</sub></i>(<i>p</i>) <i>f<sub>P</sub></i>(<i>u<sub>P</sub></i>(<i>p</i>)) / Σ<sub><i>P</i></sub> <i>w<sub>P</sub></i>(<i>p</i>), &nbsp; <i>w<sub>P</sub></i> = Π<sub><i>i</i></sub> <i>b</i>(<i>u<sub>P,i</sub></i> / 1.5), &nbsp; <i>b</i>(<i>t</i>) = max(1 − <i>t</i>², 0)² &nbsp;&nbsp;<span class="eqn">(Eq. 2)</span></p>
+  <p>The bump <i>b</i> reaches zero with zero slope at the edge of the support, so every weight, and with it the decoded field, is continuous across patch borders.</p>
+</section>
+
+<section id="decode" class="figure wide" aria-label="Hard tiles against partition-of-unity blending">
+  <div class="fig-head"><span class="fig-no">Figure 4</span> The whole sample decoded from its tokens. <b>Hard tiles</b> evaluates each pixel with its own patch only; <b>blended</b> uses Eq. 2. Below: a slice along the dashed line through the selected patch: the <span class="c-patch">weight φ<sub>k</sub></span> of each patch (top; they sum to one), each patch's own field <i>f<sub>k</sub></i> where it has support (middle), and the blended <span class="c-nbr">ŷ</span> against the truth (dashed) and the nearby data points (bottom). Click the field to move the slice.</div>
+  <div class="dc-grid">
+    <div class="lab-view tall"><canvas id="dcField" aria-label="The decoded field"></canvas></div>
+    <div class="lab-side">
+      <div class="ctl"><span class="ctl-l">show</span><div class="seg col" id="dcMode"></div></div>
+      <table class="nums" id="dcNums"></table>
+      <div class="lab-view slice"><canvas id="dcSlice" aria-label="Slice through the selected patch"></canvas></div>
+    </div>
+  </div>
+  <p class="note">In our toy the blended error is only a little lower than the hard tiles, but the seams in the picture go away. In Ariadne the step that matters most is the inter-patch decoder: without its messages between tokens the error rises by 47 to 54% on every dataset (Figure 9).</p>
+</section>
+
+<section>
+  <h2>Better tokens for the same bits</h2>
+  <p>The encoder picks every token in one pass. That is fast, but nothing says those are the tokens the decoder would like best: the gap is called the <b>amortization gap</b>. Since only the tokens are stored, they can be chosen per sample instead, through the frozen decoder. Ariadne starts from the encoder's tokens, runs gradient descent on the reconstruction error with each morphology a soft mix of nearby codes that hardens into one code, then makes a last pass that tries the nearest codes of each patch and keeps a change only if the error drops. The file is still one 23-bit token per patch.</p>
+  <p>The result is the most surprising finding of the paper. Optimized tokens reach 0.61 of the encoder's error over all field datasets, and on one 2D test sample more than 90% of the tokens change. Skipping quantization altogether (keeping the encoder's continuous numbers) only gets to 0.86. So the decoder and the vocabulary can do much better than the encoder asks of them: <b>the encoder, not the rounding, is the main source of error</b>.</p>
+</section>
+
+<section id="optimize" class="figure wide" aria-label="Optimized tokens through the frozen decoder">
+  <div class="fig-head"><span class="fig-no">Figure 5</span> Our version of the discrete pass. Each sweep visits every patch and tries its 8 best codes by cosine, the neighbouring scale steps and small level steps, and keeps a change only if the <b>blended</b> error on the points that patch touches drops. The encoder fitted each patch on its own; the sweep fits them together. Left: the <span class="c-opt">changed patches</span>. Right: the error after each sweep.</div>
+  <div class="op-grid">
+    <div class="lab-view sq"><canvas id="opMap" aria-label="Changed patches"></canvas></div>
+    <div class="lab-view sq"><canvas id="opChart" aria-label="Error per sweep"></canvas></div>
+    <div class="lab-side">
+      <div class="row"><button type="button" class="btn" id="opRun">Optimize: 5 sweeps</button><button type="button" class="btn" id="opReset">Reset</button></div>
+      <table class="nums" id="opNums"></table>
+    </div>
+  </div>
+  <p class="note">Our toy has no gradient step, only the discrete sweep. As in the paper, the sweep can only lower the error and it ends up changing most tokens. That our ratio lands near the paper's 0.61 is chance: the toy is not tuned to it. Change <i>n</i><sub>max</sub> in Figure 2 to try other rates.</p>
+</section>
+
+<section>
+  <h2>A shape is a field too</h2>
+  <p>Storing one point's coordinates in single precision costs 96 bits, far more than the tokens of its fields. So Ariadne stores the geometry itself as a field: the <b>signed distance</b> to the surface, positive outside. It builds the octree over the surface points, samples the signed distance on a 3 × 3 × 3 lattice in each leaf, divides it by the leaf size (so that a flat plane gives the same values in a leaf of any size) and tokenizes it with the same weights as any other field. The surface comes back as the zero level set of the decoded field.</p>
+  <p>On randomly rotated test shapes from CAD models, 3D-printing designs and scanned objects, a shape costs 2.3 to 2.6 bits per surface point, octree included, and the decoded surface lies on average 0.094 to 0.111 point spacings from the truth. The MPEG point-cloud standard G-PCC has 3.3 times that error at the same bits, Google's Draco 8.9 times, and a learned codec (SparsePCGC) 3.3 times.</p>
+</section>
+
+<section id="shape" class="figure wide" aria-label="A shape stored as a signed distance">
+  <div class="fig-head"><span class="fig-no">Figure 6</span> A made-up plate with a boss, a slot and three holes. White dots: points sampled on its outline. Grey squares: the quadtree over those points, one token per leaf, each token holding a 3 × 3 lattice of signed distances divided by the leaf size. The coloured line is the decoded outline, the zero level set of the blended field, <span class="c-nbr">green on the truth</span>, turning <span class="bugc">red</span> at two point spacings away.</div>
+  <div class="lab-grid">
+    <div class="lab-view tall"><canvas id="shCanvas" aria-label="Decoded outline of the plate"></canvas></div>
+    <div class="lab-side">
+      <div class="ctl"><span class="ctl-l">most points per leaf, <i>n</i><sub>max</sub></span><div class="seg" id="shN"></div></div>
+      <div class="ctl"><span class="ctl-l">show</span><div class="seg col" id="shLat"></div></div>
+      <table class="nums" id="shNums"></table>
+    </div>
+  </div>
+  <p class="note">Our toy in 2D, with the same hand-made codebook as Figure 3, so its errors are larger than the paper's. The tree is counted at 4 bits per split, and compression is against two 32-bit coordinates per point. Leaves with few points cost more bits per point but follow the corners; big leaves are cheap and round the corners off.</p>
+</section>
+
+<section>
+  <h2>What the paper measured</h2>
+  <p>The test set is 29 PDE datasets in five kinds (2D grids, 3D grids, 2D meshes and point clouds, 3D surfaces, 3D volume point clouds), 7 of them held out of training entirely, plus the shapes. All comparisons use the same number of tokens and at least as many bits. The baselines: Phaedra on the grids; SP, a transformer tokenizer built from the encoder and decoder layers of UPT and AROMA with the same quantizer, data and budget; and SIREN and NeurComp fitted to each sample, with their weights stored in Ariadne's bits.</p>
+</section>
+
+<section id="bench" class="figure wide" aria-label="The paper's results as bars">
+  <div class="fig-head"><span class="fig-no">Figure 7</span> Table 1 of the paper as bars: relative L1 error (%, lower is better) per dataset, with Ariadne's compression against single precision. ◂ marks the best in the row.</div>
+  <div class="ctl"><span class="ctl-l">data type</span><div class="seg" id="bnGroup"></div></div>
+  <div class="ctl"><span class="ctl-l">compare</span><div class="seg" id="bnSide"></div></div>
+  <div class="key" id="bnKey"></div>
+  <div class="bars" id="bnBars"></div>
+  <p class="note" id="bnFoot"></p>
+  <p class="note">Footer numbers: error relative to Ariadne in geometric mean over all datasets, and median encoding time per sample in 2D and 3D. Phaedra and NeurComp run on grids only.</p>
+
+  <div class="fig-head sub-fig"><span class="fig-no">Figure 8</span> Shapes: mean distance of the decoded surface from the truth, in median point spacings (lower is better), every codec at Ariadne's bits per point.</div>
+  <div class="ctl"><div class="seg" id="geoSet"></div></div>
+  <p class="sig" id="geoAbout"></p>
+  <div class="bars" id="geoBars"></div>
+
+  <div class="fig-head sub-fig"><span class="fig-no">Figure 9</span> Left: each ablation's error relative to a control trained the same way (geometric mean over 28 field datasets; below 1 is better). Right: the frozen decoder fed four kinds of latent, relative to the encoder's tokens.</div>
+  <div class="ab-grid">
+    <div class="bars" id="abBars"></div>
+    <div class="bars" id="ltBars"></div>
+  </div>
+</section>
+
+<section>
+  <h2>Reading the numbers</h2>
+  <ul>
+    <li><b>One model beats the specialists.</b> Even on grids, Phaedra's home ground, Ariadne is more accurate on 9 of 11 datasets. Against the transformer tokenizer SP it wins on 26 of 29, and SP has 1.7 times its error in geometric mean.</li>
+    <li><b>Per-sample fitting is a dial, not a different method.</b> Fine-tuning on a dataset for 10,000 steps lowers the error by 17%. SIREN fitted to each sample then has 0.85 of the fine-tuned error, but encodes 20× to 8,000× slower. Ariadne's optimized tokens beat SIREN on 19 of 29 datasets and are still 17× faster in 2D and 1.1× in 3D.</li>
+    <li><b>Which wins follows the spectrum.</b> On shocks, instabilities, turbulence and waves Ariadne is more accurate than SIREN (on RiemannCurved, the 3D grids, the acoustic disk and the NACA 2412 airfoil, SIREN has 5.8 times its error). On smooth fields and on surfaces sampled finely into thin boundary layers, SIREN wins. A single global function struggles to spend parameters on a small sharp feature; a tree of patches does it by splitting.</li>
+    <li><b>Width matters most, the inter-patch decoder next.</b> A quarter-width model (1.1M parameters instead of 14.3M) doubles the error. Taking out the messages between tokens in the decoder costs 47 to 54% on every dataset; the inter-patch encoder adds 5%. Naively widening the small intra-patch encoder (0.1M parameters) makes things worse.</li>
+    <li><b>Grids are different.</b> On grids, a model without quantization has half the error; on meshes, surfaces and volumes only 4 to 16% less. Rounding to tokens hurts most where the data is regular.</li>
+    <li><b>Tokens beat raw numbers at the same rate.</b> The encoder's nine continuous numbers are more accurate than its token, but take 12.5 times the bits in single precision and 6.3 in half. Every way the authors tried of compressing those numbers down to the token's size did worse than the token.</li>
+    <li><b>Geometry is cheap to add.</b> Training on fields and shapes together raises the field error by 2.9% on the training sets and not at all on the held-out ones. Storing both a car's surface field and its geometry as tokens uses 21 to 25 times less memory than single precision.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Why tokens</h2>
+  <p>Compression is the measured result, but the point of a shared, finite vocabulary is what can be built on it. Grids, meshes, surfaces, point clouds and shapes all become sentences in one language, so a single sequence model could learn across solvers and resolutions, with the same machinery as a language model: predict the next token, or all tokens of the next time step. It also splits the error of a learned simulator in two: how well the tokens represent a field, and how well the dynamics are learned on top. Training such a processor on Ariadne's tokens is the authors' next step; this paper does not do it.</p>
+</section>
+
+<section>
+  <h2>Limits</h2>
+  <ul>
+    <li>The encoder is the weak part. Optimized tokens show the decoder can do much better, but making the encoder bigger did not help, and the space of designs is too large to search blindly.</li>
+    <li>Patches follow point density, which is only a proxy for where the field is complex. Splitting by gradient, or patches that are not squares and cubes, may do better. On grids the patch size is fixed.</li>
+    <li>The largest errors are on crash surfaces (plastic strain with heavy tails), pump surfaces, and random 262,144-point subsets of the biggest CFD samples (up to 240 million points); whole samples of those score better.</li>
+    <li>On shapes the error is highest at sharp corners and thin walls.</li>
+    <li>Held-out data still needs a small calibration split for the per-dataset scaling.</li>
+    <li>Training took about 66 hours on one RTX 4090 for 300,000 steps. Nothing on this page runs the real model: the labs are our own toys of its geometry.</li>
+  </ul>
+</section>
+
+<section class="credits">
+  <h2>Source</h2>
+  <p>Levi Lingsch, Sepehr Mousavi, Laura De Lorenzis and Siddhartha Mishra, "Ariadne: Discrete Tokenization for the Physical Sciences on Arbitrary Domains", ETH Zurich, <a data-link="arxiv">arXiv:2612.19893v1</a>, 12 December 2026. <a data-link="repo">Code and trained weights</a> (MIT). The paper is licensed <a data-link="ccbyncsa">CC BY-NC-SA 4.0</a>: this page reproduces none of its figures or text. The numbers are facts from its tables and text; the article, the made-up airfoil field and plate, the hand-made codebook and all figures are our own. The toys show the structure of the method (patches, normalization, nearest-code rounding, partition-of-unity blending, optimized tokens, signed distances), not the trained networks.</p>
+</section>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
