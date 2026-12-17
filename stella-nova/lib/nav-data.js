@@ -303,6 +303,7 @@ w.SN_NAV = [
       ["facet-head-model", "FACET Head Model", "NEW"],
       ["scene-anything", "SceneAnything", "NEW"],
       ["mosaic4d", "Mosaic4D", "NEW"],
+      ["ariadne", "Ariadne", "NEW"],
       ["cnn-explainer", "CNN Explainer", "NEW"]
     ] }
   ] }
@@ -380,7 +381,8 @@ w.SN_NAV = [
       ["joints", "Joint Simulation", "3D"],
       ["legged-rl", "Legged Robot Gym", "NEW"],
       ["bhl-playground", "Berkeley Humanoid Lite Playground", "NEW"],
-      ["bhl-explained", "How Berkeley Humanoid Lite Works", "NEW"]
+      ["bhl-explained", "How Berkeley Humanoid Lite Works", "NEW"],
+      ["proxima1", "Proxima-1", "NEW"]
     ] },
     { h: "Actuators", p: [
       ["harmonic-drive", "Harmonic & Cycloidal Drives", "3D"],
