@@ -287,7 +287,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `facet-head-model` | FACET Head Model | Research > Machine Learning | NEW | Cut a head model into regions and get more out of a few hundred scans. |  | shown | hook, tier 3, default | yes |
 | `scene-anything` | SceneAnything | Research > Machine Learning | NEW | NVIDIA agents turn one video into an editable Blender scene; live level-of-detail and blind-judge labs. |  | shown | hook, tier 3, default | yes |
 | `mosaic4d` | Mosaic4D | Research > Machine Learning | NEW | Video to a mesh per frame: one tight box per frame on its camera rays; box, pad, scale and H-RoPE labs. |  | shown | hook, tier 3, default | yes |
-| `ariadne` | Ariadne | Research > Machine Learning | NEW | Physics fields on any mesh as 23-bit tokens: patch, token, blending, token sweep and shape labs. |  | shown | no | no |
+| `ariadne` | Ariadne | Research > Machine Learning | NEW | Physics fields on any mesh as 23-bit tokens: patch, token, blending, token sweep and shape labs. |  | shown | no | yes |
 | `cnn-explainer` | CNN Explainer | Research > Machine Learning | NEW | A real convolutional network sorts a photo in your browser. Watch every kernel, ReLU, pool and softmax step. |  | shown | hook, tier 3, default | yes |
 
 ### Machines
@@ -341,7 +341,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `legged-rl` | Legged Robot Gym | Robotics > Simulation | NEW | Walking robot policies in MuJoCo, in your browser. |  | shown | hook, tier 4, default | yes |
 | `bhl-playground` | Berkeley Humanoid Lite Playground | Robotics > Simulation | NEW | Drive the open-source Berkeley Humanoid Lite with its own trained walking policy. |  | shown | hook, tier 4, default | yes |
 | `bhl-explained` | How Berkeley Humanoid Lite Works | Robotics > Simulation | NEW | A 3D-printed humanoid under $5,000: printed cycloidal actuators, a CAN bus and a learned walk. |  | shown | hook, tier 3, default | yes |
-| `proxima1` | Proxima-1 | Robotics > Simulation | NEW | Phone video to a simulation-ready room: object roles, convex colliders, mass, a 3,000-ball flood and MJCF export labs. |  | shown | no | no |
+| `proxima1` | Proxima-1 | Robotics > Simulation | NEW | Phone video to a simulation-ready room: object roles, convex colliders, mass, a 3,000-ball flood and MJCF export labs. |  | shown | no | yes |
 | `harmonic-drive` | Harmonic & Cycloidal Drives | Robotics > Actuators | 3D | The reducers inside robot joints: a flexing strain wave gear and a cycloidal drive. |  | shown | hook, tier 3, default | yes |
 | `ball-screw` | Ball Screw & Lead Screw | Robotics > Actuators | 3D | Lead screw against ball screw: travel, balls, efficiency. |  | shown | hook, tier 3, default | yes |
 | `soft-bodies` | Soft Bodies | Soft Bodies & Cloth > Soft Bodies | 3D | Squash and throw tetrahedral soft bunnies (XPBD). | Ten Minute Physics #10 by Matthias Müller (MIT) | shown | hook, tier 3, default | yes |
