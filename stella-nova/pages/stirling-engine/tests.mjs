@@ -9,8 +9,11 @@
 //    cycle ....... positive work at 90°, less work at the ends of the range,
 //                  efficiency = Carnot (exact in the Schmidt model)
 //    processes ... the crank meets the four processes in the Stirling order
+//    gas field ... flow.js holds the model's mass in each space over a turn,
+//                  and its flow between spaces has the model's sign
 // ============================================================================
 import { makeEngine, sliderCrank, D, TC, PHASE_MIN, PHASE_MAX } from './engine.js';
+import { makeLayout, layout, muAt, locate, density, flux, tagSpeed } from './flow.js';
 
 let pass = 0, fail = 0;
 const ok = (c, name, info = '') => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
@@ -68,6 +71,58 @@ for (const id of ['gamma', 'beta']) {
   // mass fractions sum to one
   const gs = E.gas(E.kin(1, 90 * D), 650), m = gs.S.reduce((a, q) => a + q.m, 0);
   ok(Math.abs(m - 1) < 1e-12, 'gas masses sum to one', m.toFixed(12));
+}
+// ── the gas field (flow.js) ────────────────────────────────────────────────
+for (const id of ['gamma', 'beta']) {
+  const E = makeEngine(id);
+  console.log(`\n── ${E.g.name}: gas field ──`);
+  const A = makeLayout(), B = makeLayout(), at = { j: 0, s: 0 }, to = { j: 0, s: 0 };
+  const N = 320, CELLS = 32, dth = 0.5 * D;
+  let massErr = 0, tagErr = 0, trip = 0, badFace = 0, badTag = 0, badReadout = 0, faces = 0, moved = 0;
+  for (const al of [60, 90, 120]) for (const Th of [400, 650, 900]) for (let t = 0; t < 360; t += 3) {
+    const ga = E.gas(E.kin(t * D, al * D), Th), gb = E.gas(E.kin(t * D + dth, al * D), Th);
+    layout(ga, Th, TC, A); layout(gb, Th, TC, B);
+    // mass in each space = density summed over the cells of its sheet
+    const count = new Array(A.n).fill(0);
+    for (let i = 0; i < N; i++) count[locate(A, (i + 0.5) / N, at).j]++;
+    for (let j = 0; j < A.n; j++) {
+      let m = 0;
+      for (let c = 0; c < CELLS; c++) m += density(A, j, (c + 0.5) / CELLS) / CELLS;
+      massErr = Math.max(massErr, Math.abs(m - ga.S[j].m) / ga.S[j].m);
+      tagErr = Math.max(tagErr, Math.abs(count[j] - N * ga.S[j].m));
+      const mu = muAt(A, j, 0.37); locate(A, mu, at);
+      trip = Math.max(trip, at.j === j ? Math.abs(at.s - 0.37) : 1);
+    }
+    // each face between spaces: flux has the sign of the mass the model
+    // moves from the hot side to the cold side
+    let ha = 0, hb = 0;
+    for (let j = 1; j < A.n; j++) {
+      ha += ga.S[j - 1].m; hb += gb.S[j - 1].m;
+      const model = ha - hb;
+      if (Math.abs(model) < 1e-7) continue;
+      faces++;
+      if (Math.sign(flux(A, B, j, 0, 1)) !== Math.sign(model)) badFace++;
+    }
+    // main.js readout: hot-side mass rising means "cold -> hot" (flux < 0)
+    const dmh = gb.mh - ga.mh, hotFaces = A.kind.indexOf('r');
+    if (Math.abs(dmh) > 1e-6 && Math.sign(flux(A, B, hotFaces, 0, 1)) !== -Math.sign(dmh)) badReadout++;
+    // a tagged parcel moves the way the field says
+    for (let i = 0; i < 40; i++) {
+      const mu = (i + 0.5) / 40;
+      locate(A, mu, at); locate(B, mu, to);
+      const v = tagSpeed(A, B, at.j, at.s, 1);
+      const d = to.j === at.j ? to.s - at.s : to.j - at.j;
+      if (Math.abs(d) < 1e-6 || Math.abs(v) < 1e-6) continue;
+      moved++;
+      if (Math.sign(v) !== Math.sign(d)) badTag++;
+    }
+  }
+  ok(massErr < 1e-3, 'field mass per space matches E.gas()', `max relative error ${massErr.toExponential(1)}`);
+  ok(tagErr <= 1, 'tracers per space match the mass', `max error ${tagErr.toFixed(2)} of ${N} tracers`);
+  ok(trip < 1e-9, 'place -> mass tag -> place', `max error ${trip.toExponential(1)}`);
+  ok(faces > 0 && badFace === 0, 'flow between spaces has the model sign', `${badFace} wrong of ${faces}`);
+  ok(badReadout === 0, 'field agrees with the gas flow readout', `${badReadout} wrong`);
+  ok(moved > 0 && badTag === 0, 'no parcel moves against the field', `${badTag} wrong of ${moved}`);
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;
