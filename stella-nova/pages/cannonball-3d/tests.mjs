@@ -17,6 +17,8 @@
 //  determinism    one seed, one scene, one result
 //  hash           every control round-trips through the share link
 //  saver          the saver plan: no back-to-back repeats, 6-12 s cuts
+//  model          the muzzle of the three.js model is the muzzle of sim.js;
+//                 recoil, flash and smoke start and end
 //  page           main.js boots under the DOM stub (no WebGL: the stage
 //                 runs without a renderer), autoplays, rebuilds on a new
 //                 scene, and the saver cuts with TeX plates and no code
@@ -134,6 +136,25 @@ const inside = (S, b) => Number.isFinite(b.x + b.y + b.z + b.vx + b.vy + b.vz) &
   runRaf(40);
   const n0 = P.S.balls.length, f0 = P.S.frame;
   ok(P.kit.playing && f0 > 0 && n0 > 0 && !P.stage.gl, 'page: boots without WebGL, builds a random scene and autoplays', `${n0} balls, ${f0} frames, seed ${P.kit.seed}`);
+  runRaf(300);
+  ok(P.kit.state.start === 'cannon' && P.kit.state.cannon && P.cannon.group.visible && P.S.shots > 0, 'page: the first view has the cannon start and fires', `${P.S.shots} shots in ${P.S.t.toFixed(1)} s`);
+  {
+    const THREE = globalThis.THREE, W = new THREE.Vector3();
+    let err = 0;
+    for (const [yaw, pitch] of [[0, 0.75], [0.25, 0.9], [-0.2, 0.6]]) {
+      P.cannon.pose(SIM.cannonPose(P.S), yaw, pitch, 0); P.cannon.group.updateMatrixWorld(true);
+      P.cannon.muzzle.getWorldPosition(W);
+      const p = SIM.muzzleAt(P.S, yaw, pitch).point;
+      err = Math.max(err, Math.hypot(W.x - p[0], W.y - p[1], W.z - p[2]));
+    }
+    ok(err < 1e-6, 'model: the muzzle of the mesh is the muzzle of sim.js', `max ${err.toExponential(1)} m`);
+    const fx = P.fx;
+    fx.clear(); fx.fire({ point: [0, 1, 0], axis: [0, 0, 1] });
+    const start = fx.flash.visible && fx.light.intensity > 0 && fx.kick === 0 && fx.puffs.some(q => q.s.visible);
+    fx.tick(0.05); const mid = fx.kick;
+    for (let k = 0; k < 200; k++) fx.tick(1 / 60);
+    ok(start && mid > 0.9 && fx.kick === 0 && !fx.flash.visible && fx.light.intensity === 0 && !fx.puffs.some(q => q.s.visible), 'model: flash, recoil and smoke start on a shot and end', `kick at 0.05 s ${mid.toFixed(2)}`);
+  }
   const seed0 = P.kit.seed; P.kit.newScene(); runRaf(5);
   ok(P.kit.seed !== seed0 && P.S.frame < f0, 'page: a new scene rebuilds the sim');
   const labels = [];

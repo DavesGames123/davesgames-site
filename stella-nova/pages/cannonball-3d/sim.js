@@ -185,7 +185,7 @@ function step(S, dt) {
 // ---- the cannon ----------------------------------------------------------------
 // The cannon sits at one end of the box and fires along +z with a spread.
 // (x, y, z) is the trunnion point: the barrel turns about it.
-export function cannonPose(S) { return { x: 0, y: PIVOT_Y, z: -S.P.hz + 0.55, pitch: AIM_PITCH }; }
+export function cannonPose(S) { return { x: 0, y: PIVOT_Y, z: -S.P.hz + 0.75, pitch: AIM_PITCH }; }
 // The unit barrel axis of a yaw and pitch, and the centre of the muzzle face.
 export function muzzleAt(S, yaw, pitch) {
   const c = cannonPose(S), axis = [Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw)];

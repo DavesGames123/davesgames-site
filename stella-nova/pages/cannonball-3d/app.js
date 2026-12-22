@@ -11,7 +11,7 @@
 //  builds a new scene; any other key is a live set. The loop steps the sim
 //  at 60 Hz (kit.speed scales it) and draws with the shared three.js stage
 //  (widgets/sim-kit/stage3d.js): instanced balls, the box, bumpers,
-//  crates, the cannon and trails.
+//  crates, the cannon (model, recoil, flash, smoke: cannon.js) and trails.
 //
 //  Credit: Ten Minute Physics #02 by Matthias Müller (MIT); the credit bar
 //  (widgets/ten-minute-physics/kit.js TMP.page) is set by main.js.
@@ -26,6 +26,7 @@
 // ============================================================================
 import * as SIM from './sim.js';
 import * as SC from './scene.js';
+import { buildCannon, createShotFx } from './cannon.js';
 import { mount, isPhone, core as K } from '../../widgets/sim-kit/ui.js';
 import { createStage } from '../../widgets/sim-kit/stage3d.js';
 import { installSaver } from './saver.js';
@@ -57,7 +58,8 @@ export function start(o = {}) {
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), SCL = new THREE.Vector3(), C = new THREE.Color(), WHITE = new THREE.Color(1, 1, 1);
   let palette = [], spin = [];
 
-  let box = null, obs = [], cannon = null, tip = null, shown = 0;
+  let box = null, obs = [], cannon = null, shown = 0, drawn = null, manual = false;
+  const fx = createShotFx(THREE, { phone: PHONE }); root.add(fx.group);
   const trails = [];
   const TRAIL_N = PHONE ? 4 : 8, TRAIL_L = 90;
   function makeBox() {
@@ -81,24 +83,20 @@ export function start(o = {}) {
     }
   }
   function makeCannon() {
-    if (cannon) { root.remove(cannon); cannon.traverse(x => x.geometry && x.geometry.dispose()); }
-    const t = K.themeById(kit.state.theme), c = SIM.cannonPose(S);
-    cannon = new THREE.Group();
-    const mat = stage.material(K.mixHex(t.wall, '#30343c', 0.7), 'metal');
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.16, 24), mat); base.position.y = 0.08;
-    // the barrel lies along +z of a node at the trunnions; syncCannon aims it
-    tip = new THREE.Group(); tip.position.y = c.y; tip.rotation.order = 'YXZ';
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(SIM.BORE_R + 0.025, SIM.BORE_R + 0.055, SIM.MUZZLE_LEN + 0.14, 24), mat);
-    barrel.rotation.x = Math.PI / 2; barrel.position.z = (SIM.MUZZLE_LEN - 0.14) / 2;
-    const muzzle = new THREE.Mesh(new THREE.TorusGeometry(SIM.BORE_R + 0.015, 0.02, 10, 24), stage.material(t.accent, 'metal'));
-    muzzle.position.z = SIM.MUZZLE_LEN - 0.02;
-    for (const m of [base, barrel, muzzle]) m.castShadow = true;
-    tip.add(barrel, muzzle); cannon.add(base, tip);
-    cannon.position.set(c.x, 0, c.z);
-    cannon.visible = kit.state.cannon;
-    root.add(cannon);
+    if (cannon) { root.remove(cannon.group); cannon.dispose(); }
+    cannon = buildCannon(THREE, stage);
+    root.add(cannon.group);
+    syncCannon(0);
   }
-  function syncCannon() { if (tip) tip.rotation.set(-S.aim.pitch, S.aim.yaw, 0); }
+  // Aim and recoil of the model; a new S.shot starts the flash and smoke.
+  // The Fire button shows the cannon also when the timer is off.
+  function syncCannon(dt) {
+    if (!cannon) return;
+    fx.tick(dt);
+    if (S.shot && S.shot !== drawn) { drawn = S.shot; fx.fire(S.shot); }
+    cannon.group.visible = kit.state.cannon || manual;
+    cannon.pose(SIM.cannonPose(S), S.aim.yaw, S.aim.pitch, fx.kick);
+  }
   function makeTrails() {
     for (const tr of trails) { root.remove(tr.line); tr.line.geometry.dispose(); tr.line.material.dispose(); }
     trails.length = 0;
@@ -125,14 +123,13 @@ export function start(o = {}) {
     SC.applyParams(S, st);
     SIM.buildScene(S, SC.sceneConfig(st), SC.sceneRng(kit.seed));
     spin = S.balls.map(() => new THREE.Quaternion());
-    shown = 0;
+    shown = 0; drawn = null; manual = false; fx.clear();
     stage.shadowBox(Math.max(S.P.hx, S.P.hz) + 1);
     applyLook();
     for (const tr of trails) { tr.n = 0; tr.ball = -1; }
   }
   function applyParams() {
     SC.applyParams(S, kit.state);
-    if (cannon) cannon.visible = kit.state.cannon;
     if (box) box.visible = kit.state.walls;
   }
 
@@ -214,7 +211,8 @@ export function start(o = {}) {
     stage.fit(viewRect());
     stage.tick(dt);
     syncMeshes(moved);
-    syncCannon();
+    // paused: a single step or the Fire button still plays its recoil and smoke
+    syncCannon(kit.playing ? dt * kit.speed : dt);
     shown = S.shots;
     stage.render();
   }
@@ -227,7 +225,7 @@ export function start(o = {}) {
     actions: {
       act(id) {
         const r = K.rng(K.newSeed());
-        if (id === 'fire') { S.rngFire = S.rngFire || r; SIM.fire(S, r); spin.push(new THREE.Quaternion()); }
+        if (id === 'fire') { S.rngFire = S.rngFire || r; SIM.fire(S, r); manual = true; }
         else if (id === 'kick') for (const b of S.balls) { b.vy += 3 + 4 * r(); b.vx += (r() - 0.5) * 3; b.vz += (r() - 0.5) * 3; }
         else if (id === 'add') { const st = kit.state, rad = st.rMin + (st.rMax - st.rMin) * r(); if (S.balls.length < CAP) S.balls.push(SIM.makeBall((r() - 0.5) * S.P.hx, 2 + r(), (r() - 0.5) * S.P.hz, 0, 0, 0, rad, st.density, S.balls.length % 6)); }
         else if (id === 'clear') { S.balls.length = 0; S.held = -1; }
@@ -243,7 +241,13 @@ export function start(o = {}) {
   kit.on('scene', (seed, st, out, group) => { if (!group || Object.keys(out || {}).some(k => SC.REBUILD.has(k))) rebuild(); else { applyParams(); applyLook(); } });
   kit.on('reset', rebuild);
   makeTrails();
-  if (!kit.fromHash) kit.newScene(); else rebuild();
+  // Without a share link, the first view shows the cannon at work: draw seeds
+  // until the random scene has the cannon start. New scene stays fully random.
+  if (!kit.fromHash) {
+    let seed = kit.seed;
+    for (let i = 0; i < 200 && K.randomize(kit.schema, seed, kit.state, { locks: kit.locks, guard: SC.guard }).state.start !== 'cannon'; i++) seed = K.newSeed();
+    kit.newScene(seed);
+  } else rebuild();
 
   if (xrLoop) {
     // VR: the three.js VRButton and the renderer animation loop (it also
@@ -258,7 +262,7 @@ export function start(o = {}) {
   addEventListener('pagehide', () => { kit.playing = false; if (stage.renderer) stage.renderer.setAnimationLoop(null); });
 
   const P = window.__cb = {
-    S, stage, get kit() { return kit; }, rebuild, applyParams, applyLook, hooks, THREE,
+    S, stage, get kit() { return kit; }, get cannon() { return cannon; }, fx, rebuild, applyParams, applyLook, hooks, THREE,
     setBand(b) { saverBand = b; },
   };
   installSaver(P);
