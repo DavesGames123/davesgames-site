@@ -30,37 +30,38 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 //  "export function energy"
 // ============================================================================
 import * as K from '../../widgets/sim-kit/core.js';
+import { housePalette } from '../../widgets/sim-kit/house2d.js';
 
 export const W = 1.3, H = 1.24;
 
 export function makeSchema(PHONE) {
   return { groups: [
     { id: 'chain', label: 'Pendulum', hint: 'Drag a bob to move it; let go to throw it.', controls: [
-      { key: 'links', type: 'range', label: 'Links', min: 1, max: 16, step: 1, value: 3, rebuild: true, random: { dist: 'int', min: 2, max: 9 } },
+      { key: 'links', type: 'range', label: 'Links', min: 1, max: 16, step: 1, value: 3, rebuild: true, random: { dist: 'int', min: 2, max: 5 } },
       { key: 'massMode', type: 'choice', label: 'Masses', value: 'falling', seg: false, options: [{ id: 'equal', label: 'Equal' }, { id: 'falling', label: 'Heavy to light' }, { id: 'rising', label: 'Light to heavy' }, { id: 'random', label: 'Random' }, { id: 'upstream', label: 'Upstream 1, 0.5, 0.3' }], rebuild: true, random: { weights: { equal: 2, falling: 2, rising: 1, random: 2, upstream: 1 } } },
       { key: 'length', type: 'range', label: 'Total length', min: 0.2, max: 0.58, step: 0.01, value: 0.54, unit: 'm', rebuild: true, random: { min: 0.36, max: 0.58 } },
       { key: 'lenVar', type: 'range', label: 'Length spread', min: 0, max: 0.8, step: 0.01, value: 0, rebuild: true, random: { min: 0, max: 0.6 } },
       { key: 'start', type: 'choice', label: 'Start', value: 'upstream', seg: false, options: [{ id: 'upstream', label: 'Upstream (90°, 180°, 180°)' }, { id: 'up', label: 'Nearly upright' }, { id: 'side', label: 'All to the side' }, { id: 'random', label: 'Random angles' }, { id: 'curl', label: 'Curled' }], rebuild: true, random: { weights: { upstream: 1, up: 2, side: 2, random: 3, curl: 2 } } },
-      { key: 'copies', type: 'range', label: 'Copies', min: 1, max: PHONE ? 8 : 16, step: 1, value: 1, phone: 1, rebuild: true, random: { dist: 'int', min: 1, max: PHONE ? 6 : 10 } },
+      { key: 'copies', type: 'range', label: 'Copies', min: 1, max: PHONE ? 8 : 16, step: 1, value: 1, phone: 1, rebuild: true, random: false },
       { key: 'delta', type: 'range', label: 'Copy offset', min: -6, max: -1, step: 0.1, value: -3, rebuild: true, fmt: v => '10^' + v.toFixed(1) + ' rad' },
     ] },
-    { id: 'world', label: 'World', controls: [
+    { id: 'world', label: 'World', open: false, controls: [
       { key: 'g', type: 'range', label: 'Gravity', min: 1, max: 25, step: 0.1, value: 10, unit: 'm/s²', random: { dist: 'normal', mean: 10, sd: 4, min: 3, max: 22 } },
       { key: 'damp', type: 'range', label: 'Damping', min: 0, max: 0.5, step: 0.005, value: 0, unit: '1/s', random: { min: 0, max: 0.08 } },
       { key: 'driveA', type: 'range', label: 'Drive amplitude', min: 0, max: 0.12, step: 0.002, value: 0, unit: 'm', random: { dist: 'normal', mean: 0, sd: 0.02, min: 0, max: 0.08 } },
       { key: 'driveF', type: 'range', label: 'Drive frequency', min: 0.2, max: 4, step: 0.05, value: 1.2, unit: 'Hz' },
       { key: 'timeScale', type: 'range', label: 'Time scale', min: 0.2, max: 1.5, step: 0.05, value: 0.6, random: { min: 0.4, max: 1 } },
     ] },
-    { id: 'look', label: 'Look', controls: [
-      { key: 'colorBy', type: 'choice', label: 'Colour by', value: 'palette', seg: false, options: [{ id: 'palette', label: 'Palette' }, { id: 'speed', label: 'Speed' }, { id: 'copy', label: 'Copy (colour map)' }], random: { weights: { palette: 2, speed: 2, copy: 2 } } },
+    { id: 'look', label: 'Look', open: false, random: false, controls: [
+      { key: 'colorBy', type: 'choice', label: 'Colour by', value: 'palette', seg: false, options: [{ id: 'palette', label: 'Palette' }, { id: 'speed', label: 'Speed' }, { id: 'copy', label: 'Copy (colour map)' }] },
       { key: 'cmap', type: 'cmap', label: 'Colour map', value: 'plasma' },
-      { key: 'trail', type: 'range', label: 'Trail', min: 0, max: 2400, step: 20, value: 1000, random: { min: 300, max: 2000 } },
-      { key: 'trailAll', type: 'toggle', label: 'Trail every bob', value: false, random: { p: 0.3 } },
-      { key: 'rods', type: 'toggle', label: 'Rods', value: true, random: { p: 0.85 } },
-      { key: 'glow', type: 'toggle', label: 'Glow', value: true, random: { p: 0.7 } },
-      { key: 'grid', type: 'toggle', label: 'Grid', value: false, random: { p: 0.3 } },
+      { key: 'trail', type: 'range', label: 'Trail', min: 0, max: 2400, step: 20, value: 480 },
+      { key: 'trailAll', type: 'toggle', label: 'Trail every bob', value: false },
+      { key: 'rods', type: 'toggle', label: 'Rods', value: true },
+      { key: 'glow', type: 'toggle', label: 'Glow', value: false },
+      { key: 'grid', type: 'toggle', label: 'Grid', value: false },
       K.themeControl('night'),
-      K.paletteControl('neon', { random: { pick: ['toybox', 'neon', 'sunset', 'harbour', 'pastel'], rnd: 0.3 } }),
+      housePalette(),
     ] },
     { id: 'solver', label: 'Solver', open: false, random: false, controls: [
       { key: 'sub', type: 'range', label: 'Substeps per frame', min: 5, max: 200, step: 5, value: PHONE ? 50 : 100, phone: 50 },
@@ -68,6 +69,8 @@ export function makeSchema(PHONE) {
     ] },
   ] };
 }
+// The art direction: a new scene never draws these keys.
+export const LOOK_KEYS = ['colorBy', 'cmap', 'trail', 'trailAll', 'rods', 'glow', 'grid', 'theme', 'palette'];
 export const REBUILD = new Set(['links', 'massMode', 'length', 'lenVar', 'start', 'copies', 'delta']);
 
 export function guard(next) {

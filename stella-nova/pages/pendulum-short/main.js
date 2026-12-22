@@ -14,7 +14,8 @@
 // ============================================================================
 import * as SM from './sim.js';
 import { mount, isPhone, core as K } from '../../widgets/sim-kit/ui.js';
-import { page2d, background, lutColor } from '../../widgets/sim-kit/page2d.js';
+import { page2d, lutColor } from '../../widgets/sim-kit/page2d.js';
+import * as H from '../../widgets/sim-kit/house2d.js';
 import { installSaver } from './saver.js';
 
 TMP.page({ n: '06', title: 'Pendulum in 100 Lines', file: '06-pendulumShort.html', video: 'XPZEeS70zzU', year: 2021, licence: 'MIT' });
@@ -26,55 +27,44 @@ let kit, P, veil = 1;
 
 function rebuild() { SM.buildScene(S, kit.state, SM.sceneRng(kit.seed)); veil = 1; }
 
+// The house palette: steel bobs, and the accent on the tracked (last) bob.
+// Copies go from the accent to steel. Other palettes colour by copy or bob.
 function colorOf(c, i, ch, lut, pal) {
   const st = kit.state, nc = S.chains.length;
   if (st.colorBy === 'copy' && lut) return lutColor(lut, nc > 1 ? 0.12 + 0.86 * c / (nc - 1) : 0.7);
-  if (st.colorBy === 'speed' && lut) return lutColor(lut, 0.12 + 0.88 * Math.min(1, Math.hypot(ch.vx[i], ch.vy[i]) / 6));
-  return pal[(nc > 1 ? c : i - 1) % pal.length];
+  if (st.colorBy === 'speed' && lut) return lutColor(lut, (3 + Math.round(21 * Math.min(1, Math.hypot(ch.vx[i], ch.vy[i]) / 6))) / 24);
+  if (st.palette !== H.HOUSE) return pal[(nc > 1 ? c : i - 1) % pal.length];
+  if (nc > 1) return fan(pal, c, nc);
+  return i === ch.x.length - 1 ? pal[0] : pal[1];
+}
+let fanKey = '', fanCols = [];
+function fan(pal, c, nc) {
+  const key = pal[0] + pal[1] + nc;
+  if (key !== fanKey) { fanKey = key; fanCols = Array.from({ length: nc }, (_, k) => H.mix(pal[0], pal[1], k / (nc - 1))); }
+  return fanCols[c];
 }
 
 function draw(ctx, v) {
-  const st = kit.state, t = K.themeById(st.theme), s = v.s;
-  background(ctx, t, P.w, P.h, st.grid ? v : null, 0.1);
-  const pal = K.paletteColors(st.palette), lut = st.colorBy === 'palette' ? null : P.lut(st.cmap);
-  const px = v.X(S.pivot.x), py = v.Y(S.pivot.y);
+  const st = kit.state, t = K.themeById(st.theme), s = v.s, d = P.dpr;
+  H.backdrop(ctx, t, P.w, P.h, v, st.grid ? 0.1 : 0);
+  const pal = H.houseColors(st.palette, t), lut = st.colorBy === 'palette' ? null : P.lut(st.cmap);
+  const py = v.Y(S.pivot.y), thin = Math.max(d, s * 0.0028), many = S.chains.length > 1;
   // the drive rail
-  if (st.driveA > 0) { ctx.strokeStyle = t.wall; ctx.globalAlpha = 0.35; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(v.X(S.pivot.x0 - st.driveA - 0.03), py); ctx.lineTo(v.X(S.pivot.x0 + st.driveA + 0.03), py); ctx.stroke(); ctx.globalAlpha = 1; }
-  // trails
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  S.chains.forEach((ch, c) => {
-    const nb = ch.x.length - 1, N = Math.min(ch.tN, S.TL);
-    if (N < 2) return;
-    for (let i = st.trailAll ? 0 : nb - 1; i < nb; i++) {
-      const col = colorOf(c, i + 1, ch, lut, pal);
-      ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, s * 0.004);
-      const seg = 24;
-      for (let a = 0; a < N - 1; a += seg) {
-        ctx.globalAlpha = 0.85 * ((a + seg / 2) / N) ** 1.5;
-        ctx.beginPath();
-        for (let k = a; k <= Math.min(N - 1, a + seg); k++) { const j = ((ch.tN - N + k) % S.TL) * nb + i; const X = v.X(ch.tx[j]), Y = v.Y(ch.ty[j]); k === a ? ctx.moveTo(X, Y) : ctx.lineTo(X, Y); }
-        ctx.stroke();
-      }
-    }
-  });
-  ctx.globalAlpha = 1;
-  // rods and bobs
-  S.chains.forEach((ch, c) => {
-    const nb = ch.x.length - 1, fade = S.chains.length > 1 ? 0.75 : 1;
-    if (st.rods) {
-      ctx.strokeStyle = t.wall; ctx.globalAlpha = 0.55 * fade; ctx.lineWidth = Math.max(1.5, s * 0.008);
-      ctx.beginPath(); ctx.moveTo(v.X(ch.x[0]), v.Y(ch.y[0])); for (let i = 1; i <= nb; i++) ctx.lineTo(v.X(ch.x[i]), v.Y(ch.y[i])); ctx.stroke(); ctx.globalAlpha = 1;
-    }
+  if (st.driveA > 0) { ctx.strokeStyle = t.dim; ctx.globalAlpha = 0.35; ctx.lineWidth = d; ctx.beginPath(); ctx.moveTo(v.X(S.pivot.x0 - st.driveA - 0.03), py); ctx.lineTo(v.X(S.pivot.x0 + st.driveA + 0.03), py); ctx.stroke(); ctx.globalAlpha = 1; }
+  for (let c = 0; c < S.chains.length; c++) {
+    const ch = S.chains[c], nb = ch.x.length - 1;
+    for (let i = st.trailAll ? 0 : nb - 1; i < nb; i++) H.trail(ctx, v, ch.tx, ch.ty, ch.tN, S.TL, nb, i, colorOf(c, i + 1, ch, lut, pal), thin);
+  }
+  for (let c = 0; c < S.chains.length; c++) {
+    const ch = S.chains[c], nb = ch.x.length - 1;
+    if (st.rods) H.rods(ctx, v, ch.x, ch.y, t, Math.max(1.25 * d, s * 0.0045), many ? 0.35 : 0.6);
     for (let i = 1; i <= nb; i++) {
-      const X = v.X(ch.x[i]), Y = v.Y(ch.y[i]), R = Math.max(2, s * 0.03 * Math.sqrt(ch.m[i])), col = colorOf(c, i, ch, lut, pal);
-      if (st.glow) { const g = ctx.createRadialGradient(X, Y, 0, X, Y, R * 3); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 0.3 * fade; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y, R * 3, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-      const g = ctx.createRadialGradient(X - R * 0.35, Y - R * 0.4, R * 0.1, X, Y, R);
-      g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, col); g.addColorStop(1, col);
-      ctx.globalAlpha = fade; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      const X = v.X(ch.x[i]), Y = v.Y(ch.y[i]), R = Math.max(2 * d, s * 0.027 * Math.sqrt(ch.m[i])), col = colorOf(c, i, ch, lut, pal);
+      if (st.glow) H.halo(ctx, X, Y, R, col);
+      H.ball(ctx, X, Y, R, col, false, many ? 0.85 : 1);
     }
-  });
-  // the pivot
-  ctx.fillStyle = t.wall; ctx.beginPath(); ctx.arc(px, py, Math.max(3, s * 0.012), 0, 7); ctx.fill();
+  }
+  H.pivot(ctx, v.X(S.pivot.x), py, t, d);
   if (veil > 0) { ctx.fillStyle = t.bg; ctx.globalAlpha = veil; ctx.fillRect(0, 0, P.w, P.h); ctx.globalAlpha = 1; }
 }
 
@@ -102,7 +92,8 @@ kit.on('change', (out, st, why) => {
 });
 kit.on('scene', (seed, st, out, group) => { if (!group || Object.keys(out || {}).some(k => SM.REBUILD.has(k))) rebuild(); else SM.applyParams(S, kit.state); });
 kit.on('reset', rebuild);
-P = page2d({ canvas, kit, world: () => ({ w: SM.W, h: SM.H }), step: h => SM.step(S, h), draw: (ctx, v, dt) => { veil = Math.max(0, veil - dt / 0.45); draw(ctx, v); } });
+// a late frame runs at most 3 steps and drops the rest of its time
+P = page2d({ canvas, kit, maxSteps: 3, world: () => ({ w: SM.W, h: SM.H }), step: h => SM.step(S, h), draw: (ctx, v, dt) => { veil = Math.max(0, veil - dt / 0.45); draw(ctx, v); } });
 if (!kit.fromHash) kit.newScene(); else rebuild();
 bindPointer();
 addEventListener('pagehide', () => { kit.playing = false; });
