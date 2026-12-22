@@ -9,6 +9,8 @@
 //  pendulums     the pendulum wave threads give periods T / (N0 + k)
 //  labels        force labels are sprites: no geometry builds, at most one
 //                redraw per 100 ms
+//  batch         the instanced meshes follow the bodies and threads; the
+//                hidden upstream meshes still take the pointer ray
 //  random scenes N seeds of the randomizer (scenes.js with its guard) run
 //                600 steps each: no NaN, no body below the floor or far
 //                off. N = 40 (RB_FULL=1: 200).
@@ -28,6 +30,7 @@ const ok = (c, name, info = '') => { if (c) pass++; else fail++; console.log(`${
 installDom({ w: 1280, h: 800 });
 vm.runInThisContext(fs.readFileSync(new URL('../../vendor/three@0.139.2/build/three.min.js', import.meta.url), 'utf8'));
 const SC = await import('./scenes.js');
+const { createBatch } = await import('./batch.js');
 const { SHOTS } = await import('./saver.js');
 const K = await import('../../widgets/sim-kit/core.js');
 const SCHEMA = SC.makeSchema(false);
@@ -67,6 +70,26 @@ const finite = sim => sim.rigidBodies.every(b => Number.isFinite(b.pos.x + b.pos
   // 10 s of sim: at most 10 redraws a second for each of the 4 labels
   ok(L.length === 4 && L.every((l, k) => l.textMesh.isSprite && l.textMesh.geometry.uuid === ids[k] && / N, {2}.* m$/.test(l.text)) && draws >= 4 && draws <= 400 && /^ {3}1[45]\d N/.test(L[0].text), 'labels: one canvas sprite per force label, no new geometry, redraws rate-limited', `${draws} redraws in 600 steps, "${L[0].text.trim()}"`);
   sim.dispose();
+}
+{
+  const st = Object.assign(K.defaults(SCHEMA), { scene: 'net', count: 12 }), root = new THREE.Group();
+  const sim = SC.buildScene(root, SC.sceneConfig(SC.guard(st)), SC.sceneRng(1));
+  const batch = createBatch(root, sim, { material: new THREE.MeshStandardMaterial() });
+  const b = sim.rigidBodies[100];
+  sim.startDrag(b, b.pos.clone()); sim.drag(b.pos.clone().add(new THREE.Vector3(0, 0, 0.2)));
+  for (let i = 0; i < 30; i++) sim.simulate();
+  batch.update(); root.updateMatrixWorld(true);
+  const drawn = root.children.filter(o => o.visible), m = new THREE.Matrix4(), p = new THREE.Vector3();
+  const threads = drawn[drawn.length - 1];
+  let off = 0;
+  for (const mesh of drawn.slice(0, -1)) for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); p.setFromMatrixPosition(m); off = Math.max(off, Math.min(...sim.rigidBodies.map(x => x.pos.distanceTo(p)))); }
+  threads.getMatrixAt(threads.count - 1, m); p.setFromMatrixPosition(m);
+  const ray = new THREE.Raycaster(new THREE.Vector3(b.pos.x, b.pos.y, 5), new THREE.Vector3(0, 0, -1)); ray.layers.set(1);
+  const hit = ray.intersectObjects(root.children, true).find(h => h.object.body);
+  ok(drawn.length === 3 && off < 1e-6 && threads.count === sim.distanceConstraints.length + 1 && p.distanceTo(sim.dragConstraint.cylinder.position) < 1e-6 && hit && hit.object.body === b,
+    'batch: a 12 x 12 net draws as 3 instanced meshes that follow the bodies, and a ray still picks a body', `${drawn.length} draws, max offset ${off.toExponential(1)}`);
+  batch.dispose(); sim.dispose();
+  ok(root.children.length === 0, 'batch: dispose leaves no mesh in the scene');
 }
 {
   const N = process.env.RB_FULL ? 200 : 40, bad = [];

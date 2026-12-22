@@ -4,7 +4,8 @@
 //  The sim kit (widgets/sim-kit/ui.js mount) owns the GUI state; scenes.js
 //  holds the schema and the scene builders; sim.js the upstream XPBD
 //  classes. A key in scenes.REBUILD builds a new scene (the old bodies are
-//  disposed); the gravity, wind and look keys are live. The loop calls the
+//  disposed); the gravity, wind and look keys are live. batch.js draws the
+//  bodies and threads as instanced meshes. The loop calls the
 //  upstream RigidBodySimulator.simulate() once per 1/60 s (kit.speed
 //  scales the rate), with the wind and its gusts added to the gravity, and
 //  draws with the shared three.js stage (widgets/sim-kit/stage3d.js). A
@@ -22,6 +23,7 @@
 //    saver hooks .......... "window.__rb"
 // ============================================================================
 import * as SC from './scenes.js';
+import { createBatch } from './batch.js';
 import { mount, isPhone, core as K } from '../../widgets/sim-kit/ui.js';
 import { createStage } from '../../widgets/sim-kit/stage3d.js';
 import { installSaver } from './saver.js';
@@ -30,28 +32,24 @@ export function start() {
   const THREE = globalThis.THREE;
   const PHONE = isPhone();
   const SCHEMA = SC.makeSchema(PHONE);
-  let kit = null, sim = null;
+  let kit = null, sim = null, batch = null;
 
   const stage = createStage({ THREE, phone: PHONE, fov: 45, camera: [0.4, 2.0, 3.4], target: [0, 1.6, 0], shadowR: 2.5 });
   const { scene } = stage;
   const root = new THREE.Group(); scene.add(root);
 
-  // Recolour the upstream meshes (white boxes, white/red spheres, red
-  // cylinders) with the palette and theme; text labels take the ink.
+  // Colour the batch (boxes, sphere halves, threads) with the palette and
+  // theme; text labels take the ink.
   function colour() {
     if (!sim) return;
     const st = kit.state, t = K.themeById(st.theme), pal = K.paletteColors(st.palette);
-    sim.rigidBodies.forEach((b, i) => {
-      const c = pal[i % pal.length];
-      b.meshes.forEach((m, k) => {
-        if (m.material && m.material.dispose && !m.userData.shared) m.material.dispose();
-        m.material = stage.material(k === 0 ? c : K.mixHex(c, t.dark ? '#000000' : '#ffffff', 0.45), st.finish);
-        m.userData.shared = true;
-      });
-      if (b.textRenderer && b.textRenderer.textMesh) b.textRenderer.textMesh.material.color.set(t.ink);
-    });
     const thread = st.threads === 'red' ? '#ff2020' : st.threads === 'wall' ? t.wall : t.accent;
-    for (const c of sim.distanceConstraints) { if (c.cylinder) c.cylinder.material.color.set(thread); if (c.textRenderer && c.textRenderer.textMesh) c.textRenderer.textMesh.material.color.set(t.ink); }
+    batch.material(stage.material('#ffffff', st.finish));   // the instance colours multiply this
+    batch.colour((i, half) => {
+      const c = pal[i % pal.length];
+      return half === 0 ? c : K.mixHex(c, t.dark ? '#000000' : '#ffffff', 0.45);
+    }, thread);
+    for (const o of [...sim.rigidBodies, ...sim.distanceConstraints]) if (o.textRenderer) o.textRenderer.textMesh.material.color.set(t.ink);
   }
   function applyLook() {
     const st = kit.state;
@@ -59,9 +57,10 @@ export function start() {
     colour();
   }
   function rebuild() {
-    if (sim) sim.dispose();
+    if (sim) { batch.dispose(); sim.dispose(); }
     while (root.children.length) root.remove(root.children[0]);
     sim = SC.buildScene(root, SC.sceneConfig(kit.state), SC.sceneRng(kit.seed));
+    batch = createBatch(root, sim, { material: stage.material('#ffffff', kit.state.finish), phone: PHONE });
     gustT = 0; hand = null;
     applyLook();
   }
@@ -130,6 +129,7 @@ export function start() {
     }
     if (kit.playing) handTick(dt);
     if (hooks.tick) hooks.tick(dt);
+    if (batch) batch.update();   // once a frame, after all steps
     stage.fit(viewRect());
     stage.tick(dt);
     stage.render();
@@ -166,7 +166,7 @@ export function start() {
   addEventListener('pagehide', () => { kit.playing = false; });
 
   const P = window.__rb = {
-    get sim() { return sim; }, stage, get kit() { return kit; }, rebuild, applyLook, hooks, THREE,
+    get sim() { return sim; }, get batch() { return batch; }, root, stage, get kit() { return kit; }, rebuild, applyLook, hooks, THREE,
     setBand(b) { saverBand = b; },
     // hand: { pick(bodies) -> body, dir() -> Vector3, dur, rest } or null
     setHand(h) { if (sim && hand && hand.phase === 'pull') sim.endDrag(); hand = h ? Object.assign({ phase: 'rest', t: 0 }, h) : null; },

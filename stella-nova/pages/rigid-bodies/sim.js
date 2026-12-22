@@ -204,7 +204,7 @@ export class RigidBody
         {
             this.meshes[i].position.copy(this.pos);
             this.meshes[i].quaternion.copy(this.rot);
-            this.meshes[i].geometry.computeBoundingSphere();
+            // site: no computeBoundingSphere() here; the geometry never changes
         }
         
         if (this.textRenderer) {
