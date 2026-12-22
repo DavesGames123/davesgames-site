@@ -111,7 +111,7 @@ export function start() {
 
   // ---- loop -----------------------------------------------------------------------------------
   let lastT = 0, acc = 0, gustT = 0;
-  const H = 1 / 60, hooks = { tick: null };
+  const H = SC.STEP, hooks = { tick: null };
   function step() {
     const st = kit.state, k = 1 + st.gust * Math.sin(1.7 * gustT) * Math.sin(0.43 * gustT + 1);
     sim.gravity.set(st.windX * k, -st.g, st.windZ * k);
@@ -123,8 +123,7 @@ export function start() {
     if (sim) {
       if (kit.playing) {
         acc += dt * kit.speed;
-        let n = 0; while (acc >= H && n < 3) { step(); acc -= H; n++; }
-        if (n === 3) acc = 0;
+        acc = SC.runSteps(acc, step);
       } else if (kit.takeStep()) step();
     }
     if (kit.playing) handTick(dt);

@@ -11,7 +11,8 @@
 //  each other, as upstream.
 //
 //  Also here (no DOM, so app.js and tests.mjs share them):
-//    makeSchema(phone), REBUILD, guard(next), sceneConfig(st), sceneRng
+//    makeSchema(phone), REBUILD, guard(next), sceneConfig(st), sceneRng,
+//    runSteps(acc, step) (the step loop with its time budget)
 //
 //  grep -n targets: "function mobile", "function chain", "function
 //  pendulums", "function chandelier", "function bridge", "function net",
@@ -266,6 +267,18 @@ export function guard(next) {
     if (s.compliance > amax) s.compliance = Math.max(0.0001, Math.floor(amax * 1e4) / 1e4);
   }
   return s;
+}
+// The fixed step loop of the page. It runs the steps that are due, at most 3,
+// and stops when they have used STEP_BUDGET_MS. Time that is left over is
+// dropped, so a slow frame never makes the next frame slower.
+export const STEP = 1 / 60, STEP_BUDGET_MS = 8;
+export function runSteps(acc, step, now = () => performance.now()) {
+  const t0 = now();
+  for (let n = 0; acc >= STEP && n < 3; n++) {
+    step(); acc -= STEP;
+    if (now() - t0 >= STEP_BUDGET_MS) break;
+  }
+  return acc >= STEP ? 0 : acc;
 }
 export const sceneRng = seed => K.rng((seed ^ 0x1b873593) >>> 0);
 export function sceneConfig(st) {

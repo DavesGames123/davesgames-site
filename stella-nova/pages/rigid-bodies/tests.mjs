@@ -12,6 +12,7 @@
 //  batch         the instanced meshes follow the bodies and threads; the
 //                hidden upstream meshes still take the pointer ray
 //  physics       positions match golden values from before the speed work
+//  loop          the step budget drops late time and never catches up
 //  random scenes N seeds of the randomizer (scenes.js with its guard) run
 //                600 steps each: no NaN, no body below the floor or far
 //                off. N = 40 (RB_FULL=1: 200).
@@ -108,6 +109,13 @@ const finite = sim => sim.rigidBodies.every(b => Number.isFinite(b.pos.x + b.pos
     if (!(d <= worst)) { worst = d; where = scene; }
   }
   ok(worst < 1e-9, 'physics: body positions match the earlier code in all 7 scenes (1e-9)', `worst ${worst.toExponential(1)} ${where}`);
+}
+{
+  let t = 0, n = 0;
+  const run = (acc, cost) => { n = 0; const left = SC.runSteps(acc, () => { n++; t += cost; }, () => t); return [n, left]; };
+  const fast = run(2.5 * SC.STEP, 1), slow = run(6 * SC.STEP, 20), many = run(6 * SC.STEP, 1);
+  ok(fast[0] === 2 && Math.abs(fast[1] - 0.5 * SC.STEP) < 1e-12 && slow[0] === 1 && slow[1] === 0 && many[0] === 3 && many[1] === 0,
+    'loop: a slow step ends the frame after one step, and late time is dropped', `fast ${fast[0]}, slow ${slow[0]}, late ${many[0]} steps`);
 }
 {
   const N = process.env.RB_FULL ? 200 : 40, bad = [];
