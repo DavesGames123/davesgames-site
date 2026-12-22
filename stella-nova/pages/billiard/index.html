@@ -28,9 +28,11 @@
 
    LAYOUT  (# marks an element main.js binds to)
      #app      #top (title, #p0 #p1 scoreboard, #status, #msg)
-               #views data-view = both | 2d | 3d: #pane2d #pane3d,
-                      #banner (hand-off), #strikeCard (planning)
-               #maths: #steps (equation cards), #readout (live table)
+               #views data-view = both | 2d | 3d: #pane2d #pane3d
+                      (each a canvas over a caption strip), #banner (hand-off,
+                      its own row)
+               #maths: #steps (equation cards), #readout (live table),
+                       #strikeCard (planning; takes the readout's place)
                #bar (desktop transport: #tPlay #tStep #tSpeed #tTake #tNew)
      #panel    lib/sn-panel.js sections Game, Online, Shot, Maths, View, About
                (Online: online.js fills #onlineSlot)
@@ -102,6 +104,11 @@
     </section>
     <div id="banner" class="banner"><span id="bannerText">The computer plays itself. Tap or click the table to take over.</span>
       <span class="bb"><button id="bShoot" type="button" class="snp-btn snp-primary">Shoot</button><button id="bBack" type="button" class="snp-btn snp-secondary">Hand back</button></span></div>
+  </main>
+
+  <section id="maths" aria-label="The maths of the shot">
+    <div id="steps" class="empty" aria-live="polite"></div>
+    <div id="readout"></div>
     <div id="strikeCard" class="snp-card" hidden>
       <div class="sc-row"><div id="strikeHost"></div>
         <div class="sc-col">
@@ -111,11 +118,6 @@
         </div>
       </div>
     </div>
-  </main>
-
-  <section id="maths" aria-label="The maths of the shot">
-    <div id="steps" class="empty" aria-live="polite"></div>
-    <div id="readout"></div>
   </section>
 
   <nav id="bar" aria-label="Transport">

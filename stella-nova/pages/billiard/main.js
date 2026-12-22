@@ -27,7 +27,7 @@
 //  delta phi. The cue (core/cue.js cuePose) lifts over the rail and the
 //  balls in both views. layout() sizes the canvases only when a pane
 //  changes size (never from a caption), and fixes the contact inset in
-//  the bottom-right corner (view/diagram.js D.inset).
+//  the bottom-right corner of the canvas (view/diagram.js D.inset).
 //
 //  ONLINE (online.js, the user: "i want to play against my girlfriend from
 //  anywhere in the world with a "chess by mail" strategy"): APP.net is the
@@ -589,8 +589,9 @@ function layout() {
   const views = $('views');
   views.dataset.view = APP.view;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
+  // the canvases, not the panes: each pane keeps a caption strip below
   const r2 = $('pane2d').getBoundingClientRect(), r3 = $('pane3d').getBoundingClientRect();
-  const w2 = Math.round(r2.width || $('pane2d').clientWidth || innerWidth / 2), h2 = Math.round(r2.height || $('pane2d').clientHeight || innerHeight / 2);
+  const w2 = Math.round(c2d.clientWidth || r2.width || innerWidth / 2), h2 = Math.round(c2d.clientHeight || r2.height || innerHeight / 2);
   dpr2d = dpr;
   const W = Math.max(2, Math.round(w2 * dpr)), H = Math.max(2, Math.round(h2 * dpr));
   // a portrait 2D pane turns the table up the screen
@@ -601,7 +602,7 @@ function layout() {
     if (c2d.height !== H) c2d.height = H;
     D.layout(W, H, rot, 10 * dpr, 0, 0, { min: 92 * dpr, max: 250 * dpr });
   }
-  if (V) { const w3 = Math.round(r3.width || $('pane3d').clientWidth || innerWidth / 2), h3 = Math.round(r3.height || $('pane3d').clientHeight || innerHeight / 2); V.resize(w3, h3, dpr); }
+  if (V) { const w3 = Math.round(c3d.clientWidth || r3.width || innerWidth / 2), h3 = Math.round(c3d.clientHeight || r3.height || innerHeight / 2); V.resize(w3, h3, dpr); }
 }
 layout.reset = () => { size2d = ''; };
 

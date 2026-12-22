@@ -26,16 +26,23 @@
   --card:rgba(10,18,22,0.92); --felt:#14603f;
   --snp-accent:#7fe0a8; --snp-accent-ink:#04230f; --snp-accent-soft:rgba(127,224,168,0.15);
   --bar-h:52px;
+  --cap-h:44px;   /* the caption strip under each canvas: pane tag, legend, quality button */
+  --ban-h:40px;   /* the hand-off line under the two views */
 }
+@media (pointer:coarse){:root{--cap-h:52px}}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font-family:var(--sci-sans,Inter,system-ui,sans-serif)}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit}
 
 /* APP */
-#app{position:fixed;top:0;right:0;bottom:0;left:var(--snp-w,300px);display:grid;grid-template-rows:var(--top-h,44px) minmax(0,1fr) minmax(150px,32vh) var(--bar-h);gap:6px;padding:8px 10px 0;transition:left 0.28s cubic-bezier(0.2,0.7,0.2,1)}
+#app{position:fixed;top:0;right:0;bottom:0;left:var(--snp-w,300px);display:grid;grid-template-rows:var(--top-h,44px) minmax(0,1fr) minmax(150px,28vh) var(--bar-h);gap:6px;padding:8px 10px 0;transition:left 0.28s cubic-bezier(0.2,0.7,0.2,1)}
 body.panel-closed #app{left:0}
 body.no-maths #app{grid-template-rows:auto minmax(0,1fr) 0 var(--bar-h)}
 body.no-maths #maths{display:none}
+/* with the maths off, planning still needs a place for the strike card */
+body.no-maths.planning #app{grid-template-rows:auto minmax(0,1fr) 150px var(--bar-h)}
+body.no-maths.planning #maths{display:grid;grid-template-columns:1fr;justify-items:end}
+body.no-maths.planning #steps{display:none}
 html:not(.in-frame) #app{top:44px}
 #top{display:flex;align-items:center;gap:16px;height:var(--top-h,44px);min-width:0;overflow:hidden;flex-wrap:nowrap}
 #top .ttl{flex:none;min-width:0}
@@ -55,25 +62,31 @@ body.panel-closed #top{padding-left:48px}
 #msg{color:#ffd9a8}
 
 /* VIEWS */
-#views{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:8px;min-height:0}
+#views{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr) var(--ban-h);gap:8px;min-height:0}
 #views[data-view="2d"]{grid-template-columns:1fr}
 #views[data-view="3d"]{grid-template-columns:1fr}
 #views[data-view="2d"] #pane3d,#views[data-view="3d"] #pane2d{display:none}
-.pane{position:relative;min-width:0;min-height:0;border-radius:12px;overflow:hidden;background:#0b1712;box-shadow:inset 0 0 0 1px var(--line)}
+.pane{grid-row:1;position:relative;min-width:0;min-height:0;border-radius:12px;overflow:hidden;background:#0b1712;box-shadow:inset 0 0 0 1px var(--line)}
 #pane3d{background:#07090b}
-.pane canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
-.ptag{position:absolute;left:10px;top:8px;font-size:0.6875rem;color:var(--dim);pointer-events:none;letter-spacing:0}
-.fallback{position:absolute;inset:auto 12px 12px 12px;padding:10px 12px;border-radius:10px;background:var(--card);font-size:0.8125rem;color:var(--dim)}
-.banner{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:min(92%,640px);padding:6px 8px 6px 14px;border-radius:999px;background:rgba(6,12,15,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px var(--line);font-size:0.78rem;color:var(--ink);pointer-events:none}
-.banner .bb{display:none;gap:6px;pointer-events:auto}
-body.planning .banner{bottom:auto;top:10px;border-radius:14px}
+/* the canvas stops above the caption strip, so no caption lies on the table */
+.pane canvas{position:absolute;left:0;top:0;width:100%;height:calc(100% - var(--cap-h));display:block;touch-action:none;cursor:crosshair}
+.ptag{position:absolute;left:10px;bottom:0;height:var(--cap-h);line-height:var(--cap-h);font-size:0.6875rem;color:var(--dim);pointer-events:none;white-space:nowrap}
+.fallback{position:absolute;left:12px;right:12px;bottom:calc(var(--cap-h) + 8px);padding:8px 12px;border-radius:8px;background:var(--card);font-size:0.8125rem;color:var(--dim)}
+/* the hand-off line: its own grid row, a fixed height, two lines at most */
+.banner{grid-column:1/-1;grid-row:2;justify-self:center;display:flex;align-items:center;gap:12px;box-sizing:border-box;height:var(--ban-h);max-width:100%;min-width:0;padding:0 8px;font-size:0.75rem;line-height:1.35;color:var(--dim);text-align:center}
+#bannerText{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-width:0}
+.banner .bb{display:none;flex:none;gap:8px}
+body.planning .banner{color:var(--ink);text-align:left}
 body.planning .banner .bb{display:inline-flex}
-.banner .snp-btn{min-height:30px;padding:2px 12px}
+.banner .snp-btn{min-height:32px;padding:2px 12px}
 
-/* PLAN: the floating strike card while the user plans */
-#strikeCard{position:absolute;right:10px;bottom:10px;padding:10px;z-index:3}
+/* PLAN: while the user plans, the strike card takes the place of the readout */
+body.planning #maths{grid-template-columns:minmax(0,1fr) auto}
+body.planning #readout{display:none}
+#strikeCard{box-sizing:border-box;width:276px;min-height:0;overflow:auto;padding:8px;box-shadow:none}
 .sc-row{display:flex;gap:12px;align-items:center}
 .sc-col{display:flex;flex-direction:column;gap:8px;min-width:150px}
+#strikeHost .strike{width:92px}
 .sc-l{font-size:0.75rem;color:var(--dim);display:flex;justify-content:space-between;gap:8px}
 .sc-l output{color:var(--ink);font-variant-numeric:tabular-nums}
 .strike{display:flex;flex-direction:column;align-items:center;gap:4px}
@@ -103,8 +116,9 @@ body.planning .mstep{opacity:0.92}
 .rtab td:nth-child(2){color:var(--dim)}
 .rnone{color:var(--dim)!important;text-align:left!important}
 .runits{margin:6px 2px 0;font-size:0.6875rem;color:var(--dim);line-height:1.4}
-/* the legend of the diagram labels: one chip per quantity, in its vectors' colour; tap = full label */
-.mlegend{position:absolute;left:6px;bottom:6px;max-width:calc(100% - 12px);display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;z-index:2;padding:2px;border-radius:999px;background:rgba(8,14,12,0.62)}
+/* the legend of the diagram labels: one chip per quantity, in its vectors' colour; tap = full label.
+   It scrolls inside the caption strip of the 2D pane, right of the pane tag. */
+.mlegend{position:absolute;left:104px;right:6px;bottom:0;height:var(--cap-h);display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none}
 .mlegend::-webkit-scrollbar{display:none}
 .mlegend[hidden]{display:none}
 .mchip{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:2px 9px;border-radius:999px;border:1px solid var(--c);background:transparent;color:var(--c);font:italic 0.875rem/1 var(--sci-serif,serif);cursor:pointer}
@@ -121,6 +135,14 @@ body.planning .mstep{opacity:0.92}
 .rb1,.rb9{background:#f3c11b}.rb2,.rb10{background:#1d4fbf;color:#fff}.rb3,.rb11{background:#d3302a;color:#fff}.rb4,.rb12{background:#4e2a8a;color:#fff}
 .rb5,.rb13{background:#f0731f}.rb6,.rb14{background:#137a3d;color:#fff}.rb7,.rb15{background:#7b1f26;color:#fff}.rb8{background:#121212;color:#fff}
 .rb9,.rb10,.rb11,.rb12,.rb13,.rb14,.rb15{box-shadow:inset 0 0 0 3px #f4f1e8}
+
+/* NARROW: the status takes its own header line, so the score pills are not cut */
+@media (min-width:769px) and (max-width:1100px){
+  #app{--top-h:58px}
+  #top{flex-wrap:wrap;align-content:center;gap:2px 8px}
+  #top .sub{display:none}
+  #top .st{flex:1 0 100%;flex-direction:row;gap:12px}
+}
 
 /* BAR */
 #bar{display:flex;align-items:center;gap:8px;padding:0 0 8px}
@@ -165,6 +187,7 @@ body.online #score .pl .dot.net-on{background:var(--snp-accent)}
   html:not(.in-frame) #app{top:44px}
   #app > *{flex:none}
   #top{order:0;flex-wrap:wrap;align-content:center;gap:2px 8px}
+  body.panel-closed #top{padding-left:0}
   #top .sub{display:none}
   #top .ttl h1{font-size:1rem}
   #score .pl{padding:2px 8px}
@@ -184,18 +207,27 @@ body.online #score .pl .dot.net-on{background:var(--snp-accent)}
   .mstep.recent{display:grid}
   .mhead{width:96px}
   body.no-maths #maths{display:none}
-  .banner{position:fixed;bottom:calc(var(--snp-dock-h,64px) + 8px);font-size:0.72rem;z-index:4}
-  body.planning .banner{top:auto;bottom:calc(var(--snp-dock-h,64px) + 8px)}
+  /* the hand-off line under the header, the strike card under the 2D table: all in the column, nothing floats */
+  .banner{order:0;justify-self:auto}
   body.planning .banner .bb{display:none}
-  #strikeCard{position:fixed;right:6px;bottom:calc(var(--snp-dock-h,64px) + 56px);left:6px;padding:8px;z-index:4}
+  body.planning #maths{grid-template-columns:1fr;height:auto}
+  body.planning #steps{height:calc(4 * var(--card-h) + 16px)}
+  body.no-maths.planning #maths{display:grid}
+  #strikeCard{order:-1;width:100%}
   .sc-col{flex:1 1 auto;min-width:0}
   .onl-l input{font-size:16px;min-height:44px}
 }
 @media (max-height:500px) and (orientation:landscape) and (pointer:coarse){
   #app{display:grid;overflow:hidden;grid-template-rows:var(--top-h) minmax(0,1fr)}
-  #views{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr;gap:6px;min-height:0}
+  #views{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr) var(--ban-h);gap:6px;min-height:0}
   #pane2d,#pane3d{height:auto}
   #maths{display:none}
+  body.no-maths #app,body.no-maths.planning #app{grid-template-rows:var(--top-h) minmax(0,1fr)}
+  /* planning: the strike card is a third column beside the two views */
+  body.planning #app{grid-template-columns:minmax(0,1fr) 276px}
+  body.planning #top{grid-column:1/-1}
+  body.planning #maths,body.no-maths.planning #maths{display:block;grid-column:2;grid-row:2;height:auto;min-height:0;overflow:auto}
+  body.planning #steps{display:none}
 }
 @media (prefers-reduced-motion:reduce){
   .mstep.write .meq{animation:none}

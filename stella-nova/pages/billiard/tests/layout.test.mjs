@@ -62,7 +62,6 @@ function page({ w, h, coarse }, { state, panel, maths = true }) {
   const vp = { w, h, coarse };
   const S = styles(vp, (planning ? '.planning' : '') + (closed ? '.panel-closed' : '') + (maths ? '' : '.no-maths'));
   const num = (v, d = 0) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
-  const rootVars = styleOf(el('html'), parseCss(':root{}'), vp) && null;
   const all = read('../style.css');
   const cssVar = (name, dflt) => { const m = [...all.matchAll(new RegExp(name + ':\\s*(\\d+)px', 'g'))]; if (!m.length) return dflt; return +(coarse && m.length > 1 ? m[1][1] : m[0][1]); };
   const cap = cssVar('--cap-h', 0), banH = cssVar('--ban-h', 0);
@@ -97,11 +96,12 @@ function page({ w, h, coarse }, { state, panel, maths = true }) {
       }
     } else {
       add('ptag3d', px + 10, cap ? py + ph - cap + (cap - 16) / 2 : py + 8, 70, 16, key);
-      add('hdButton', px + pw - 52, cap ? py + ph - cap + (cap - 44) / 2 : py + ph - 52, 44, cap ? Math.min(44, cap) : 44, key);
+      const hh = 44;
+      add('hdButton', px + pw - (cap ? 50 : 52), cap ? py + ph - hh : py + ph - 52, 44, hh, key);
     }
   };
   if (!phone) {
-    const left = panel ? 300 : 0, x0 = left + 10, W = w - left - 20, top = 44, topH = (w < 1100 && /--top-h:\s*58px/.test(all.split('PHONE')[0].split('NARROW')[1] || '') ) ? 58 : 44;
+    const left = panel ? 300 : 0, x0 = left + 10, W = w - left - 20, top = 44, topH = w <= 1100 && /NARROW/.test(all) ? 58 : 44;
     const vh = /32vh/.test(all) ? 0.32 : num((all.match(/minmax\(150px,(\d+)vh\)/) || [])[1], 32) / 100;
     const mh = maths ? Math.max(150, h * vh) : (planning && cardInMaths ? 150 : 0);
     const y0 = top + 8 + topH + 6, viewsH = h - y0 - 6 - mh - 6 - 52;
