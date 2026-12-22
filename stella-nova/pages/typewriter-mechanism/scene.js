@@ -126,7 +126,7 @@ function segmentParts(B, seg, frame) {
   B.add(seg, B.merged(pads), felt, 'rest');
   for (const sx of [-1, 1]) {
     const p = VA(at(r0 + 3.6, w0 - 2, sx * 83 * D));
-    setRod(B.rod(seg, 2, B.mat('cast'), 'rest'), p, VA(at(L - 8, H, sx * 83 * D)));
+    setRod(B.rod(seg, 1.7, B.mat('cast'), 'rest'), p, VA(at(L - 8, H, sx * 83 * D)));
     // the lug that the shift rod lifts, and the guide it slides in
     const lug = VA(shiftLink(sx < 0 ? 'ShiftLeft' : 'ShiftRight').solve(0).lug);
     setRod(B.rod(seg, 2.2, cast, 'segment'), VA(at(L - 2, H, sx * 84 * D)), lug);
@@ -147,8 +147,8 @@ function typebarGeo(B, k) {
   const p = bar.attributes.position;
   for (let i = 0; i < p.count; i++) { const f = p.getX(i) / L; p.setZ(i, p.getZ(i) * (1.6 - 0.7 * f)); p.setY(i, p.getY(i) * (1 - 0.3 * f)); }
   bar.computeVertexNormals();
-  const heel = new THREE.BoxGeometry(H, 2.4, 1.1); heel.translate(H / 2, 0, 0); heel.rotateZ(Math.atan2(-Math.sin(G), -Math.cos(G)));
-  const hub = new THREE.CylinderGeometry(2.2, 2.2, 1.5, 14); hub.rotateX(Math.PI / 2);
+  const heel = new THREE.BoxGeometry(H, 2.4, 1.3); heel.translate(H / 2, 0, 0); heel.rotateZ(Math.atan2(-Math.sin(G), -Math.cos(G)));
+  const hub = new THREE.CylinderGeometry(2.2, 2.2, 2.1, 14); hub.rotateX(Math.PI / 2);
   // the type head stands upright at the strike whatever the basket angle
   const turn = g => { g.rotateY(k.phi); g.translate(L, 0, 0); return g; };
   const neck = new THREE.BoxGeometry(GEO.CAP + 3.4, GEO.H0 - 1.4, 2.8); neck.translate(GEO.CAP / 2, (GEO.H0 - 1.4) / 2 - 0.6, 0);
@@ -184,11 +184,11 @@ export function build(B) {
   for (const sx of [-1, 1]) B.box(frame, 6, 32, 9, cast, 'lever', sx * 156, FY - 12, FZ);
   // a lever in its lane, with the bent stem that reaches the key
   const leverGeo = (lane, kx, ky, kz) => {
-    const len = kz - FZ, flat = new THREE.BoxGeometry(1.2, 4, len); flat.translate(lane, 0, len / 2);
+    const len = kz - FZ, flat = new THREE.BoxGeometry(1.5, 4, len); flat.translate(lane, 0, len / 2);
     const a = V(lane, 0, len), b = V(kx, ky - FY - 3.5, len), d = b.clone().sub(a);
     const stem = new THREE.CylinderGeometry(1.1, 1.1, d.length(), 8);
     stem.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize())); stem.translate((a.x + b.x) / 2, (a.y + b.y) / 2, len);
-    const eye = new THREE.CylinderGeometry(2.6, 2.6, 1.4, 12); eye.rotateZ(Math.PI / 2); eye.translate(lane, 0, 0);
+    const eye = new THREE.CylinderGeometry(2.6, 2.6, 2, 12); eye.rotateZ(Math.PI / 2); eye.translate(lane, 0, 0);
     return B.merged([flat, stem, eye]);
   };
   const leverGroup = () => { const g = new THREE.Group(); g.position.set(0, FY, FZ); root.add(g); return g; };
@@ -201,9 +201,9 @@ export function build(B) {
     tagKey([lever, ...cap.meshes], k.code);
     const holder = new THREE.Group(); holder.position.copy(VA(L.C)); holder.quaternion.copy(planeQuat(k.phi)); root.add(holder);
     const crank = new THREE.Group(); holder.add(crank);
-    const arm = (len, ang) => { const a = new THREE.BoxGeometry(len, 1.8, 0.8); a.translate(len / 2, 0, 0); a.rotateZ(ang); const eye = new THREE.CylinderGeometry(1.3, 1.3, 1, 10); eye.rotateX(Math.PI / 2); eye.translate(len * Math.cos(ang), len * Math.sin(ang), 0); return [a, eye]; };
-    const hub = new THREE.CylinderGeometry(2, 2, 1.2, 12); hub.rotateX(Math.PI / 2);
-    B.add(crank, B.merged([...arm(GEO.HEEL, 0), ...arm(L.a1, L.alpha0 - L.beta0), hub]), brass, 'crank');
+    const arm = (len, ang, t) => { const a = new THREE.BoxGeometry(len, 1.8, t); a.translate(len / 2, 0, 0); a.rotateZ(ang); const eye = new THREE.CylinderGeometry(1.3, 1.3, t + 0.7, 10); eye.rotateX(Math.PI / 2); eye.translate(len * Math.cos(ang), len * Math.sin(ang), 0); return [a, eye]; };
+    const hub = new THREE.CylinderGeometry(2, 2, 2.4, 12); hub.rotateX(Math.PI / 2);
+    B.add(crank, B.merged([...arm(GEO.HEEL, 0, 0.5), ...arm(L.a1, L.alpha0 - L.beta0, 1.2), hub]), brass, 'crank');
     const tg = typebarGeo(B, k), tb = new THREE.Group(); root.add(tb);
     B.add(tb, tg.bar, mm.bar, 'typebar'); B.add(tb, tg.head, nickel, 'typebar');
     const rodH = B.rod(root, 0.45, mm.link, 'link'), rodK = B.rod(root, 0.4, mm.link, 'link');
@@ -228,7 +228,7 @@ export function build(B) {
     }
     tagKey(meshes, code);
     extras[code] = { e, g };
-    if (code.startsWith('Shift')) { extras[code].link = shiftLink(code); extras[code].rod = B.rod(root, 1, blued, 'link'); }
+    if (code.startsWith('Shift')) { extras[code].link = shiftLink(code); extras[code].rod = B.rod(root, 1.15, blued, 'link'); }
   }
 
   // ── universal bar under the levers, and its push rod to the escapement rocker
@@ -244,7 +244,7 @@ export function build(B) {
   const rocker = new THREE.Group(); rocker.position.set(0, RK.y, RK.z); root.add(rocker);
   B.cyl(frame, 1.5, 44, chrome, 'rocker', 4, RK.y, RK.z, 'x');
   setRod(B.rod(frame, 2.6, cast, 'rocker'), V(-18, RK.y, RK.z), V(-18, -196, -112));
-  B.box(rocker, 18, 3, 4, brass, 'rocker', 4, 0, 0);
+  B.box(rocker, 18, 3.6, 4, brass, 'rocker', 4, 0, 0);
   for (const sx of [-0.9, 0.9]) B.box(rocker, 0.5, 2, 15, brass, 'rocker', ux + sx * 1.4, 0, -7.5);
   const dog = (x, z) => { B.box(rocker, ESC.DOG_W, 14.3, 2.2, blued, 'dog', x, 8.35, z); B.box(rocker, ESC.DOG_W * 0.9, 1.6, Math.abs(z) + 1, brass, 'rocker', x, 0.4, z / 2); };
   dog(ESC.A_X, 4.5); dog(ESC.B_X, -4.5);
@@ -279,9 +279,9 @@ export function build(B) {
   { const m = B.box(retPivot, 5, 3, 72, nickel, 'ret', 0, 0, 36); const kn = B.add(retPivot, new THREE.SphereGeometry(7, 24, 16), black, 'ret', 0, 0, 76); tagKey([m, kn], 'Enter');
     B.cyl(retPivot, 4, 8, chrome, 'ret', 0, -2, 0); }
   // bell trip lug and margin lug on the carriage, stop post and bell on the frame
-  B.box(car, 6, 12, 4, brass, 'bell', 119.6, -20, -90); B.box(car, 6, 4, 10, brass, 'bell', 119.6, -13, -87);
+  B.box(car, 6, 12, 4, brass, 'bell', 119.6, -20, -90); B.box(car, 5.4, 4, 10, brass, 'bell', 119.6, -13, -86.7);
   B.box(car, 6, 6, 30, steel, 'margin', 124.8, -10, -92);
-  B.box(car, 6, 26, 5, steel, 'margin', 124.8, -22, -108);
+  B.box(car, 5.4, 26, 5, steel, 'margin', 124.8, -22, -108);
   B.box(frame, 6, 12, 7, cast, 'margin', 22, -30, -108);
   setRod(B.rod(frame, 2.4, cast, 'margin'), V(22, -35, -108), V(22, -196, -130));
   const bellG = new THREE.Group(); bellG.position.set(42, -50, -90); root.add(bellG);
@@ -296,11 +296,11 @@ export function build(B) {
   const drum = new THREE.Group(); drum.position.set(DRUM.x, DRUM.y, DRUM.z); root.add(drum);
   B.cyl(drum, DRUM.r, 12, brass, 'drum', 0, 0, 0, 'z', 40);
   for (const z of [-7, 7]) B.cyl(drum, DRUM.r + 2.5, 2, brass, 'drum', 0, 0, z, 'z', 40);
-  B.box(drum, 3, 28, 2, blued, 'drum', 0, 0, 9); B.cyl(drum, 4, 5, chrome, 'drum', 0, 0, 10.5, 'z');
+  B.box(drum, 3, 28, 2, blued, 'drum', 0, 0, 9); B.cyl(drum, 4, 5, chrome, 'drum', 0, 0, 11.1, 'z');
   setRod(B.rod(frame, 3, cast, 'drum'), V(DRUM.x, DRUM.y, DRUM.z - 8), V(-168, DRUM.y, DRUM.z - 8));
   const band = B.box(root, 1, 0.6, 7, B.mat('band', 'nickel'), 'band', 0, BAND_Y + 0.3, DRUM.z);
-  B.box(car, 4, BAND_Y * -1 - 8, 4, steel, 'band', -20, (BAND_Y - 8) / 2, DRUM.z);
-  B.box(car, 4, 4, 22, steel, 'band', -20, -9, DRUM.z + 9);
+  B.box(car, 4, BAND_Y * -1 - 7.4, 4, steel, 'band', -20, (BAND_Y - 8) / 2 - 0.3, DRUM.z);
+  B.box(car, 3.5, 4, 20, steel, 'band', -20, -9, DRUM.z + 11);
 
   // ── paper support and ribbon
   const wpt = (x, t, w) => V(x, DN[1] * t + AX[1] * w, DN[2] * t + AX[2] * w);
@@ -315,8 +315,8 @@ export function build(B) {
   // the vibrator: a fork that slides in the tangent plane and carries the ribbon
   const vibG = new THREE.Group(); root.add(vibG);
   const VIB = 10;                                                   // vibrator travel
-  const fork = (w, h, x, t, d = 0.5) => { const m = B.box(vibG, w, h, d, B.mat('vib', 'nickel'), 'vib'); m.position.copy(wpt(x, t, 1.15)); m.rotation.x = -PSI; };
-  for (const sx of [-1, 1]) fork(1.4, 16, sx * 9, 3); fork(19.4, 2, 0, 11.5, 0.66); fork(3, 30, 0, 27, 0.34);
+  const fork = (w, h, x, t, d = 0.7) => { const m = B.box(vibG, w, h, d, B.mat('vib', 'nickel'), 'vib'); m.position.copy(wpt(x, t, 1.15)); m.rotation.x = -PSI; };
+  for (const sx of [-1, 1]) fork(1.4, 16, sx * 9, 3); fork(19.4, 2, 0, 11.5, 1.05); fork(3, 30, 0, 27, 0.4);
   const ribTex = canvasTex(8, 32, g => { g.fillStyle = '#141116'; g.fillRect(0, 0, 8, 17); g.fillStyle = '#6d1717'; g.fillRect(0, 17, 8, 15); });
   const ribMat = B.mat('ribbon', 'ribbon', { map: ribTex, side: THREE.DoubleSide });
   const RX = [-132, -40, -9, 9, 40, 132], RT = [26, VIB, null, null, VIB, 26], RH = 4.5;
@@ -333,10 +333,10 @@ export function build(B) {
   }
   for (const sx of [-1, 1]) {
     const sp = new THREE.Group(); sp.position.copy(wpt(sx * 140, 26, 0)); sp.rotation.x = -PSI; root.add(sp);
-    B.cyl(sp, 7, 8.6, B.mat('spoolInk', 'felt', { color: 0x171318 }), 'ribbon', 0, 0, -1, 'z', 32);
+    B.cyl(sp, 7, 8.2, B.mat('spoolInk', 'felt', { color: 0x171318 }), 'ribbon', 0, 0, -1, 'z', 32);
     for (const z of [-6, 4]) B.cyl(sp, 10, 1.2, black, 'ribbon', 0, 0, z, 'z', 32);
     B.cyl(sp, 2.4, 3, chrome, 'ribbon', 0, 0, 5.6, 'z');
-    setRod(B.rod(frame, 2.4, cast, 'ribbon'), wpt(sx * 140, 26, -6), V(sx * 166, -50, -12));
+    setRod(B.rod(frame, 2.4, cast, 'ribbon'), wpt(sx * 140, 26, -7.2), V(sx * 166, -50, -20.8));
   }
   // ── paper: a strip mesh that follows the sheet path; the canvas is the sheet
   const cv = document.createElement('canvas'); cv.width = 840; cv.height = 1000;
