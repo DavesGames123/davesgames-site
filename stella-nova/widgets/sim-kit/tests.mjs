@@ -9,11 +9,12 @@
 //  tokens on <html>, autoplay, phone defaults.
 //  saver.js under the stub: enter, cuts, no back-to-back repeats, exit
 //  restores the state.
+//  page2d.js: the background gradient is built once per size and theme.
 //  stage3d.js with real three.js and no WebGL: the key shadow numbers.
 // ============================================================================
 import * as K from './core.js';
 import { createRequire } from 'node:module';
-import { installDom } from './test/stubs.mjs';
+import { installDom, fakeCtx } from './test/stubs.mjs';
 
 let pass = 0, fail = 0;
 const ok = (c, name, info = '') => { if (c) pass++; else fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
@@ -224,6 +225,25 @@ const quietStage = opts => {
   const c = key.shadow.camera, p = key.position;
   ok(c.left === -2 && c.right === 2 && c.top === 9 && c.bottom === -9 && c.far === 44, 'shadow box: width, height and depth are separate', `x ${c.right} y ${c.top} far ${c.far}`);
   ok(Math.abs(p.y - 13) < 1e-9 && Math.abs(p.x / p.y - 3.3 / 7) < 1e-9 && Math.abs(p.z / p.y - 2.7 / 7) < 1e-9, 'shadow box: a deep box moves the light out along its direction', p.toArray().map(v => v.toFixed(2)).join(' '));
+}
+
+// ---- page2d: the background gradient ---------------------------------------
+{
+  const { background } = await import('./page2d.js');
+  const made = () => { const ctx = fakeCtx(800, 600), n = { n: 0 }; ctx.createLinearGradient = () => { n.n++; const stops = []; return { stops, addColorStop: (o, c) => stops.push(c) }; }; return { ctx, n }; };
+  const night = K.themeById('night'), abyss = K.themeById('abyss');
+  const { ctx, n } = made();
+  for (let i = 0; i < 60; i++) background(ctx, night, 800, 600);
+  ok(n.n === 1, 'background: 60 frames of one size and theme make one gradient', `${n.n} gradients`);
+  background(ctx, night, 800, 700);
+  const sized = n.n;
+  background(ctx, abyss, 800, 700);
+  ok(sized === 2 && n.n === 3 && ctx.fillStyle.stops.join() === [abyss.bg2, abyss.bg].join(), 'background: a new height or theme colour builds it again', `${n.n} gradients`);
+  background(ctx, Object.assign({}, abyss, { bg: '#000000' }), 800, 700);
+  ok(n.n === 4, 'background: a changed colour in the same theme id builds it again');
+  const other = made();
+  background(other.ctx, night, 800, 600);
+  ok(other.n.n === 1, 'background: each context gets its own gradient');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

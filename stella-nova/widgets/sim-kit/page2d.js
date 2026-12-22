@@ -34,12 +34,23 @@ export function fit(W, Hh, rect, cam, pad = 0.04) {
   return { s, ox, oy, w: W, h: Hh, rect, X: x => ox + x * s, Y: y => oy - y * s };
 }
 
+// One gradient per context. It runs down the canvas, so only the height and
+// the two theme colours change it.
+const gradients = new WeakMap();
+function backdrop(ctx, t, h) {
+  let c = gradients.get(ctx);
+  if (!c || c.h !== h || c.top !== t.bg2 || c.bottom !== t.bg) {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, t.bg2); g.addColorStop(1, t.bg);
+    gradients.set(ctx, c = { h, top: t.bg2, bottom: t.bg, g });
+  }
+  return c.g;
+}
+
 // The theme background: a soft vertical gradient and an optional grid
 // (world grid spacing gs, in world units, when a view is given).
 export function background(ctx, t, w, h, view, gs = 1) {
-  const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, t.bg2); g.addColorStop(1, t.bg);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = backdrop(ctx, t, h); ctx.fillRect(0, 0, w, h);
   if (!view || !gs) return;
   ctx.strokeStyle = t.grid; ctx.lineWidth = 1; ctx.beginPath();
   for (let x = 0; x <= view.w + 1e-9; x += gs) { const X = Math.round(view.X(x)) + 0.5; ctx.moveTo(X, view.Y(0)); ctx.lineTo(X, view.Y(view.h)); }
