@@ -28,12 +28,23 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 //  createSim() -> S; buildScene(S, cfg, rng); S.step(dt); pick(S, o, d);
 //  grab(S, i, p) / hold(S, p, v) / release(S, v); fire(S, rng).
 //
+//  CANNON. muzzleAt(S, yaw, pitch) gives the barrel axis and the muzzle
+//  point. The renderer and fire() both use it. S.aim is the barrel now,
+//  S.aimNext is the aim of the next shot, and step() turns S.aim toward it
+//  at AIM_RATE. S.shots counts the shots; S.shot records the last one.
+//
 //  grep -n targets: "export function stepBall", "function collideBalls",
 //  "function collideObstacles", "export function buildScene",
-//  "export function fire", "export function pick"
+//  "export function muzzleAt", "export function fire", "export function pick"
 // ============================================================================
 
 export const START = ['upstream', 'drop', 'fountain', 'cannon', 'burst', 'billiard', 'rain'];
+
+// The cannon: pitch at rest, the random range of one aim, the turn rate
+// (rad/s), the trunnion height, the distance from the trunnions to the
+// muzzle face, the bore radius and the radius of a fired ball.
+export const AIM_PITCH = 0.75, AIM_YAW_SPAN = 0.5, AIM_PITCH_SPAN = 0.3, AIM_RATE = 1.2;
+export const PIVOT_Y = 0.38, MUZZLE_LEN = 0.48, BORE_R = 0.095, SHOT_R = 0.085;
 
 export function createSim() {
   const S = {
@@ -42,7 +53,7 @@ export function createSim() {
       collide: true, substeps: 4, vmax: 30, hx: 1.5, hz: 2.5, cannon: false, cannonRate: 1.5, cannonSpeed: 7, cap: 160,
     },
     balls: [], obstacles: [], t: 0, frame: 0, fireT: 0, held: -1, heldP: null, heldV: null, rngFire: null,
-    hits: 0,
+    hits: 0, shots: 0, shot: null, aim: { yaw: 0, pitch: AIM_PITCH }, aimNext: { yaw: 0, pitch: AIM_PITCH },
   };
   S.step = dt => step(S, dt);
   return S;
@@ -143,11 +154,7 @@ export function gravity(P) {
 function step(S, dt) {
   const P = S.P, n = Math.max(1, Math.min(12, P.substeps | 0)), h = dt / n;
   const [gx, gy, gz] = gravity(P);
-  if (P.cannon && S.rngFire) {
-    S.fireT += dt;
-    const every = 1 / Math.max(0.1, P.cannonRate);
-    while (S.fireT >= every) { S.fireT -= every; fire(S, S.rngFire); }
-  }
+  turnCannon(S, dt);
   for (let s = 0; s < n; s++) {
     for (let i = 0; i < S.balls.length; i++) {
       const b = S.balls[i];
@@ -167,18 +174,40 @@ function step(S, dt) {
   }
   for (const b of S.balls) b.bounce *= 0.9;
   S.t += dt; S.frame++;
+  // fire last, so the new ball is at the muzzle when the frame is drawn
+  if (P.cannon && S.rngFire) {
+    S.fireT += dt;
+    const every = 1 / Math.max(0.1, P.cannonRate);
+    while (S.fireT >= every) { S.fireT -= every; fire(S, S.rngFire); }
+  }
 }
 
 // ---- the cannon ----------------------------------------------------------------
 // The cannon sits at one end of the box and fires along +z with a spread.
-export function cannonPose(S) { return { x: 0, y: 0.35, z: -S.P.hz + 0.35, pitch: 0.75 }; }
+// (x, y, z) is the trunnion point: the barrel turns about it.
+export function cannonPose(S) { return { x: 0, y: PIVOT_Y, z: -S.P.hz + 0.55, pitch: AIM_PITCH }; }
+// The unit barrel axis of a yaw and pitch, and the centre of the muzzle face.
+export function muzzleAt(S, yaw, pitch) {
+  const c = cannonPose(S), axis = [Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw)];
+  return { axis, point: [c.x + MUZZLE_LEN * axis[0], c.y + MUZZLE_LEN * axis[1], c.z + MUZZLE_LEN * axis[2]] };
+}
+export function pickAim(r) { return { yaw: (r() - 0.5) * AIM_YAW_SPAN, pitch: AIM_PITCH + (r() - 0.5) * AIM_PITCH_SPAN }; }
+function turnCannon(S, dt) {
+  const dy = S.aimNext.yaw - S.aim.yaw, dp = S.aimNext.pitch - S.aim.pitch, d = Math.hypot(dy, dp);
+  if (d === 0) return;
+  const k = Math.min(1, AIM_RATE * dt / d);
+  S.aim.yaw += dy * k; S.aim.pitch += dp * k;
+}
+// Fire along the barrel as it points now, then choose the next aim. The ball
+// starts one radius beyond the muzzle face.
 export function fire(S, r) {
-  const P = S.P, c = cannonPose(S);
-  const sp = P.cannonSpeed * (0.85 + 0.3 * r()), yaw = (r() - 0.5) * 0.5, pitch = c.pitch + (r() - 0.5) * 0.3;
-  const rad = 0.08 + 0.1 * r();
-  const b = makeBall(c.x, c.y + 0.1, c.z + 0.2, sp * Math.cos(pitch) * Math.sin(yaw), sp * Math.sin(pitch), sp * Math.cos(pitch) * Math.cos(yaw), rad, 1, (S.balls.length) % 6);
+  const P = S.P, m = muzzleAt(S, S.aim.yaw, S.aim.pitch), [ax, ay, az] = m.axis;
+  const sp = P.cannonSpeed * (0.85 + 0.3 * r());
+  const b = makeBall(m.point[0] + SHOT_R * ax, m.point[1] + SHOT_R * ay, m.point[2] + SHOT_R * az, sp * ax, sp * ay, sp * az, SHOT_R, 1, S.balls.length % 6);
   S.balls.push(b);
   if (S.balls.length > P.cap) { S.balls.shift(); if (S.held >= 0) S.held--; }
+  S.shot = { n: ++S.shots, t: S.t, point: m.point, axis: m.axis };
+  S.aimNext = pickAim(r);
   return b;
 }
 
@@ -208,6 +237,7 @@ export function release(S, v) {
 export function buildScene(S, cfg, r) {
   const P = S.P;
   S.balls = []; S.obstacles = []; S.t = 0; S.frame = 0; S.fireT = 0; S.held = -1; S.hits = 0; S.rngFire = r;
+  S.shots = 0; S.shot = null; S.aim = { yaw: 0, pitch: AIM_PITCH };
   const n = Math.max(1, cfg.count | 0), rad = () => cfg.rMin + (cfg.rMax - cfg.rMin) * r(), den = () => cfg.density * (0.6 + 0.8 * r());
   const sp = cfg.speed;
   // obstacles first, so balls start outside them
@@ -229,9 +259,13 @@ export function buildScene(S, cfg, r) {
     case 'cannon': default: {
       // a few balls already on the floor; the cannon does the rest
       for (let i = 0; i < Math.min(n, 6); i++) { const rr = rad(), p = place(ux, () => rr, uz, rr); S.balls.push(makeBall(p[0], rr, p[2], 0, 0, 0, rr, den(), i % 6)); }
+      // no bumper or crate on the cannon or in front of its muzzle
+      const c = cannonPose(S);
+      S.obstacles = S.obstacles.filter(o => Math.hypot(o.x - c.x, o.z - (c.z + 0.3)) > 0.75 + (o.kind === 'sphere' ? o.r : Math.max(o.hx, o.hz)));
       break;
     }
   }
+  S.aimNext = pickAim(r);
   return S;
 }
 

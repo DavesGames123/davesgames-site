@@ -9,6 +9,9 @@
 //                 is not energy exact) and bounces off the walls
 //  impulse        two balls head on, no gravity: momentum kept, e = 1
 //                 swaps the velocities of equal balls
+//  cannon         the fired ball starts on the barrel axis beyond the muzzle,
+//                 leaves parallel to it (200 shots) and fits the bore; the
+//                 aim turns no faster than AIM_RATE; one count per shot
 //  throw          a grabbed ball follows the pointer; release sets its
 //                 velocity
 //  determinism    one seed, one scene, one result
@@ -74,6 +77,35 @@ const inside = (S, b) => Number.isFinite(b.x + b.y + b.z + b.vx + b.vy + b.vz) &
   const b = S.balls[0], near = Math.hypot(b.x - 0.5, b.y - 1.2, b.z) < 0.05;
   SIM.release(S, [3, 4, 0]);
   ok(hit.i === 0 && near && b.vx === 3 && b.vy === 4 && S.held === -1, 'throw: a held ball follows the pointer; release sets its velocity', `at ${b.x.toFixed(2)}, ${b.y.toFixed(2)}`);
+}
+{
+  const S = SIM.createSim(), r = K.rng(11);
+  SIM.buildScene(S, { start: 'cannon', count: 1, rMin: 0.1, rMax: 0.1, density: 1, speed: 5 }, r);
+  S.P.cap = 400;
+  const H = 1 / 60;
+  let onAxis = 0, past = Infinity, cross = 0, rmax = 0, rate = 0, counts = 0, along = Infinity;
+  for (let k = 0; k < 200; k++) {
+    for (let f = 0, n = 1 + Math.floor(r() * 20); f < n; f++) {
+      const { yaw, pitch } = S.aim; S.step(H);
+      rate = Math.max(rate, Math.hypot(S.aim.yaw - yaw, S.aim.pitch - pitch) / H);
+    }
+    const n0 = S.shots, m = SIM.muzzleAt(S, S.aim.yaw, S.aim.pitch), b = SIM.fire(S, r), a = m.axis;
+    if (S.shots !== n0 + 1 || S.shot.n !== S.shots) counts++;
+    const d = [b.x - m.point[0], b.y - m.point[1], b.z - m.point[2]], t = d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+    onAxis = Math.max(onAxis, Math.hypot(d[0] - t * a[0], d[1] - t * a[1], d[2] - t * a[2]));
+    past = Math.min(past, t - b.r);
+    cross = Math.max(cross, Math.hypot(b.vy * a[2] - b.vz * a[1], b.vz * a[0] - b.vx * a[2], b.vx * a[1] - b.vy * a[0]));
+    along = Math.min(along, b.vx * a[0] + b.vy * a[1] + b.vz * a[2]);
+    rmax = Math.max(rmax, b.r);
+  }
+  ok(onAxis < 1e-6 && past > -1e-6, 'cannon: a fired ball starts on the barrel axis beyond the muzzle point', `off axis ${onAxis.toExponential(1)}, gap ${past.toExponential(1)}`);
+  ok(cross < 1e-9 && along > 0, 'cannon: 200 shots leave parallel to the barrel', `max |v x a| ${cross.toExponential(1)}`);
+  ok(rmax < SIM.BORE_R, 'cannon: a fired ball is smaller than the bore', `${rmax} < ${SIM.BORE_R}`);
+  ok(rate > 0 && rate <= SIM.AIM_RATE + 1e-9 && !counts, 'cannon: the aim turns at no more than AIM_RATE; one count per shot', `max ${rate.toFixed(3)} rad/s, ${S.shots} shots`);
+  S.P.cannon = true; S.fireT = 0; S.P.cannonRate = 2;
+  const n0 = S.shots; let f = 0; while (S.shots === n0 && f++ < 120) S.step(H);
+  const b = S.balls[S.balls.length - 1], p = S.shot.point, gap = Math.hypot(b.x - p[0], b.y - p[1], b.z - p[2]);
+  ok(Math.abs(gap - SIM.SHOT_R) < 1e-9, 'cannon: after the step that fires, the ball is still at the muzzle', `${gap.toFixed(6)} m from the face`);
 }
 {
   const st = sceneOf(77), a = run(st, 77, 300), b = run(st, 77, 300);

@@ -57,7 +57,7 @@ export function start(o = {}) {
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), SCL = new THREE.Vector3(), C = new THREE.Color(), WHITE = new THREE.Color(1, 1, 1);
   let palette = [], spin = [];
 
-  let box = null, obs = [], cannon = null;
+  let box = null, obs = [], cannon = null, tip = null, shown = 0;
   const trails = [];
   const TRAIL_N = PHONE ? 4 : 8, TRAIL_L = 90;
   function makeBox() {
@@ -86,15 +86,19 @@ export function start(o = {}) {
     cannon = new THREE.Group();
     const mat = stage.material(K.mixHex(t.wall, '#30343c', 0.7), 'metal');
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.16, 24), mat); base.position.y = 0.08;
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.62, 24), mat);
-    barrel.rotation.x = Math.PI / 2 - c.pitch; barrel.position.set(0, 0.3, 0.12);
-    const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.025, 10, 24), stage.material(t.accent, 'metal'));
-    muzzle.position.set(0, 0.3 + 0.31 * Math.sin(c.pitch), 0.12 + 0.31 * Math.cos(c.pitch)); muzzle.rotation.x = -c.pitch;
-    for (const m of [base, barrel, muzzle]) { m.castShadow = true; cannon.add(m); }
+    // the barrel lies along +z of a node at the trunnions; syncCannon aims it
+    tip = new THREE.Group(); tip.position.y = c.y; tip.rotation.order = 'YXZ';
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(SIM.BORE_R + 0.025, SIM.BORE_R + 0.055, SIM.MUZZLE_LEN + 0.14, 24), mat);
+    barrel.rotation.x = Math.PI / 2; barrel.position.z = (SIM.MUZZLE_LEN - 0.14) / 2;
+    const muzzle = new THREE.Mesh(new THREE.TorusGeometry(SIM.BORE_R + 0.015, 0.02, 10, 24), stage.material(t.accent, 'metal'));
+    muzzle.position.z = SIM.MUZZLE_LEN - 0.02;
+    for (const m of [base, barrel, muzzle]) m.castShadow = true;
+    tip.add(barrel, muzzle); cannon.add(base, tip);
     cannon.position.set(c.x, 0, c.z);
     cannon.visible = kit.state.cannon;
     root.add(cannon);
   }
+  function syncCannon() { if (tip) tip.rotation.set(-S.aim.pitch, S.aim.yaw, 0); }
   function makeTrails() {
     for (const tr of trails) { root.remove(tr.line); tr.line.geometry.dispose(); tr.line.material.dispose(); }
     trails.length = 0;
@@ -121,6 +125,7 @@ export function start(o = {}) {
     SC.applyParams(S, st);
     SIM.buildScene(S, SC.sceneConfig(st), SC.sceneRng(kit.seed));
     spin = S.balls.map(() => new THREE.Quaternion());
+    shown = 0;
     stage.shadowBox(Math.max(S.P.hx, S.P.hz) + 1);
     applyLook();
     for (const tr of trails) { tr.n = 0; tr.ball = -1; }
@@ -201,13 +206,16 @@ export function start(o = {}) {
     let moved = 0;
     if (kit.playing) {
       acc += dt * kit.speed;
-      let n = 0; while (acc >= H && n < 4) { S.step(H); acc -= H; n++; moved += H; }
-      if (n === 4) acc = 0;
+      // stop after a shot, so the new ball is drawn at the muzzle first
+      let n = 0; while (acc >= H && n < 4 && S.shots === shown) { S.step(H); acc -= H; n++; moved += H; }
+      if (n === 4 || acc > 4 * H) acc = 0;
     } else if (kit.takeStep()) { S.step(H); moved = H; }
     if (hooks.tick) hooks.tick(dt);
     stage.fit(viewRect());
     stage.tick(dt);
     syncMeshes(moved);
+    syncCannon();
+    shown = S.shots;
     stage.render();
   }
 
