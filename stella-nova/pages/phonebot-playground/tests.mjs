@@ -10,6 +10,7 @@
 //    section('terrain') . floors compile text, ramp height
 //    section('head') .... site head rules, [hidden], overflow, fonts, no CDN
 //    section('physics') . MuJoCo wasm: compile, 2 s under the controller, stays up
+//    section('visuals') . parts sit on real bodies and near the physics geoms, the dressed scene runs
 //    section('saver') ... seeded plan, camera framing 16:9 and 9:16, push and slope shots stay up (saver.js)
 // ============================================================================
 import { readFile } from 'node:fs/promises';
@@ -128,7 +129,7 @@ section('head');
   // hidden vs display rule: ids that carry [hidden]
   const hid = [...html.matchAll(/id="([^"]+)"[^>]*\bhidden\b/g)].map(m => m[1]);
   ok(hid.every(id => !new RegExp('#' + id + '\\s*\\{[^}]*display').test(css)), 'no display rule on hidden elements');
-  for (const f of ['model.js', 'terrain.js', 'controller.js', 'sim.js', 'main.js', 'saver.js', 'tests.mjs']) {
+  for (const f of ['model.js', 'terrain.js', 'controller.js', 'sim.js', 'main.js', 'saver.js', 'parts.js', 'signals.js', 'screen.js', 'robot.js', 'stage.js', 'show.js', 'tests.mjs']) {
     const t = await readFile(new URL(f, here), 'utf8');
     ok(/^\/\/ =+\n\/\/\s+PHONEBOT PLAYGROUND/.test(t) && /GREP MAP/.test(t.slice(0, 3000)), `${f}: header comment and grep map`);
     const chk = spawnSync(process.execPath, ['--check', new URL(f, here).pathname]); ok(chk.status === 0, `node --check ${f}`);
@@ -172,6 +173,67 @@ try {
   R.dispose(); void t0;
 } catch (e) { fails++; console.log('  FAIL physics threw', e && e.stack || e); }
 console.log(`physics: ${physics}`);
+
+section('visuals');
+{
+  const { buildParts, slabGeometry, partBounds, ringSpecs } = await import('./parts.js');
+  const Sig = await import('./signals.js');
+  const { drawFace, FACES } = await import('./screen.js');
+  const THREE = await import('../../vendor/three@0.160.0/build/three.module.js');
+  const { createMjRenderer } = await import('../mujoco-lab/render/renderer.js');
+  const { createShow } = await import('./show.js');
+  const { loadMuJoCo } = await import('../mujoco-lab/core/engine.js');
+  const { loadRobot } = await import('./sim.js');
+  const R = loadRobot(await loadMuJoCo(), {});
+  const parts = buildParts(), m = R.m, names = R.S.bodyNames;
+  ok(parts.every(p => names.indexOf(p.body) > 0) && ringSpecs().every(r => names.indexOf(r.body) > 0), 'every part and ring names a robot body');
+  // physics box of each body (body frame); ankle/foot and hip_roll/thigh share an origin
+  const box = {};
+  for (let g = 0; g < m.ngeom; g++) {
+    const b = m.geom_bodyid[g]; if (!b) continue;
+    const [sx, sy, sz] = [0, 1, 2].map(k => m.geom_size[3 * g + k]), p = [0, 1, 2].map(k => m.geom_pos[3 * g + k]);
+    const half = m.geom_type[g] === 3 ? [sx, sx, sy + sx] : [sx, sy, sz];      // 3 = capsule
+    const B = box[names[b]] || (box[names[b]] = { min: [9, 9, 9], max: [-9, -9, -9] });
+    for (let k = 0; k < 3; k++) { B.min[k] = Math.min(B.min[k], p[k] - half[k]); B.max[k] = Math.max(B.max[k], p[k] + half[k]); }
+  }
+  const pair = { foot: 'ankle', ankle: 'foot', thigh: 'hip_roll', hip_roll: 'thigh' };
+  const MARGIN = 0.015;
+  const far = parts.filter(p => {
+    const B = partBounds(p), a = box[p.body], mate = box[p.body.replace(/(foot|ankle|thigh|hip_roll)$/, x => pair[x])] || a;
+    return [0, 1, 2].some(k => B.min[k] < Math.min(a.min[k], mate.min[k]) - MARGIN || B.max[k] > Math.max(a.max[k], mate.max[k]) + MARGIN);
+  });
+  ok(far.length === 0, `every part is within ${MARGIN * 1000} mm of its physics geoms (${far.map(p => p.body + ':' + p.mat)})`);
+  const soleZ = box.l_foot.min[2], footMin = Math.min(...parts.filter(p => p.body.endsWith('_foot')).map(p => partBounds(p).min[2]));
+  ok(Math.abs(footMin - soleZ) < 1e-6, `drawn sole ends on the physics sole (${footMin.toFixed(4)} m)`);
+  let badGeo = 0;
+  for (const p of parts) {
+    const G = slabGeometry(p), B = partBounds(p);
+    for (let i = 0; i < G.position.length; i += 9) {
+      const v = [0, 3, 6].map(o => G.position.slice(i + o, i + o + 3)), e = [1, 2].map(j => v[j].map((x, k) => x - v[0][k]));
+      const f = [e[0][1] * e[1][2] - e[0][2] * e[1][1], e[0][2] * e[1][0] - e[0][0] * e[1][2], e[0][0] * e[1][1] - e[0][1] * e[1][0]];
+      const dot = f[0] * G.normal[i] + f[1] * G.normal[i + 1] + f[2] * G.normal[i + 2];
+      if (Math.hypot(...f) > 1e-12 && dot < 0) badGeo++;
+      if (v.some(q => q.some((x, k) => !(x >= B.min[k] - 1e-9 && x <= B.max[k] + 1e-9)))) badGeo++;
+    }
+  }
+  ok(badGeo === 0, `triangles face outward and stay in their part box (${badGeo} bad)`);
+  ok(Sig.faceState(R) === 'idle' && Sig.faceState({ fell: true }) === 'fallen' && Sig.faceState({ pushLeft: 0.1 }) === 'pushed', 'face states');
+  ok(Sig.loadOf(-2, 1) === 1 && Sig.loadRGB(1)[0] === 1 && Sig.loadRGB(0)[1] > Sig.loadRGB(0)[0], 'load colour runs teal to red');
+  const sn = Sig.snapToTexel([0.1234, 0.15, 0.05], [0.9, 2, 0.7], 0.001);
+  ok(Math.hypot(sn[0] - 0.1234, sn[1] - 0.15, sn[2] - 0.05) < 0.001, 'shadow snap moves less than a texel');
+  const calls = [], g2 = new Proxy({}, { get: (o, k) => (k in o ? o[k] : (...a) => calls.push(k)), set: (o, k, v) => { o[k] = v; return true; } });
+  for (const state of Object.keys(FACES)) drawFace(g2, { state, t: 1, speed: 0.1, load: 0.5 });
+  ok(calls.filter(c => c === 'fillText').length === 3 * Object.keys(FACES).length, 'every face draws');
+  // the real renderer (no GL) dressed by show.js, on the real sim
+  const view = createMjRenderer(null, R.S, { THREE, renderer: null }), show = createShow(view, { THREE, makeCanvas: () => ({ width: 256, height: 482, getContext: () => g2 }) });
+  for (let i = 0; i < 100; i++) R.substep();
+  show.frame(R, 1 / 60); view.update(); view.scene.updateMatrixWorld(true);
+  ok(view.meshes.filter(x => x.userData.body > 0).every(x => !x.visible), 'physics geom meshes of the robot are hidden');
+  const sole = show.robot.group.getObjectByName('l_foot|rubber'), b = names.indexOf('l_foot');
+  ok(Math.abs(sole.matrixWorld.elements[13] - R.d.xpos[3 * b + 2]) < 1e-9, 'drawn foot is at the physics foot');
+  ok(view.scene.children.filter(o => o.isLight && o.visible && o.castShadow).length === 1, 'one shadow light');
+  show.dispose(); view.dispose(); R.dispose();
+}
 
 section('saver');
 {

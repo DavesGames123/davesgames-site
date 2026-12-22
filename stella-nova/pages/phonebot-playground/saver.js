@@ -289,6 +289,7 @@ if (hasDOM && typeof window !== 'undefined') {
       if (S.onResize) window.removeEventListener('resize', S.onResize);
       try { S.sv && S.sv.dispose(); } catch (e) { /* freed */ }
       try { if (S.arrow) { S.arrow.dispose && S.arrow.dispose(); S.arrow.parent && S.arrow.parent.remove(S.arrow); } } catch (e) { /* gone */ }
+      try { S.show && S.show.dispose(); } catch (e) { /* freed */ }
       try { S.view && S.view.dispose(); } catch (e) { /* freed */ }
       S.canvas.remove(); S.st.remove();
       window.snSaverActive = false;
@@ -299,8 +300,8 @@ if (hasDOM && typeof window !== 'undefined') {
 
   async function start(S, o) {
     const here = p => new URL(p, import.meta.url).href;
-    const [eng, sim, rend, THREE] = await Promise.all([
-      import('../mujoco-lab/core/engine.js'), import('./sim.js'), import('../mujoco-lab/render/renderer.js'),
+    const [eng, sim, rend, dress, THREE] = await Promise.all([
+      import('../mujoco-lab/core/engine.js'), import('./sim.js'), import('../mujoco-lab/render/renderer.js'), import('./show.js'),
       globalThis.THREE ? Promise.resolve(globalThis.THREE) : import('three').catch(() => import(here('../../vendor/three@0.160.0/build/three.module.js'))),
     ]);
     const mj = await eng.loadMuJoCo();
@@ -308,6 +309,7 @@ if (hasDOM && typeof window !== 'undefined') {
     const phone = typeof matchMedia === 'function' && matchMedia('(max-width:768px), (pointer:coarse)').matches;
     S.view = rend.createMjRenderer(S.canvas, null, { THREE, phone, theme: 'night', interact: false, flags: { perturb: false } });
     S.view.resize();
+    S.show = dress.createShow(S.view, { THREE, phone });
     S.onResize = () => S.view && S.view.resize();
     window.addEventListener('resize', S.onResize);
     S.sv = startSaver({ view: S.view, canvas: S.canvas, robot: terrain => sim.loadRobot(mj, { terrain }) }, { ...o, label: o.label });
@@ -326,7 +328,7 @@ if (hasDOM && typeof window !== 'undefined') {
         A.setDirection(new THREE.Vector3(pv.dir[0], 0, -pv.dir[1]).normalize()); A.visible = true;
         A.line.material.transparent = A.cone.material.transparent = true; A.line.material.opacity = A.cone.material.opacity = 1 - pv.age / 0.9;
       } else A.visible = false;
-      if (S.sv.robot) S.view.render();
+      if (S.sv.robot) { S.show.frame(S.sv.robot, dt); S.view.render(); }
       S.raf = requestAnimationFrame(loop);
     };
     S.raf = requestAnimationFrame(loop);

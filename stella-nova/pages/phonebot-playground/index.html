@@ -17,6 +17,7 @@
   copied). The controller is a hand-written gait, not the learned controller.
   FILES  model.js (MJCF text)  terrain.js (floors)  controller.js (servo model,
          gait, keys)  sim.js (MuJoCo loop)  main.js (DOM)  tests.mjs
+         DRAWING  parts.js robot.js screen.js stage.js show.js signals.js
   IDS    #stage 3D view · #hud readout · #panel controls · #dock phone dock
          #hint key hint · #boot loading line
 -->
@@ -96,7 +97,7 @@
 
   <section class="sec about">
     <p><b>A hand-written gait, not the learned controller.</b> The PhoneBot authors train a neural policy. This page runs a sinusoid-and-inverse-kinematics walk with a small balance feedback from the tilt of the torso.</p>
-    <p><b>The model is this site's own approximation</b>, not the authors' model: capsules and boxes, a box for the phone, 13 joints, about 1.8 kg and 48 cm. The authors' CAD, URDF and meshes are CC BY-NC 4.0, so this site did not copy them. The servo numbers follow the paper's model as listed in the unofficial MIT reimplementation <a href="https://github.com/Babean-cloud/phonebot-mjx-locomotion" target="_blank" rel="noopener">phonebot-mjx-locomotion</a>.</p>
+    <p><b>The model is this site's own approximation</b>, not the authors' model: capsules and boxes in the physics, a box for the phone, 13 joints, about 1.8 kg and 48 cm. The authors' CAD, URDF and meshes are CC BY-NC 4.0, so this site did not copy them. The shells, servos and screws that you see are drawn for this page and do not change the physics. The servo numbers follow the paper's model as listed in the unofficial MIT reimplementation <a href="https://github.com/Babean-cloud/phonebot-mjx-locomotion" target="_blank" rel="noopener">phonebot-mjx-locomotion</a>.</p>
     <p>Robot: <a href="https://phonebot.dev" target="_blank" rel="noopener">PhoneBot</a>, Hou, Wang, Koh and Hong (UCLA RoMeLa). Physics: <a href="https://github.com/google-deepmind/mujoco" target="_blank" rel="noopener">MuJoCo 3.15.0</a>, Apache-2.0. <a href="../phonebot-explained/index.html">How PhoneBot works</a>.</p>
   </section>
 </aside>

@@ -1,7 +1,8 @@
 // ============================================================================
 //  PHONEBOT PLAYGROUND  ·  main.js — the page: view, panel, dock, keys, loop
 // ----------------------------------------------------------------------------
-//  sim.js runs the physics (no DOM). This file mounts the MuJoCo Lab three.js
+//  sim.js runs the physics (no DOM). show.js draws the designed robot over the
+//  physics geoms. This file mounts the MuJoCo Lab three.js
 //  renderer (../mujoco-lab/render), owns the pointer (orbit, pinch, tap = push),
 //  the keys, the sliders and the loop. The robot model is this site's own
 //  approximation and the gait is hand-written (controller.js), see the page text.
@@ -29,6 +30,7 @@
 import { loadMuJoCo } from '../mujoco-lab/core/engine.js';
 import { createMjRenderer } from '../mujoco-lab/render/renderer.js';
 import { loadRobot } from './sim.js';
+import { createShow } from './show.js';
 import { JOINTS } from './model.js';
 import { TERRAINS } from './terrain.js';
 import './saver.js';             // the screensaver hook (window.snSaver); main.js frame() pauses on snSaverActive
@@ -39,7 +41,7 @@ const PHONE_Q = matchMedia('(max-width:768px), (max-height:500px) and (pointer:c
 const STEP_CAP = 40;            // physics steps per frame at most (80 ms)
 const BUDGET_MS = 10;           // wall time for physics in one frame
 const DPR_CAP = 2;
-let mj = null, R = null, view = null, THREE = null, canvas = null;
+let mj = null, R = null, view = null, show = null, THREE = null, canvas = null;
 let terrain = 'flat', friction = 0.9, push = 0.5, playing = true, hidden = false, released = false;
 let raf = 0, lastT = 0, frameNo = 0, loadToken = 0, poseRows = [];
 const held = new Set(), occ = { l: 0, r: 0, t: 0, b: 0 };
@@ -63,6 +65,7 @@ async function loadScene() {
   R2.setServo(servoUI); R2.pose = poseTargets(poseVals); R2.mode = $('modeSeg').querySelector('.on').dataset.mode;
   const old = R; R = R2;
   if (view) view.setSim(R.S); else await mountView();
+  if (show) show.bind(R);
   if (old) old.dispose();
   if (view) { view.setCamera({ mode: 'track', body: R.pelvis }); }
   syncCmd();
@@ -77,6 +80,7 @@ async function mountView() {
     $('stage').appendChild(canvas);
     view = createMjRenderer(canvas, R.S, { THREE, phone: PHONE_Q.matches, theme: 'night', interact: false, flags: { perturb: false } });
     view.resize();
+    show = createShow(view, { THREE, phone: PHONE_Q.matches });
     view.setCamera({ mode: 'track', body: R.pelvis, azimuth: 148, elevation: -14, distance: PHONE_Q.matches ? 1.35 : 1.0, lookat: [0, 0, 0.25] });
     bindPointer();
     return view;
@@ -156,6 +160,7 @@ function frame(t) {
   const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 1 / 60;
   lastT = t;
   if (playing) { R.cmd = commandFromKeys(held); R.advance(dt, { maxSteps: STEP_CAP, budgetMs: BUDGET_MS }); }
+  show.frame(R, playing ? dt : 0);
   frameView();
   view.render();
   if (++frameNo % 4 === 0) hud();
@@ -286,10 +291,10 @@ function onKeyUp(e) { const k = keyName(e.key); if (KEYMAP[k]) { held.delete(KEY
 
 function release() {
   released = true; cancelAnimationFrame(raf);
-  try { if (view) view.dispose(); } catch (e) { /* gone */ }
+  try { if (show) show.dispose(); if (view) view.dispose(); } catch (e) { /* gone */ }
   try { const gl = canvas && (canvas.getContext('webgl2') || canvas.getContext('webgl')); const x = gl && gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); } catch (e) { /* gone */ }
   try { if (R) R.dispose(); } catch (e) { /* gone */ }
-  view = null; R = null;
+  view = null; show = null; R = null;
 }
 addEventListener('pagehide', e => { if (!e.persisted) release(); });
 window.__phonebot = { get robot() { return R; }, get view() { return view; }, reset: doReset, push: doPush };
