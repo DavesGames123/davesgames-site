@@ -43,12 +43,13 @@ export const LABEL_MS = 100;     // shortest time between two redraws
 // site: scratch objects. The substep loop allocates nothing; the maths is
 // the upstream maths. Each has one user, so none is shared between a caller
 // and the function it calls.
-const rnScratch = new THREE.Vector3();         // getInverseMass
-const dOmegaScratch = new THREE.Vector3();     // _applyCorrection
-const normalScratch = new THREE.Vector3();     // applyCorrection
-const centreScratch = new THREE.Vector3();     // updateMesh
-const dirScratch = new THREE.Vector3();        // updateMesh
-const UP = new THREE.Vector3(0, 1, 0);
+const scratch = (x, y, z) => THREE && new THREE.Vector3(x, y, z);   // a node import has no THREE
+const rnScratch = scratch();         // getInverseMass
+const dOmegaScratch = scratch();     // _applyCorrection
+const normalScratch = scratch();     // applyCorrection
+const centreScratch = scratch();     // updateMesh
+const dirScratch = scratch();        // updateMesh
+const UP = scratch(0, 1, 0);
 
 export class TextRenderer {
     constructor(scene, fontSize = 0.05) {
