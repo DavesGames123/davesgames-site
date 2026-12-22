@@ -39,6 +39,21 @@ function moulding(B, w, d, z, pts, mat) {
 }
 const ring = (B, pts, mat) => sweep(B, pts[0][0], pts.map(([r, z]) => ({ d: r - pts[0][0], z, mat })))[0];
 
+// a plate with a chamfered outline and a round bore. B.slab with a bevel
+// triangulates before it offsets, so long triangles fold across the bore.
+// Here the flat part is triangulated after the offset, and the chamfers are
+// mitred sweeps.
+function plate(B, out, r, z0, z1, mat, c) {
+  const unit = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+  const inset = out.map((b, i) => {
+    const a = out[(i + out.length - 1) % out.length], d = out[(i + 1) % out.length];
+    const m = unit(b[1] - a[1], a[0] - b[0]), n = unit(d[1] - b[1], b[0] - d[0]), k = c / Math.max(0.3, 1 + m[0] * n[0] + m[1] * n[1]);
+    return [b[0] - (m[0] + n[0]) * k, b[1] - (m[1] + n[1]) * k];
+  });
+  const edge = e => [[e, z0], [0, z0 + c], [0, z1 - c], [e, z1]].map(([d, z]) => ({ d, z, mat }));
+  return [B.slab(inset, [hole(r + c, 128)], z0, z1, mat, 0), ...sweep(B, out, edge(-c)), ...sweep(B, r, edge(c), { seg: 128 })];
+}
+
 // the Napoleon hat: a straight base band, ogee shoulders, and an arch over
 // the dial of radius ra; wb the base width, yb the base line, counterclockwise
 export function hatOutline(ra, wb, yb, hb) {
@@ -81,8 +96,8 @@ export function build(B, spec, cal, dims, zF, zB) {
     const ra = drumR + 6, wb = drumR * 3.9, hb = drumR * 0.2, wall = Math.max(4, drumR * 0.1);
     const out = hatOutline(ra, wb, Lt.hatBase, hb);
     B.add(bodyPart, ...sweep(B, out, [[0, 4], [-wall, 4], [-wall, zBk - 4 - zFr], [0, zBk - 4 - zFr]].map(([d, z]) => ({ d, z: zFr + z, mat: body }))),
-      B.slab(out, [hole(dialR + 1.5, 128)], zFr, zFr + 4, body, 1.2),
-      B.slab(out, [hole(drumR - 1, 128)], zBk - 4, zBk, body, 1.2));
+      ...plate(B, out, dialR + 1.5, zFr, zFr + 4, body, 1.2),
+      ...plate(B, out, drumR - 1, zBk - 4, zBk, body, 1.2));
     // a moulded gilt band round the front edge
     B.add(bodyPart, ...sweep(B, out, [[-1.8, 0.05], [-1.4, -0.9], [-0.2, -1.3], [0.9, -0.5], [0.9, 0.6], [-1.8, 0.6]].map(([d, z]) => ({ d, z: zFr + z }))));
   } else {
