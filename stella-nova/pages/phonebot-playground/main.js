@@ -31,6 +31,7 @@ import { loadMuJoCo } from '../mujoco-lab/core/engine.js';
 import { createMjRenderer } from '../mujoco-lab/render/renderer.js';
 import { loadRobot } from './sim.js';
 import { createShow } from './show.js';
+import { createFollow } from './motion.js';
 import { JOINTS } from './model.js';
 import { TERRAINS } from './terrain.js';
 import './saver.js';             // the screensaver hook (window.snSaver); main.js frame() pauses on snSaverActive
@@ -38,6 +39,8 @@ import { KEYMAP, PREVENT_KEYS, keyName, isFormTag, commandFromKeys, poseTargets,
 
 const $ = id => document.getElementById(id);
 const PHONE_Q = matchMedia('(max-width:768px), (max-height:500px) and (pointer:coarse)');
+const COARSE_Q = matchMedia('(pointer:coarse)');
+const follow = createFollow([0, 0, 0.25]), camArg = { lookat: follow.x };   // the camera eases after the robot
 const STEP_CAP = 40;            // physics steps per frame at most (80 ms)
 const BUDGET_MS = 10;           // wall time for physics in one frame
 const DPR_CAP = 2;
@@ -67,7 +70,6 @@ async function loadScene() {
   if (view) view.setSim(R.S); else await mountView();
   if (show) show.bind(R);
   if (old) old.dispose();
-  if (view) { view.setCamera({ mode: 'track', body: R.pelvis }); }
   syncCmd();
   status(view ? '' : 'The 3D view could not start (WebGL).', !view);
 }
@@ -80,8 +82,8 @@ async function mountView() {
     $('stage').appendChild(canvas);
     view = createMjRenderer(canvas, R.S, { THREE, phone: PHONE_Q.matches, theme: 'night', interact: false, flags: { perturb: false } });
     view.resize();
-    show = createShow(view, { THREE, phone: PHONE_Q.matches });
-    view.setCamera({ mode: 'track', body: R.pelvis, azimuth: 148, elevation: -14, distance: PHONE_Q.matches ? 1.35 : 1.0, lookat: [0, 0, 0.25] });
+    show = createShow(view, { THREE, phone: PHONE_Q.matches, coarse: PHONE_Q.matches || COARSE_Q.matches });
+    view.setCamera({ mode: 'free', azimuth: 148, elevation: -14, distance: PHONE_Q.matches ? 1.35 : 1.0, lookat: follow.x });
     bindPointer();
     return view;
   } catch (e) { console.error(e); view = null; return null; }
@@ -161,6 +163,9 @@ function frame(t) {
   lastT = t;
   if (playing) { R.cmd = commandFromKeys(held); R.advance(dt, { maxSteps: STEP_CAP, budgetMs: BUDGET_MS }); }
   show.frame(R, playing ? dt : 0);
+  const q = R.d.qpos;
+  follow.step(q[0], q[1], q[2] - 0.03, dt);
+  view.setCamera(camArg);
   frameView();
   view.render();
   if (++frameNo % 4 === 0) hud();

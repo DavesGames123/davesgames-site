@@ -309,7 +309,7 @@ if (hasDOM && typeof window !== 'undefined') {
     const phone = typeof matchMedia === 'function' && matchMedia('(max-width:768px), (pointer:coarse)').matches;
     S.view = rend.createMjRenderer(S.canvas, null, { THREE, phone, theme: 'night', interact: false, flags: { perturb: false } });
     S.view.resize();
-    S.show = dress.createShow(S.view, { THREE, phone });
+    S.show = dress.createShow(S.view, { THREE, phone, arrow: false });
     S.onResize = () => S.view && S.view.resize();
     window.addEventListener('resize', S.onResize);
     S.sv = startSaver({ view: S.view, canvas: S.canvas, robot: terrain => sim.loadRobot(mj, { terrain }) }, { ...o, label: o.label });

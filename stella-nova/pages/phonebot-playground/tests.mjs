@@ -129,7 +129,7 @@ section('head');
   // hidden vs display rule: ids that carry [hidden]
   const hid = [...html.matchAll(/id="([^"]+)"[^>]*\bhidden\b/g)].map(m => m[1]);
   ok(hid.every(id => !new RegExp('#' + id + '\\s*\\{[^}]*display').test(css)), 'no display rule on hidden elements');
-  for (const f of ['model.js', 'terrain.js', 'controller.js', 'sim.js', 'main.js', 'saver.js', 'parts.js', 'signals.js', 'screen.js', 'robot.js', 'stage.js', 'show.js', 'ground.js', 'scenery.js', 'tests.mjs']) {
+  for (const f of ['model.js', 'terrain.js', 'controller.js', 'sim.js', 'main.js', 'saver.js', 'parts.js', 'signals.js', 'screen.js', 'robot.js', 'stage.js', 'show.js', 'ground.js', 'scenery.js', 'fx.js', 'motion.js', 'tests.mjs']) {
     const t = await readFile(new URL(f, here), 'utf8');
     ok(/^\/\/ =+\n\/\/\s+PHONEBOT PLAYGROUND/.test(t) && /GREP MAP/.test(t.slice(0, 3000)), `${f}: header comment and grep map`);
     const chk = spawnSync(process.execPath, ['--check', new URL(f, here).pathname]); ok(chk.status === 0, `node --check ${f}`);
@@ -335,6 +335,46 @@ section('ground');
   for (const t of ['flat', 'slope', 'rough', 'flat']) { const R = loadRobot(mj, { terrain: t }); sc.bind(R); sc.frame(R); R.dispose(); }
   ok(sc.group.children.length === 1 && scene.fog === sc.fog && sc.fog.far > sc.fog.near, 'scenery: rebinding frees the old floor, fog is set');
   sc.dispose();
+}
+
+section('landings and effects');
+{
+  const { loadMuJoCo } = await import('../mujoco-lab/core/engine.js');
+  const { loadRobot } = await import('./sim.js');
+  const { floorBoxes } = await import('./ground.js');
+  const { createFootWatch, createPool, createFollow } = await import('./motion.js');
+  const { createFx } = await import('./fx.js');
+  const THREE = await import('../../vendor/three@0.160.0/build/three.module.js');
+  const mj = await loadMuJoCo();
+  const pool = createPool(4, 1), age = pool.age;
+  for (let i = 0; i < 100; i++) pool.spawn();
+  ok(pool.age === age && age.length === 4 && pool.spawn() < 4, 'the mark pool never grows');
+  pool.step(2); ok([0, 1, 2, 3].every(i => pool.left(i) === 0), 'pool slots die after their life');
+  for (const terrain of ['flat', 'slope']) {
+    const R = loadRobot(mj, { terrain }), w = createFootWatch(R, floorBoxes(R));
+    const times = [[], []];
+    for (let i = 0; i < 4000; i++) { R.cmd = { fwd: 1, turn: 0 }; R.substep(); if (i % 8 === 7) { const hit = w.update(); for (const k of [0, 1]) if (hit & (1 << k)) times[k].push(R.d.time); } }
+    // 8 s at 1.5 cycles a second: one landing of each foot in each cycle
+    const gaps = times.map(t => t.slice(2).map((v, i) => v - t[i + 1]));
+    ok(times.every(t => t.length >= 10 && t.length <= 12) && gaps.every(g => g.every(v => Math.abs(v - 1 / 1.5) < 0.08)), `${terrain}: a landing fires once per step (${times.map(t => t.length)} landings)`);
+    R.dispose();
+  }
+  const fo = createFollow([0, 0, 0]);
+  fo.step(1, 0, 0, 1 / 60); const first = fo.x[0];
+  for (let i = 0; i < 240; i++) fo.step(1, 0, 0, 1 / 60);
+  ok(first > 0 && first < 0.02 && Math.abs(fo.x[0] - 1) < 1e-4, 'camera follow eases in and arrives');
+  for (const coarse of [false, true]) {
+    const root = new THREE.Group(), R = loadRobot(mj, { terrain: 'flat' }), fx = createFx({ root }, THREE, { coarse, makeCanvas: () => null });
+    fx.bind(R);
+    const count = fx.group.children.length;
+    R.doPush([1, 0], 0.5);
+    for (let i = 0; i < 300; i++) { R.cmd = { fwd: 1, turn: 0 }; R.advance(1 / 60, { budgetMs: 0 }); fx.frame(R, 1 / 60); }
+    ok(fx.landings >= 8 && fx.group.children.length === count, `effects (${coarse ? 'coarse' : 'full'}): ${fx.landings} landings, ${count} objects, none added`);
+    ok(fx.group.children.some(o => o.isPoints) === !coarse, `effects: dust only on the full tier (${coarse ? 'coarse' : 'full'})`);
+    R.reset(); fx.frame(R, 1 / 60);
+    ok(fx.group.children.every(o => o.isPoints || !o.visible), 'effects: reset clears the marks');
+    fx.dispose(); R.dispose();
+  }
 }
 function KINDS_MAX(S, kind) { return S.KINDS[kind].dur[1]; }
 
