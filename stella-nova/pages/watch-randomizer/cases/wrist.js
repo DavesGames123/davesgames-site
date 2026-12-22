@@ -16,7 +16,7 @@ import { METALS, PAINTS, WOODS, LEATHERS } from '../palettes.js';
 const { TAU, D, pol } = G;
 
 // ── wristwatch ──────────────────────────────────────────────────────────────
-function caseOutline(shape, Ro) {
+export function caseOutline(shape, Ro) {
   const out = [], n = 160;
   for (let i = 0; i < n; i++) {
     const a = i / n * TAU, c = Math.cos(a), s = Math.sin(a);
@@ -30,6 +30,7 @@ function caseOutline(shape, Ro) {
 export function build(B, spec, cal, dims, zF, zB) {
   const c = spec.case, calId = spec.movement.calibre, Ri = dialRadius(cal) + 0.4, Ro = Ri + 3.0, zM = (zF + zB) / 2;
   B.layer('caseFront', -3.0); B.layer('caseMid', 0); B.layer('caseBack', 4.0); B.layer('strap', 0);
+  B.root.userData.caseR = Ro;
   const out = caseOutline(c.shape, Ro), yTop = Math.max(...out.map(p => p[1]));
   const band = B.part('case', 'caseMid', [0, 0], { label: 'Case', labelAt: [-Ro - 2, -Ro * 0.5], labelZ: zM });
   // case middle: brushed top, polished chamfers, brushed flank
@@ -45,7 +46,8 @@ export function build(B, spec, cal, dims, zF, zB) {
     // shape (y, z) and extrude along x: a proper rotation, so no inside-out faces
     g.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)));
     g.translate(sx * lx - 0.75, 0, 0);
-    B.add(band, B.mesh(g, 'polished'));
+    const lug = B.mesh(g, 'polished'); lug.userData.lug = sy;
+    B.add(band, lug);
   }
   for (const sy of [1, -1]) { const bar = B.cyl(0.45, -W / 2 - 0.3, W / 2 + 0.3, 'steel', 12); bar.geometry.rotateY(Math.PI / 2); bar.geometry.translate(0, sy * (yTop + 2.2), zc); B.add(band, bar); }
   // bezel: fluted, coin or diver knurl on the edge, a brushed face between chamfers
@@ -83,15 +85,15 @@ export function build(B, spec, cal, dims, zF, zB) {
   B.add(back, g2);
   // straps: from the lugs up and round the wrist (+z)
   const strap = B.part('strap', 'strap', [0, 0], { label: c.strap === 'leather' ? 'Strap' : c.strap === 'bracelet' ? 'Bracelet' : 'Mesh strap', labelAt: [0, yTop + 18], labelZ: zM + 8 });
-  addStraps(B, strap, { kind: c.strap, W, yTop, zc });
+  addStraps(B, strap, { kind: c.strap, W, yTop, zc, outline: out });
   const m = METALS[c.metal];
   const PARTS = {
     case: { name: 'Case', group: 'Case', role: 'The middle of the case with its four lugs, which hold the strap on spring bars.', specs: [['Metal', c.metal], ['Shape', c.shape], ['Size', `${(Ro * 2).toFixed(1)} mm`], ['Lug width', `${W.toFixed(0)} mm`]] },
     bezel: { name: c.bezel === 'diver' ? 'Diver\'s bezel' : 'Bezel', group: 'Case', role: c.bezel === 'diver' ? 'A one-way rotating ring: a diver sets the triangle at the minute hand to time a dive.' : 'The ring that holds the crystal over the dial.', specs: [['Style', c.bezel], ['Crystal', 'domed sapphire']] },
     crown: { name: 'Crown', group: 'Case', role: 'At 3 o\'clock. It winds the mainspring by hand and, pulled out, sets the hands.', specs: [['Style', c.crown]] },
     caseback: { name: 'Display back', group: 'Case', role: 'A sapphire window over the movement and its rotor.', specs: [] },
-    strap: c.strap === 'leather' ? { name: 'Leather strap', group: 'Strap', role: 'Two padded halves on spring bars, tapering to the tang buckle, stitched along both edges, with two keepers.', specs: [['Leather', c.leather], ['Width', `${W.toFixed(0)} to ${(W * 0.82).toFixed(0)} mm`], ['Thickness', '3.1 to 2.4 mm']] }
-      : c.strap === 'bracelet' ? { name: 'Bracelet', group: 'Strap', role: 'Three rows of solid links: a polished centre row between brushed outer rows, closed by a folding clasp.', specs: [['Metal', c.metal], ['Width', `${W.toFixed(0)} mm`], ['Links', '5.2 mm']] }
+    strap: c.strap === 'leather' ? { name: 'Leather strap', group: 'Strap', role: 'Two padded pieces rolled round the spring bars, stitched along both edges, with two keeper loops and a pin buckle.', specs: [['Leather', c.leather], ['Width', `${W.toFixed(0)} to ${(W * 0.82).toFixed(0)} mm`], ['Thickness', '3.1 to 2.4 mm']] }
+      : c.strap === 'bracelet' ? { name: 'Bracelet', group: 'Strap', role: 'Solid end links fit the case. Three rows of pinned links follow the wrist, the polished centre row half a link out of step, closed by a folding clasp.', specs: [['Metal', c.metal], ['Width', `${W.toFixed(0)} mm`], ['Links', '5.2 mm']] }
       : { name: 'Mesh strap', group: 'Strap', role: 'A Milanese mesh of fine interlaced wires, soft on the wrist, with a sliding clasp.', specs: [['Metal', c.metal], ['Width', `${W.toFixed(0)} mm`]] },
   };
   PARTS.crystal = PARTS.bezel;

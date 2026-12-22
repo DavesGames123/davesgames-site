@@ -5,8 +5,10 @@
 //  piece; every registered type and every fitting calibre turns up; each calibre only goes in a type
 //  that allows it; the seconds display matches the calibre; locks keep
 //  their section; maker names never print a real watch or clock house.
+//  tests-straps.mjs then builds the wrist straps and checks their fit.
 // ============================================================================
 import * as Gen from './generator.js';
+import strapTests from './tests-straps.mjs';
 
 let pass = 0, fail = 0;
 const ok = (c, name, info = '') => { if (c) pass++; else fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
@@ -62,5 +64,6 @@ ok(Gen.makeSpec('x', { type: 'alarm' }).type === 'alarm', 'a fixed type is kept'
   ok(rows.length >= 6 && rows.every(r => r[0] && r[1] && !String(r[1]).includes('undefined')), 'describe() gives filled rows', rows.length + ' rows');
 }
 
+await strapTests(ok);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
