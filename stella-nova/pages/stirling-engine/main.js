@@ -58,10 +58,10 @@ const cards = createCards({
 stage.onStart = () => hideHint();
 let saverOn = false, saverTick = () => {};   // the screensaver (end of file)
 
-// ── the gas, one cloud shared by every engine ──────────────────────────────
+// ── the gas, one object shared by every engine ──────────────────────────────
 const gasPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
-const gas = createGas(COARSE ? 420 : 560, gasPlane);
-stage.root.add(gas.points);
+const gas = createGas(COARSE ? 180 : 320, gasPlane, { coarse: COARSE });
+stage.root.add(gas.object);
 
 // ── engine swap ─────────────────────────────────────────────────────────────
 async function swapTo(id) {
@@ -320,8 +320,8 @@ function frame(now) {
 
   // the gas: only in the section, fading out as the parts spread
   const gOp = S.gasOn && S.section ? (1 - ease(S.explode / 0.14)) * cur.alpha : 0;
-  gas.points.visible = gOp > 0.01;
-  if (gas.points.visible) { gas.mat.opacity = 0.9 * gOp; gas.update(gs, k, cur.sc.gasMap, S.Th, TC); }
+  gas.setOpacity(gOp);
+  if (gas.object.visible) gas.update(gs, k, cur.sc.gasMap, S.Th, TC, S.cyc, dt);
 
   // fade in the new engine, out the old
   const age = (now - cur.t0) / 1000;
