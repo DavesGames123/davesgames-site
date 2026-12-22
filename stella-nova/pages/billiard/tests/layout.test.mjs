@@ -101,17 +101,17 @@ function page({ w, h, coarse }, { state, panel, maths = true }) {
     }
   };
   if (!phone) {
-    const left = panel ? 300 : 0, x0 = left + 10, W = w - left - 20, top = 44, topH = w <= 1100 && /NARROW/.test(all) ? 58 : 44;
+    const left = panel ? 300 : 0, x0 = left + 8, W = w - left - 16, top = 44, topH = w <= 1100 && /NARROW/.test(all) ? 58 : 44;
     const vh = /32vh/.test(all) ? 0.32 : num((all.match(/minmax\(150px,(\d+)vh\)/) || [])[1], 32) / 100;
     const mh = maths ? Math.max(150, h * vh) : (planning && cardInMaths ? 150 : 0);
-    const y0 = top + 8 + topH + 6, viewsH = h - y0 - 6 - mh - 6 - 52;
-    const paneH = viewsH - (bannerFloat ? 0 : banH + 6), pw = (W - 8) / 2;
+    const y0 = top + 8 + topH + 8, viewsH = h - y0 - 8 - mh - 8 - 52;
+    const paneH = viewsH - (bannerFloat ? 0 : banH + 8), pw = (W - 8) / 2;
     if (!closed) add('panel', 0, top, 300, h - top, 'chrome'); else add('gear', 12, 56, 40, 40, 'chrome');
     add('header', x0 + (closed ? 48 : 0), top + 8, W - (closed ? 48 : 0), topH, 'app');
     paneParts('pane2d', x0, y0, pw, paneH); paneParts('pane3d', x0 + pw + 8, y0, pw, paneH);
     const b = bannerBox(Math.min(bannerFloat ? 0.92 * W : W, bannerFloat ? 640 : W));
-    add('banner', x0 + (W - b.w) / 2, bannerFloat ? (planning ? y0 + 10 : y0 + viewsH - 10 - b.h) : y0 + paneH + 6, b.w, bannerFloat ? b.h : banH, 'views');
-    const my = y0 + viewsH + 6;
+    add('banner', x0 + (W - b.w) / 2, bannerFloat ? (planning ? y0 + 10 : y0 + viewsH - 10 - b.h) : y0 + paneH + 8, b.w, bannerFloat ? b.h : banH, 'views');
+    const my = y0 + viewsH + 8;
     if (cardInMaths) {
       const mw = planning ? W - cardW - 8 : W;
       if (maths) add('steps+readout', x0, my, mw, mh, 'maths');
@@ -122,22 +122,22 @@ function page({ w, h, coarse }, { state, panel, maths = true }) {
     }
     add('bar', x0, h - 52, W, 52, 'app');
   } else if (land) {
-    const top = 44, y0 = top + 6 + 58 + 6, availH = h - y0 - 64 - 16;
-    const side = planning && cardInMaths ? cardW + 6 : 0, W = w - 16 - side, pw = (W - 6) / 2;
+    const top = 44, y0 = top + 8 + 58 + 8, availH = h - y0 - 64 - 16;
+    const side = planning && cardInMaths ? cardW + 6 : 0, W = w - 16 - side, pw = (W - 8) / 2;
     const paneH = availH - (bannerFloat ? 0 : banH + 6);
     add('header', 8, top + 6, w - 16, 58, 'app');
-    paneParts('pane2d', 8, y0, pw, paneH); paneParts('pane3d', 8 + pw + 6, y0, pw, paneH);
+    paneParts('pane2d', 8, y0, pw, paneH); paneParts('pane3d', 8 + pw + 8, y0, pw, paneH);
     const b = bannerBox(0.92 * W);
     add('banner', 8 + (W - b.w) / 2, bannerFloat ? h - 72 - b.h : y0 + paneH + 6, b.w, bannerFloat ? b.h : banH, 'views');
     if (planning) { if (side) add('strikeCard', w - 8 - cardW, y0, cardW, Math.min(cardH, availH), 'maths'); else add('strikeCard', 6, h - 64 - 56 - cardH, w - 12, cardH, 'fixed'); }
     add('dock', 0, h - 64, Math.min(460, 0.58 * w), 64, 'chrome');
   } else {
-    let y = 44 + 6;
-    const W = w - 16, flow = (name, hh, in_) => { add(name, 8, y, W, hh, in_); y += hh + 6; };
+    let y = 44 + 8;
+    const W = w - 16, flow = (name, hh, in_) => { add(name, 8, y, W, hh, in_); y += hh + 8; };
     flow('header', 58, 'app');
     if (!bannerFloat) flow('banner', banH, 'app');
     const ph = (w - 16) * 0.56 + 110;
-    paneParts('pane2d', 8, y, W, ph); y += ph + 6;
+    paneParts('pane2d', 8, y, W, ph); y += ph + 8;
     if (planning && cardInMaths) flow('strikeCard', cardH, 'maths');
     if (maths) flow('steps', 200, 'maths');
     paneParts('pane3d', 8, y, W, Math.min(0.72 * h, 560));
