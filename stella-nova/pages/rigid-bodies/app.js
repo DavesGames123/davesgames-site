@@ -21,7 +21,6 @@
 //    autopilot hand ....... "hand:"
 //    saver hooks .......... "window.__rb"
 // ============================================================================
-import { setLabelCamera } from './sim.js';
 import * as SC from './scenes.js';
 import { mount, isPhone, core as K } from '../../widgets/sim-kit/ui.js';
 import { createStage } from '../../widgets/sim-kit/stage3d.js';
@@ -35,7 +34,6 @@ export function start() {
 
   const stage = createStage({ THREE, phone: PHONE, fov: 45, camera: [0.4, 2.0, 3.4], target: [0, 1.6, 0], shadowR: 2.5 });
   const { scene } = stage;
-  setLabelCamera(stage.camera);
   const root = new THREE.Group(); scene.add(root);
 
   // Recolour the upstream meshes (white boxes, white/red spheres, red
@@ -66,8 +64,6 @@ export function start() {
     sim = SC.buildScene(root, SC.sceneConfig(kit.state), SC.sceneRng(kit.seed));
     gustT = 0; hand = null;
     applyLook();
-    // labels load their font later: colour them when they appear
-    setTimeout(colour, 800); setTimeout(colour, 2500);
   }
 
   // ---- pointer: the upstream drag constraint ---------------------------------------------

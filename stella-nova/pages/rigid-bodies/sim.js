@@ -20,85 +20,80 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 //  corrections), the DistanceConstraint (with its cylinder and force
 //  label) and the RigidBodySimulator (substeps, drag constraint).
 //  Site changes, marked "site:" in the code: RigidBody keeps its scene
-//  for dispose(), and the labels turn to labelCamera (set by the page)
-//  instead of the global camera. The bodies have no contacts with each
-//  other, as upstream.
+//  for dispose(), and the labels are canvas sprites (they face the camera
+//  by themselves) instead of extruded text geometry. The bodies have no
+//  contacts with each other, as upstream.
 //
 //  OUR ADDITIONS (davesgames.io) are in scenes.js (the scene builders and
 //  their parameters) and app.js (the page).
 //
 //  grep -n targets: "export class RigidBody", "export class
-//  DistanceConstraint", "export class RigidBodySimulator", "setLabelCamera"
+//  DistanceConstraint", "export class RigidBodySimulator", "export class TextRenderer"
 // ============================================================================
 const THREE = globalThis.THREE;
-let labelCamera = null;
-export function setLabelCamera(c) { labelCamera = c; }
+// site: upstream built a THREE.TextGeometry for each text change. The force
+// labels change in every substep (about 12 ms per build), so the label is now
+// one canvas texture on a sprite. It is drawn only when the text changes, at
+// most 10 times a second. Placement follows the upstream font: baseline at
+// the anchor, leading spaces (0.375 x size each) as the offset.
+const LABEL_W = 512, LABEL_H = 64, LABEL_PX = 48, LABEL_BASE = 48;
+const LABEL_EM = 1.35;           // helvetiker glyphs are 1.35 x Arial per unit size
+export const LABEL_MS = 100;     // shortest time between two redraws
 
 export class TextRenderer {
     constructor(scene, fontSize = 0.05) {
         this.scene = scene;
-        this.font = null;
-        this.textMesh = null;
         this.fontSize = fontSize;
-        this.fontHeight = 0.0001;
-        this.loadFont();
+        this.text = null;
+        this.drawn = 0;
+        this.canvas = document.createElement('canvas');
+        this.canvas.width = LABEL_W;
+        this.canvas.height = LABEL_H;
+        this.ctx = this.canvas.getContext('2d');
+        const texture = new THREE.CanvasTexture(this.canvas);
+        texture.generateMipmaps = false;
+        texture.minFilter = THREE.LinearFilter;
+        // the text is white; the material colour tints it
+        this.textMesh = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, color: 0xffffff, transparent: true, depthWrite: false }));
+        const unit = fontSize * LABEL_EM / LABEL_PX;
+        this.textMesh.scale.set(LABEL_W * unit, LABEL_H * unit, 1);
+        this.textMesh.visible = false;
+        scene.add(this.textMesh);
     }
 
-    loadFont() {
-        return new Promise((resolve, reject) => {
-            const loader = new THREE.FontLoader();
-            loader.load(
-                '../../vendor/three@0.139.2/examples/fonts/helvetiker_regular.typeface.json',
-                font => {
-                    this.font = font;
-                    resolve();
-                },
-                undefined,
-                reject
-            );
-        });
-    }
-
-    createText(text, position, color = 0xffffff) {
-        if (this.disposed) return;   // site: a font that loads after dispose() adds no mesh
-        if (this.textMesh) {
-            this.scene.remove(this.textMesh);
-            if (this.textMesh.geometry) this.textMesh.geometry.dispose();
-            if (this.textMesh.material) this.textMesh.material.dispose();
+    createText(text, position) {
+        if (this.disposed) return;
+        this.updatePosition(position);
+        if (text === this.text) return;
+        const now = performance.now();
+        if (this.text !== null && now - this.drawn < LABEL_MS) return;
+        this.text = text;
+        this.drawn = now;
+        const words = text.trimStart();
+        const offset = (text.length - words.length) * 0.375 * this.fontSize;
+        // a sprite faces the camera by itself; centre is its anchor point
+        this.textMesh.center.set(-offset / this.textMesh.scale.x, (LABEL_H - LABEL_BASE) / LABEL_H);
+        const x = this.ctx;
+        if (x) {
+            x.clearRect(0, 0, LABEL_W, LABEL_H);
+            x.font = `${LABEL_PX}px Helvetica, Arial, sans-serif`;
+            x.textBaseline = 'alphabetic';
+            x.fillStyle = '#ffffff';
+            x.fillText(words, 0, LABEL_BASE);
         }
-
-        if (!this.font) return;  // If font hasn't loaded yet, skip creating text
-
-        const textGeometry = new THREE.TextGeometry(text, {
-            font: this.font,
-            size: this.fontSize,
-            height: this.fontHeight,
-        });
-        const textMaterial = new THREE.MeshBasicMaterial({ color: color });
-        this.textMesh = new THREE.Mesh(textGeometry, textMaterial);
-        this.textMesh.position.copy(position);
-        this.scene.add(this.textMesh);
+        this.textMesh.material.map.needsUpdate = true;
+        this.textMesh.visible = true;
     }
 
     updatePosition(position) {
-        if (this.textMesh) {
-            this.textMesh.position.copy(position);
-        }
-    }
-
-    updateRotation(quaternion) {
-        if (this.textMesh) {
-            this.textMesh.quaternion.copy(quaternion);
-        }
+        this.textMesh.position.copy(position);
     }
 
     dispose() {
-        this.disposed = true;   // site: see createText
-        if (this.textMesh) {
-            if (this.textMesh.geometry) this.textMesh.geometry.dispose();
-            if (this.textMesh.material) this.textMesh.material.dispose();
-            this.scene.remove(this.textMesh);
-        }
+        this.disposed = true;
+        this.textMesh.material.map.dispose();
+        this.textMesh.material.dispose();
+        this.scene.remove(this.textMesh);
     }
 }
 
@@ -197,9 +192,7 @@ export class RigidBody
         this.textRenderer = null;
         if (fontSize > 0.0) {
             this.textRenderer = new TextRenderer(scene, fontSize);
-            this.textRenderer.loadFont().then(() => {
-                this.textRenderer.createText(`                      ${mass.toFixed(1)} kg`, this.meshes[0].position);
-            });
+            this.textRenderer.createText(`                      ${mass.toFixed(1)} kg`, this.pos);   // site: no font load
         }
         
         this.updateMeshes();
@@ -216,7 +209,6 @@ export class RigidBody
         
         if (this.textRenderer) {
             this.textRenderer.updatePosition(this.meshes[0].position);
-            if (labelCamera) this.textRenderer.updateRotation(labelCamera.quaternion);   // site: was the global camera
         }           
     }                
 
@@ -428,13 +420,10 @@ export class DistanceConstraint {
 
         // Create text renderer for force display
         this.textRenderer = null;
-        if (fontSize > 0.0) {
+        this.force = 0;        // site: solve() keeps the label values here
+        this.elongation = 1;
+        if (fontSize > 0.0)
             this.textRenderer = new TextRenderer(scene, fontSize);
-            this.textRenderer.loadFont().then(() => {
-                this.updateText(0, 1);
-                this.updateMesh();
-            });
-        }
 
         this.updateMesh();
     }
@@ -453,7 +442,8 @@ export class DistanceConstraint {
         
         let elongation = distance - this.distance;
         elongation = Math.round(elongation * 100) / 100;
-        this.updateText(Math.abs(force), elongation);
+        this.force = Math.abs(force);   // site: the label is drawn once per step, not per substep
+        this.elongation = elongation;
     }                
 
     updateMesh() {
@@ -478,8 +468,8 @@ export class DistanceConstraint {
 
         // Update text position and rotation
         if (this.textRenderer) {
+            this.updateText(this.force, this.elongation);   // site: moved from solve()
             this.textRenderer.updatePosition(center);
-            if (labelCamera) this.textRenderer.updateRotation(labelCamera.quaternion);   // site: was the global camera
         }
     }
 

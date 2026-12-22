@@ -7,6 +7,8 @@
 //  mobile        the upstream crib mobile hangs in balance: every bar
 //                stays level within 3 degrees after it settles
 //  pendulums     the pendulum wave threads give periods T / (N0 + k)
+//  labels        force labels are sprites: no geometry builds, at most one
+//                redraw per 100 ms
 //  random scenes N seeds of the randomizer (scenes.js with its guard) run
 //                600 steps each: no NaN, no body below the floor or far
 //                off. N = 40 (RB_FULL=1: 200).
@@ -54,6 +56,14 @@ const finite = sim => sim.rigidBodies.every(b => Number.isFinite(b.pos.x + b.pos
   const sim = build(st, 1);
   const L = sim.distanceConstraints.map(c => c.distance), want = L.map((_, k) => 30 / (18 + k)), T = L.map(l => 2 * Math.PI * Math.sqrt(l / 10));
   ok(T.every((t, k) => Math.abs(t - want[k]) < 1e-9), 'pendulums: thread k has the period T / (N0 + k)', T.map(t => t.toFixed(3)).join(' '));
+}
+{
+  const st = Object.assign(K.defaults(SCHEMA), { scene: 'chain', links: 4, labels: true }), sim = build(st, 1);
+  const L = sim.distanceConstraints.map(c => c.textRenderer), ids = L.map(l => l.textMesh.geometry.uuid);
+  let draws = 0; const seen = L.map(l => l.text);
+  for (let i = 0; i < 120; i++) { sim.simulate(); L.forEach((l, k) => { if (l.text !== seen[k]) { seen[k] = l.text; draws++; } }); }
+  ok(L.length === 4 && L.every((l, k) => l.textMesh.isSprite && l.textMesh.geometry.uuid === ids[k] && / N, {2}.* m$/.test(l.text)) && draws <= 8, 'labels: one canvas sprite per force label, no new geometry, redraws rate-limited', `${draws} redraws in 120 steps, "${L[0].text.trim()}"`);
+  sim.dispose();
 }
 {
   const N = process.env.RB_FULL ? 200 : 40, bad = [];
