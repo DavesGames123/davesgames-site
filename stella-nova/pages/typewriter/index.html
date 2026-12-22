@@ -38,6 +38,7 @@
   ═══════════════════════════════════════════════════════════════════════════
 -->
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
 <script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
 </head>
 <body>
@@ -67,7 +68,10 @@
       <button id="btnRelease" type="button">Margin release</button>
       <button id="btnReturn" type="button" class="primary">Return</button>
     </div>
-    <p id="status" class="status" aria-live="polite"></p>
+    <div class="meta">
+      <p id="status" class="status" aria-live="polite"></p>
+      <p id="readout" class="readout">Sheet 1 · line 1 of 55 · column 1</p>
+    </div>
   </section>
 
   <section class="panel" aria-label="Settings">
@@ -92,12 +96,14 @@
       <button id="newRibbon" type="button">New ribbon</button>
       <button id="newSheet" type="button">New sheet</button>
     </div>
-    <div class="row">
+    <div class="row end">
       <button id="savePng" type="button">Save as PNG</button>
       <button id="print" type="button">Print</button>
       <button id="mute" type="button" aria-pressed="false">Sound on</button>
     </div>
-    <p id="readout" class="readout">Sheet 1 · line 1 of 55 · column 1</p>
+  </section>
+
+  <section class="about" aria-label="About this typewriter">
     <ul class="notes">
       <li>Letters are permanent. Backspace only moves the carriage back, so a second letter lands on the first: type x over a word to cross it out.</li>
       <li>The bell rings 8 columns before the right margin. At the margin the keys lock: press Margin release, or return the carriage.</li>

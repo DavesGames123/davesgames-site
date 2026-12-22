@@ -1,64 +1,98 @@
 /* ============================================================================
    TYPEWRITER  ·  style.css
    ----------------------------------------------------------------------------
+   One column: header, the machine (scene and keys as one object), one control
+   strip, the notes. Dark ink and gilt accent as on the other Stella Nova
+   pages; fonts from lib/sci.css. No control covers the scene or the keys.
    GREP MAP
-     grep -n 'TOKENS'   colours       grep -n 'STAGE'  the machine and the hint
-     grep -n 'PANEL'    controls      grep -n 'PHONE'  one column under 900 px
-     grep -n 'PRINT'    one sheet per printed page
+     grep -n 'TOKENS'   colours, radii   grep -n 'STAGE'  the machine, the hint
+     grep -n 'STRIP'    the controls     grep -n 'NOTES'  text under the strip
+     grep -n 'PHONE'    under 700 px     grep -n 'PRINT'  one sheet per page
    ========================================================================== */
 /* TOKENS */
-:root{--bg:#0a0c12;--panel:#111723;--edge:rgba(150,200,255,.16);--ink:#eef3fb;--text:#c0cfe0;--dim:#7f91ad;--blue:#96c8ff;--red:#e07b6c;
-  --sans:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+:root{
+  --bg:#08090f;--ink2:#0f111b;--ink3:#171a28;--text:#dcdde6;--dim:#8d90a6;
+  --tone:#d9b36a;--cream:#ffe0aa;--ruby:#ff6a7a;
+  --line:rgba(217,179,106,.12);--line-b:rgba(217,179,106,.26);
+  --r:8px;--r-box:12px;--gap:12px;--page:1000px;
+  --sans:var(--sci-sans,Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif);
+  color-scheme:dark;
+}
 [hidden]{display:none!important}
 *{box-sizing:border-box}
-html{background:var(--bg);color:var(--text);font:15px/1.5 var(--sans);overflow-x:hidden}
+html{background:var(--bg);color:var(--text);font:14px/1.5 var(--sans);overflow-x:hidden;-webkit-font-smoothing:antialiased}
 body{margin:0;min-height:100vh}
-a{color:var(--blue)}
+a{color:var(--cream);text-underline-offset:3px}
 button,select{font:inherit}
 
-.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;padding:20px clamp(12px,3vw,34px) 4px}
-.top h1{margin:0;font-size:1.5rem;font-weight:650;color:var(--ink)}
-.sub{margin:4px 0 0;color:var(--dim);max-width:46em}
+.top,.wrap{width:100%;max-width:calc(var(--page) + 32px);margin:0 auto;padding-left:16px;padding-right:16px}
+.top{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:flex-end;justify-content:space-between;padding-top:20px;padding-bottom:var(--gap)}
+.top h1{margin:0;font:600 1.6rem/1.2 var(--sci-serif,Georgia,serif);color:#f6efe0}
+.sub{margin:4px 0 0;color:var(--dim)}
 .links{font-size:.92rem}
 .in-frame .top{padding-top:10px}
-.wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start;padding:12px clamp(12px,3vw,34px) 28px}
+.wrap{display:flex;flex-direction:column;gap:var(--gap);padding-bottom:28px}
 
-/* STAGE */
-.stage{position:relative;min-width:0;max-width:1000px;width:100%;margin:0 auto}
-#scene{display:block;width:100%;height:420px;border-radius:12px 12px 0 0;background:#121520;touch-action:manipulation;cursor:text}
+/* STAGE. The scene and the keys join: no border or gap between them. */
+.stage{position:relative;min-width:0;width:100%}
+#scene{display:block;width:100%;height:420px;border-radius:var(--r-box) var(--r-box) 0 0;background:#121520;touch-action:manipulation;cursor:text}
 #typer{position:absolute;left:0;top:0;width:100%;height:420px;opacity:0;font-size:16px;border:0;padding:0;margin:0;background:transparent;color:transparent;caret-color:transparent;resize:none;outline:none;z-index:2;cursor:text}
-.hint{position:absolute;left:50%;top:104px;transform:translateX(-50%);z-index:3;pointer-events:none;background:rgba(10,12,18,.82);color:var(--ink);padding:8px 16px;border-radius:20px;border:1px solid var(--edge);font-size:.95rem;white-space:nowrap}
+.stage:has(#typer:focus-visible) #scene{box-shadow:0 0 0 1px var(--line-b)}
+/* the hint sits on the dark backdrop, above the paper */
+.hint{position:absolute;left:50%;top:28px;transform:translateX(-50%);z-index:3;pointer-events:none;background:rgba(8,9,15,.8);color:var(--text);padding:6px 14px;border-radius:999px;border:1px solid var(--line-b);font-size:.92rem;white-space:nowrap}
 .keywrap{line-height:0}
-#keys{display:block;width:100%;height:256px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}
-.bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px;background:#141722;border:1px solid var(--edge);border-top:0;border-radius:0 0 12px 12px}
+#keys{display:block;width:100%;height:256px;border-radius:0 0 var(--r-box) var(--r-box);touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;cursor:pointer}
+/* The button row repeats the drawn keys for the keyboard and screen readers.
+   It is out of sight until one of its buttons has focus. */
+.bar{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.bar:focus-within{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;display:flex;flex-wrap:wrap;gap:8px;padding-top:var(--gap)}
 .bar button{flex:1 1 90px}
-.status{min-height:1.4em;margin:6px 4px 0;color:var(--dim);font-size:.88rem}
-.status.warn{color:var(--red)}
+.meta{display:flex;flex-wrap:wrap;gap:2px 16px;justify-content:space-between;align-items:baseline;margin-top:8px;padding:0 4px;font-size:.86rem;color:var(--dim)}
+.status{margin:0;min-height:1.5em;flex:1 1 280px}
+.status.warn{color:var(--ruby)}
+.readout{margin:0;font-variant-numeric:tabular-nums}
 
-/* PANEL */
-button,select{background:#1a2233;color:var(--ink);border:1px solid var(--edge);border-radius:8px;padding:9px 12px;min-height:40px;cursor:pointer}
-button:hover,select:hover{border-color:rgba(150,200,255,.4)}
-button:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-button[aria-pressed="true"],.seg button[aria-checked="true"]{background:#24406b;border-color:var(--blue)}
-button.primary{background:#2a4a7c}
-.panel{display:flex;flex-direction:column;gap:12px;padding:16px;background:var(--panel);border:1px solid var(--edge);border-radius:12px}
-.field{display:flex;flex-direction:column;gap:5px;font-size:.8rem;color:var(--dim)}
-.seg{display:flex;gap:0}
-.seg button{flex:1;border-radius:0;margin-left:-1px}
-.seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}
-.seg button:last-child{border-radius:0 8px 8px 0}
-.row{display:flex;gap:8px;flex-wrap:wrap}
-.row button{flex:1 1 90px}
-.readout{margin:0;padding:8px 10px;background:#0c1019;border-radius:8px;font:13px ui-monospace,Menlo,Consolas,monospace;color:var(--ink)}
-.notes{margin:0;padding-left:18px;font-size:.82rem;color:var(--dim)}
-.notes li{margin:4px 0}
+/* STRIP. One quiet row of settings and actions. */
+button,select{background:var(--ink3);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:0 12px;height:36px;cursor:pointer;touch-action:manipulation}
+button:hover,select:hover{border-color:var(--line-b);color:#fff}
+button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offset:2px}
+button[aria-pressed="true"],.seg button[aria-checked="true"]{background:rgba(217,179,106,.18);border-color:var(--tone);color:var(--cream)}
+.panel{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--gap) 20px;padding:var(--gap) 14px;background:var(--ink2);border:1px solid var(--line);border-radius:var(--r-box)}
+.field{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--dim)}
+.field select,.seg button{font-size:14px}
+.seg{display:flex}
+.seg button{min-width:48px;border-radius:0;margin-left:-1px}
+.seg button:first-child{border-radius:var(--r) 0 0 var(--r);margin-left:0}
+.seg button:last-child{border-radius:0 var(--r) var(--r) 0}
+.seg button[aria-checked="true"]{position:relative}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row.end{margin-left:auto}
+
+/* NOTES */
+.about{color:var(--dim);font-size:.86rem;padding:0 4px}
+.notes{margin:4px 0 0;padding-left:18px;columns:2 320px;column-gap:40px}
+.notes li{margin:0 0 6px;break-inside:avoid}
+.inknotes{margin-top:8px}
+.inknotes summary{cursor:pointer;color:var(--text);font-weight:600;padding:6px 0}
+.inknotes ul{margin:4px 0 10px;padding-left:18px;max-width:76ch}
+.inknotes li{margin:4px 0}
+.inknotes p{margin:8px 0 0;font-weight:600;color:var(--text)}
 
 /* PHONE */
 @media (max-width:900px){
-  .wrap{grid-template-columns:minmax(0,1fr)}
   #scene,#typer{height:340px}
-  .hint{top:90px}
+  .hint{top:20px}
   #keys{height:300px}
+}
+@media (max-width:700px){
+  .top,.wrap{padding-left:6px;padding-right:6px}
+  .top{padding-left:12px;padding-right:12px}
+  button,select{height:44px}
+  .panel{gap:var(--gap)}
+  .panel .field{flex:1 1 140px}
+  .seg button{flex:1;min-width:0}
+  .row,.row.end{width:100%;margin-left:0}
+  .row button{flex:1 1 90px}
 }
 
 /* PRINT */
@@ -69,8 +103,3 @@ button.primary{background:#2a4a7c}
   .print-sheet{display:block;width:100%;max-height:100vh;object-fit:contain}
   @page{margin:0}
 }
-.inknotes{margin-top:.8rem;font-size:.9rem}
-.inknotes summary{cursor:pointer;font-weight:600}
-.inknotes ul{margin:.4rem 0 .6rem 1.1rem;padding:0}
-.inknotes li{margin:.25rem 0}
-.inknotes p{margin:.5rem 0 0;font-weight:600}
