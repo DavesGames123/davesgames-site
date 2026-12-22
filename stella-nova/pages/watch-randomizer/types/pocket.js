@@ -23,6 +23,6 @@ export default {
     back: R.weighted([['display', 6], ['hinged', 4]]), bow: R.pick(['round', 'oval']),
   }),
   describe: (spec) => { const c = spec.case; return [['Case', `${c.metal} ${c.style}, ${c.bezel} bezel, ${c.crystal} crystal, ${c.back} back`]]; },
-  palette: (spec) => { const m = METALS[spec.case.metal]; return { polished: { color: m.color, roughness: m.roughness }, satin: { color: m.color, roughness: 0.32 } }; },
+  palette: (spec) => { const m = METALS[spec.case.metal]; return { polished: { color: m.color, roughness: m.roughness }, satin: { color: m.color, roughness: 0.32 }, satin: { color: m.color, roughness: 0.32 } }; },
   dims: (spec, dialR) => ({ dialR, R: dialR + 10 }),
 };

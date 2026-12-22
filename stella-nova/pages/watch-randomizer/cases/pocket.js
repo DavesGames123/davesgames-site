@@ -9,7 +9,8 @@
 import * as THREE from 'three';
 import * as G from '../../watch-movement/geom.js';
 import { circ, hole } from '../../watch-movement/kit.js';
-import { lathe, cap, bezelOutline, dialRadius } from './common.js';
+import { lathe, dialRadius } from './common.js';
+import { loft, crown, dome, flutes, teeth } from './parts.js';
 import { METALS, PAINTS, WOODS, LEATHERS } from '../palettes.js';
 const { TAU, D, pol } = G;
 
@@ -18,27 +19,31 @@ export function build(B, spec, cal, dims, zF, zB) {
   const c = spec.case, Ri = dialRadius(cal) + 0.35, Ro = Ri + 2.4, zM = (zF + zB) / 2;
   B.layer('caseFront', -3.4); B.layer('caseMid', 0); B.layer('caseBack', 4.4);
   const band = B.part('case', 'caseMid', [0, 0], { label: 'Case', labelAt: [-Ro, 0], labelZ: zM });
-  B.add(band, lathe(B, [[Ri, zF - 0.6], [Ro - 0.9, zF - 0.6], [Ro - 0.2, zF + 0.1], [Ro, zF + 1.2], [Ro, zB - 1.2], [Ro - 0.2, zB - 0.1], [Ro - 0.9, zB + 0.4], [Ri, zB + 0.4]], 'polished'));
+  // case middle: polished shoulders, a brushed flank with two raised beads
+  B.add(band, ...loft(B, Ro, [
+    { r: Ri, z: zF - 0.6 }, { d: -0.9, z: zF - 0.6 }, { d: -0.2, z: zF + 0.1 }, { d: 0, z: zF + 0.8 }, { d: -0.25, z: zF + 1.1, mat: 'satin' },
+    { d: -0.25, z: zB - 1.1 }, { d: 0, z: zB - 0.8 }, { d: -0.2, z: zB - 0.1 }, { d: -0.9, z: zB + 0.4 }, { r: Ri, z: zB + 0.4 }]));
   // pendant, crown and bow at 12
   const pend = B.part('pendant', 'caseMid', [0, 0], { label: spec.movement.calibre === 'verge' ? 'Pendant and bow' : 'Crown and bow', labelAt: [0, Ro + 9], labelZ: zM, info: 'pendant' });
   const pc = B.cyl(1.7, 0, 3.6, 'polished', 24); pc.geometry.rotateX(-Math.PI / 2); pc.geometry.translate(0, Ro - 0.4, zM);
   B.add(pend, pc);
-  if (spec.movement.calibre !== 'verge') {
-    const cr = B.slab(G.gearProfile(32, 0.32, { t: 0.5, ha: 0.5, hf: 0.5, seg: 3 }), [], 0, 3.0, 'polished', 0.25);
-    cr.geometry.rotateX(-Math.PI / 2); cr.geometry.translate(0, Ro + 3.1, zM);
-    B.add(pend, cr);
-  } else {
-    const kn = B.cyl(1.2, 0, 1.6, 'polished', 16); kn.geometry.rotateX(-Math.PI / 2); kn.geometry.translate(0, Ro + 3.1, zM); B.add(pend, kn);
-  }
+  const verge = spec.movement.calibre === 'verge';
+  const head = crown(B, verge ? 'onion' : 'knurl', verge ? 1.3 : 2.4, verge ? 1.8 : 3.0);
+  for (const h of head) { h.geometry.rotateX(-Math.PI / 2); h.geometry.translate(0, Ro + 3.1, zM); }
+  B.add(pend, ...head);
   const bowR = Ro * 0.36, bow = new THREE.TorusGeometry(bowR, 0.85, 14, 64, Math.PI * 1.3);
   bow.rotateZ(-Math.PI * 0.15); if (c.bow === 'oval') bow.scale(1.25, 0.9, 1); bow.translate(0, Ro + 4.4, zM);
   B.add(pend, B.mesh(bow, 'polished'));
   // bezel and crystal
   const bz = B.part('bezel', 'caseFront', [0, 0], { label: 'Bezel and crystal', labelAt: [Ro * 0.7, -Ro * 0.7], labelZ: zF - 1 });
-  B.add(bz, B.slab(bezelOutline(c.bezel, Ro - 0.1), [hole(Ri - 0.9, 128)], zF - 1.6, zF - 0.5, 'polished', 0.35));
+  const nf = Math.round(Ro * 3.4), nc = Math.round(Ro * 9);
+  const mod = c.bezel === 'fluted' ? flutes(nf, 0.45) : c.bezel === 'coin' ? teeth(nc, 0.2) : null;
+  B.add(bz, ...loft(B, Ro - 0.1, [
+    { r: Ri - 0.9, z: zF - 0.65 }, { d: -0.25, z: zF - 0.65 }, { d: 0, z: zF - 0.85, m: 1 }, { d: 0, z: zF - 1.2, m: 1 },
+    { d: -0.7, z: zF - 1.65, m: c.bezel === 'fluted' ? 1 : 0 }, { d: -1.1, z: zF - 1.75 }, { r: Ri - 0.9, z: zF - 1.35 }],
+    mod ? { mod, seg: c.bezel === 'fluted' ? nf * 8 : nc * 4 } : {}));
   const cry = B.part('crystal', 'caseFront', [0, 0], {});
-  const glass = cap(B, Ri - 0.9, c.crystal === 'domed' ? 2.6 : 0.5, zF - 1.1, 'glass'); glass.userData.noShadow = true;
-  B.add(cry, glass);
+  B.add(cry, dome(B, Ri - 0.75, c.crystal === 'domed' ? 2.3 : 0.4, zF - 1.3));
   // the back: display glass, or a lid hinged at the side
   const back = B.part('caseback', 'caseBack', [0, 0], { label: 'Caseback', labelAt: [-Ro * 0.7, -Ro * 0.7], labelZ: zB + 1 });
   let backLid = null, frontLid = null;
@@ -71,7 +76,7 @@ export function build(B, spec, cal, dims, zF, zB) {
   };
   PARTS.crystal = PARTS.bezel;
   return {
-    PARTS, palette: { polished: { color: m.color, roughness: m.roughness } },
+    PARTS, palette: { polished: { color: m.color, roughness: m.roughness }, satin: { color: m.color, roughness: 0.32 } },
     toggles: ['case', 'pendant', 'bezel', 'crystal', 'caseback', 'lid'],
     pose(p, S, dt) {
       if (frontLid) { S.lidA += ((S.lidOpen ? 1.95 : 0) - S.lidA) * Math.min(1, dt * 4); frontLid.rotation.y = -S.lidA; }
