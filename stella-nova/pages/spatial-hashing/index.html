@@ -26,7 +26,8 @@
    pair counter, the look, the GUI and the saver.
 
    FILES
-     sim.js      the upstream Hash class, helpers and ball loop + ours
+     sim.js      the upstream Hash class, the contact grid and ball loop
+     perf.js     sphere detail, step budget, shadow camera (no DOM)
      scene.js    schema, random rules, guard (no DOM)
      app.js      page controller: kit, stage, instanced balls, HUD
      saver.js    screensaver shots (sim kit director)
@@ -39,6 +40,8 @@
      grep -n 'export function makeSchema'  scene.js   controls and random rules
      grep -n 'export const SHOTS'          saver.js   the screensaver shots
      grep -n 'export class Hash'           sim.js     the upstream hash
+     grep -n 'export class Grid'           sim.js     the contact pass
+     grep -n 'export function shadowFrustum' perf.js  the shadow camera
   ═══════════════════════════════════════════════════════════════════════════
 -->
 <meta name="description" content="Thousands of colliding balls, found by a spatial hash: gases, bursts, colliding clouds, rain and a glass stirrer. After Matthias Müller's Ten Minute Physics #11.">

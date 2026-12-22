@@ -115,6 +115,8 @@ const inside = S => { const b = S.bounds, r = S.radius; for (let i = 0; i < S.n;
   const bad = [];
   for (let s = 1; s <= 200; s++) if (sceneOf(s).theme !== 'night') bad.push(s);
   ok(!bad.length, 'look: 200 random scenes from the default state keep the night theme', `${bad.length} changed`);
+  let off = 0; for (let s = 1; s <= 200; s++) { const st = sceneOf(s); for (const k in SC.CALM) if (!SC.CALM[k].includes(st[k])) off++; }
+  ok(!off, 'look: 200 random scenes keep the calm lights, floors, finishes and colour maps', `${off} outside`);
 }
 {
   let bad = [];

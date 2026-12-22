@@ -15,9 +15,16 @@ import * as K from '../../widgets/sim-kit/core.js';
 import { lightControl, floorControl, finishControl } from '../../widgets/sim-kit/stage3d.js';
 
 export const COLOR_BY = [
-  { id: 'collisions', label: 'Collisions (upstream)' }, { id: 'speed', label: 'Speed' }, { id: 'bucket', label: 'Hash bucket' },
+  { id: 'collisions', label: 'Collisions' }, { id: 'speed', label: 'Speed' }, { id: 'bucket', label: 'Hash bucket' },
   { id: 'origin', label: 'Start side' }, { id: 'height', label: 'Height' }, { id: 'palette', label: 'Palette' },
 ];
+
+// A random scene draws its look from the calm, dark set only. Every option
+// stays in the panel for a viewer to pick.
+export const CALM = {
+  light: ['studio', 'moon', 'sunset'], floor: ['grid', 'plain', 'glass'], finish: ['gloss', 'matte', 'metal'],
+  cmap: ['plasma', 'magma', 'inferno', 'viridis', 'mako', 'rocket', 'ice', 'ember', 'glacier', 'aurora'],
+};
 
 export function makeSchema(PHONE) {
   const MAX = PHONE ? 4000 : 16000;
@@ -47,14 +54,14 @@ export function makeSchema(PHONE) {
     ] },
     { id: 'look', label: 'Look', controls: [
       { key: 'colorBy', type: 'choice', label: 'Colour by', value: 'speed', seg: false, options: COLOR_BY, random: { weights: { collisions: 2, speed: 3, bucket: 2, origin: 2, height: 1, palette: 1 } } },
-      { key: 'cmap', type: 'cmap', label: 'Colour map', value: 'plasma' },
+      { key: 'cmap', type: 'cmap', label: 'Colour map', value: 'plasma', random: { pick: CALM.cmap } },
       { key: 'probeOn', type: 'toggle', label: 'Show one hash query', value: false, random: { p: 0.25 } },
       { key: 'cells', type: 'toggle', label: 'Show hash grid', value: false, random: { p: 0.3 } },
       // a random scene keeps the dark theme; the viewer can still pick a light one
       K.themeControl('night', { random: false }),
-      lightControl('studio'),
-      floorControl('grid'),
-      finishControl('gloss'),
+      lightControl('studio', { random: { pick: CALM.light, weights: { studio: 3 } } }),
+      floorControl('grid', { random: { pick: CALM.floor, weights: { grid: 3 } } }),
+      finishControl('gloss', { random: { pick: CALM.finish, weights: { gloss: 3 } } }),
       K.paletteControl('neon'),
     ] },
     { id: 'solver', label: 'Solver', open: false, random: false, controls: [

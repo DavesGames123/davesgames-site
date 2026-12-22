@@ -133,7 +133,8 @@ export function start() {
   }
 
   // ---- colours ----------------------------------------------------------------------
-  const ORANGE = new THREE.Color(1, 0.5, 0), RED = new THREE.Color(1, 0, 0);
+  // collisions: a calm blue ball turns warm on a contact
+  const HOT = new THREE.Color('#ffad5c'), COOL = new THREE.Color('#3f72a8');
   const lutCol = (u, out) => { if (!lut) return out.setHSL(0.7 - 0.7 * u, 0.8, 0.55); const k = Math.max(0, Math.min(255, Math.round(u * 255))); return out.setRGB(lut[3 * k] / 255, lut[3 * k + 1] / 255, lut[3 * k + 2] / 255); };
   let vmax = 0.5;
   function paint() {
@@ -146,7 +147,7 @@ export function start() {
       im[16 * i + 12] = pos[3 * i]; im[16 * i + 13] = pos[3 * i + 1]; im[16 * i + 14] = pos[3 * i + 2];
       const sp = Math.hypot(vel[3 * i], vel[3 * i + 1], vel[3 * i + 2]); if (sp > vm) vm = sp;
       switch (by) {
-        case 'collisions': C.copy(RED); if (S.hit[i] > 0.5) C.copy(ORANGE); break;
+        case 'collisions': C.copy(COOL).lerp(HOT, Math.min(1, S.hit[i])); break;
         case 'speed': lutCol(Math.min(1, sp / vmax), C); break;
         case 'bucket': { const h = SIM.bucketOf(S, i); C.setHSL((h * 0.61803) % 1, 0.75, 0.55); break; }
         case 'origin': C.copy(S.origin[i] ? orB : orA); break;
