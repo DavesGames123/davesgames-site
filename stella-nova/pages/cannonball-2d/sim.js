@@ -24,7 +24,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 //
 //  grep -n targets: "export function makeSchema", "export function guard",
 //  "export function createSim", "export function buildScene",
-//  "function ballStep", "export function step", "export function fire"
+//  "function ballStep", "export function forPairs", "export function step", "export function fire"
 // ============================================================================
 import * as K from '../../widgets/sim-kit/core.js';
 
@@ -197,9 +197,9 @@ function ballStep(S, i, dt) {
     }
   }
   for (const p of S.pegs) {
-    const dx = S.x[i] - p.x, dy = S.y[i] - p.y, d = Math.hypot(dx, dy), m = p.r + rr;
-    if (d >= m || d < 1e-9) continue;
-    const nx = dx / d, ny = dy / d, vn = S.vx[i] * nx + S.vy[i] * ny;
+    const dx = S.x[i] - p.x, dy = S.y[i] - p.y, m = p.r + rr, d2 = dx * dx + dy * dy;
+    if (d2 >= m * m || d2 < 1e-18) continue;
+    const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, vn = S.vx[i] * nx + S.vy[i] * ny;
     S.x[i] = p.x + nx * m; S.y[i] = p.y + ny * m;
     if (vn < 0) {
       const k = (1 + P.e * (p.bumper ? P.kick : 1)) * vn; S.vx[i] -= k * nx; S.vy[i] -= k * ny; p.hit = 1; S.bumps++;
@@ -216,19 +216,45 @@ function clampBox(S, i) {
   if (S.x[i] < rr) S.x[i] = rr; else if (S.x[i] > W - rr) S.x[i] = W - rr;
   if (S.y[i] < rr) S.y[i] = rr; else if (S.P.ceiling && S.y[i] > H - rr) S.y[i] = H - rr;
 }
-function collide(S) {
-  const P = S.P;
-  for (let i = 0; i < S.n; i++) for (let j = i + 1; j < S.n; j++) {
-    const dx = S.x[j] - S.x[i], dy = S.y[j] - S.y[i], d = Math.hypot(dx, dy), m = S.r[i] + S.r[j];
-    if (d >= m || d < 1e-9) continue;
-    const nx = dx / d, ny = dy / d, mi = S.r[i] * S.r[i], mj = S.r[j] * S.r[j], wi = 1 / mi, wj = 1 / mj;
-    const corr = (m - d) / (wi + wj);
-    S.x[i] -= nx * corr * wi; S.y[i] -= ny * corr * wi; S.x[j] += nx * corr * wj; S.y[j] += ny * corr * wj;
-    const vn = (S.vx[j] - S.vx[i]) * nx + (S.vy[j] - S.vy[i]) * ny;
-    if (vn >= 0) continue;
-    const J = -(1 + P.e) * vn / (wi + wj);
-    S.vx[i] -= J * wi * nx; S.vy[i] -= J * wi * ny; S.vx[j] += J * wj * nx; S.vy[j] += J * wj * ny;
+// Uniform grid over the box (cell >= one ball diameter), rebuilt each
+// substep by counting sort into fixed arrays: no allocation per frame.
+// A ball above the box goes in the top row (the clamp keeps neighbours
+// within one cell).
+const GMAX = 44 * 29;
+const gStart = new Int32Array(GMAX + 1);
+let gIds = new Int32Array(160), gCell = new Int32Array(160);
+export function forPairs(S, fn) {
+  const n = S.n;
+  if (gIds.length < n) { gIds = new Int32Array(S.cap); gCell = new Int32Array(S.cap); }
+  let rm = 0; for (let i = 0; i < n; i++) if (S.r[i] > rm) rm = S.r[i];
+  const cs = Math.max(0.4, 2 * rm), gx = Math.floor(W / cs) + 1, gy = Math.floor(H / cs) + 1, nc = gx * gy;
+  gStart.fill(0, 0, nc + 1);
+  for (let i = 0; i < n; i++) {
+    let cx = (S.x[i] / cs) | 0, cy = (S.y[i] / cs) | 0;
+    cx = cx < 0 ? 0 : cx >= gx ? gx - 1 : cx; cy = cy < 0 ? 0 : cy >= gy ? gy - 1 : cy;
+    const c = cy * gx + cx; gCell[i] = c; gStart[c]++;
   }
+  for (let c = 1; c <= nc; c++) gStart[c] += gStart[c - 1];
+  for (let i = n - 1; i >= 0; i--) gIds[--gStart[gCell[i]]] = i;
+  for (let i = 0; i < n; i++) {
+    const c = gCell[i], cx = c % gx, cy = (c - cx) / gx;
+    const x1 = Math.min(gx - 1, cx + 1), y1 = Math.min(gy - 1, cy + 1);
+    for (let y = Math.max(0, cy - 1); y <= y1; y++) for (let x = Math.max(0, cx - 1); x <= x1; x++) {
+      const q = y * gx + x;
+      for (let k = gStart[q], e = gStart[q + 1]; k < e; k++) { const j = gIds[k]; if (j > i) fn(S, i, j); }
+    }
+  }
+}
+function resolvePair(S, i, j) {
+  const dx = S.x[j] - S.x[i], dy = S.y[j] - S.y[i], m = S.r[i] + S.r[j], d2 = dx * dx + dy * dy;
+  if (d2 >= m * m || d2 < 1e-18) return;
+  const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, wi = 1 / (S.r[i] * S.r[i]), wj = 1 / (S.r[j] * S.r[j]);
+  const corr = (m - d) / (wi + wj);
+  S.x[i] -= nx * corr * wi; S.y[i] -= ny * corr * wi; S.x[j] += nx * corr * wj; S.y[j] += ny * corr * wj;
+  const vn = (S.vx[j] - S.vx[i]) * nx + (S.vy[j] - S.vy[i]) * ny;
+  if (vn >= 0) return;
+  const J = -(1 + S.P.e) * vn / (wi + wj);
+  S.vx[i] -= J * wi * nx; S.vy[i] -= J * wi * ny; S.vx[j] += J * wj * nx; S.vy[j] += J * wj * ny;
 }
 
 export function step(S, h) {
@@ -239,10 +265,10 @@ export function step(S, h) {
   }
   for (let s = 0; s < n; s++) {
     for (let i = 0; i < S.n; i++) ballStep(S, i, dt);
-    if (P.collide) { collide(S); for (let i = 0; i < S.n; i++) clampBox(S, i); }
+    if (P.collide) { forPairs(S, resolvePair); for (let i = 0; i < S.n; i++) clampBox(S, i); }
   }
   // a speed cap (a safety net only; random scenes stay far below it)
-  for (let i = 0; i < S.n; i++) { const v = Math.hypot(S.vx[i], S.vy[i]); if (v > 60) { S.vx[i] *= 60 / v; S.vy[i] *= 60 / v; } S.age[i] += h; }
+  for (let i = 0; i < S.n; i++) { const v2 = S.vx[i] * S.vx[i] + S.vy[i] * S.vy[i]; if (v2 > 3600) { const v = Math.sqrt(v2); S.vx[i] *= 60 / v; S.vy[i] *= 60 / v; } S.age[i] += h; }
   for (const c of S.cannons) c.recoil = Math.max(0, c.recoil - h * 4);
   for (const p of S.pegs) if (p.hit) p.hit = Math.max(0, p.hit - h * 3);
   if (S.tx) {

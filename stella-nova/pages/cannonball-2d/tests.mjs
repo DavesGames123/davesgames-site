@@ -3,6 +3,8 @@
 // ----------------------------------------------------------------------------
 //  random scenes  200 seeds of the page randomizer (with its guard) run
 //                 900 frames each: no NaN, nothing leaves the box
+//  grid           the collision grid finds every contact the all-pairs test
+//                 finds, on seeded scenes
 //  upstream       one ball, e = 1, no drag: the energy error of the
 //                 upstream step stays bounded (below 10 %, no growth)
 //  bounce         e < 1: each bounce apex is about e² of the last
@@ -27,6 +29,19 @@ function run(st, seed, frames) { const S = SM.createSim(160); SM.buildScene(S, s
   const bad = []; let balls = 0;
   for (let s = 1; s <= 200; s++) { const st = sceneOf(s * 104729); const S = run(st, s, 900); const h = SM.health(S); balls += S.n; if (h.bad || h.out) bad.push(`seed ${s}: bad ${h.bad} out ${h.out}`); }
   ok(!bad.length, 'random scenes: 200 seeds x 900 frames, no NaN, nothing leaves the box', bad.length ? bad.slice(0, 3).join('; ') : `${balls} balls`);
+}
+{
+  let total = 0, missed = 0, extra = 0;
+  for (let s = 1; s <= 60; s++) {
+    const rn = K.rng(s), S = SM.createSim(160); S.keep = 160; S.P = { e: 0.8 };
+    const rad = 0.08 + 0.4 * rn();
+    for (let i = 0; i < 160; i++) SM.addBall(S, SM.W * rn(), SM.H * (s % 3 ? rn() : 1.6 * rn()), 0, 0, rad * (0.3 + 1.2 * rn()));
+    const hit = (i, j) => (S.x[i] - S.x[j]) ** 2 + (S.y[i] - S.y[j]) ** 2 < (S.r[i] + S.r[j]) ** 2;
+    const brute = new Set(); for (let i = 0; i < S.n; i++) for (let j = i + 1; j < S.n; j++) if (hit(i, j)) brute.add(i + '-' + j);
+    const grid = new Set(); let dup = 0; SM.forPairs(S, (_, i, j) => { if (hit(i, j)) { if (grid.has(i + '-' + j)) dup++; grid.add(i + '-' + j); } });
+    total += brute.size; for (const k of brute) if (!grid.has(k)) missed++; extra += grid.size - [...grid].filter(k => brute.has(k)).length + dup;
+  }
+  ok(total > 500 && !missed && !extra, 'grid: the same contacts as the all-pairs test on 60 seeded scenes', `${total} contacts, ${missed} missed, ${extra} extra`);
 }
 {
   const st = Object.assign(K.defaults(SCHEMA), { rate: 0, e: 1, drag: 0, wind: 0, mu: 0, pegs: 'none', collide: false, sub: 1 });
