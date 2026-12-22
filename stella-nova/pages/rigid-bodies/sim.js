@@ -40,6 +40,16 @@ const LABEL_W = 512, LABEL_H = 64, LABEL_PX = 48, LABEL_BASE = 48;
 const LABEL_EM = 1.35;           // helvetiker glyphs are 1.35 x Arial per unit size
 export const LABEL_MS = 100;     // shortest time between two redraws
 
+// site: scratch objects. The substep loop allocates nothing; the maths is
+// the upstream maths. Each has one user, so none is shared between a caller
+// and the function it calls.
+const rnScratch = new THREE.Vector3();         // getInverseMass
+const dOmegaScratch = new THREE.Vector3();     // _applyCorrection
+const normalScratch = new THREE.Vector3();     // applyCorrection
+const centreScratch = new THREE.Vector3();     // updateMesh
+const dirScratch = new THREE.Vector3();        // updateMesh
+const UP = new THREE.Vector3(0, 1, 0);
+
 export class TextRenderer {
     constructor(scene, fontSize = 0.05) {
         this.scene = scene;
@@ -286,7 +296,7 @@ export class RigidBody
         if (this.invMass == 0.0)
             return 0.0;
 
-        let rn = normal.clone();
+        let rn = rnScratch.copy(normal);   // site: was normal.clone()
 
         if (pos == undefined)  // angular case
         {
@@ -321,7 +331,7 @@ export class RigidBody
 
         // angular correction
 
-        let dOmega = corr.clone();
+        let dOmega = dOmegaScratch.copy(corr);   // site: was corr.clone()
 
         dOmega.subVectors(pos, this.pos);
         dOmega.cross(corr);
@@ -352,7 +362,7 @@ export class RigidBody
             return;
 
         let C = corr.length();
-        let normal = corr.clone();
+        let normal = normalScratch.copy(corr);   // site: was corr.clone()
         normal.normalize();
 
         let w = this.getInverseMass(normal, pos);
@@ -451,19 +461,15 @@ export class DistanceConstraint {
         const end = this.worldPos1;
 
         // Calculate the center point
-        const center = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
+        const center = centreScratch.addVectors(start, end).multiplyScalar(0.5);   // site: scratch
 
         // Calculate the direction vector
-        const direction = new THREE.Vector3().subVectors(end, start);
+        const direction = dirScratch.subVectors(end, start);                       // site: scratch
         const length = direction.length();
-
-        // Create a rotation quaternion
-        const quaternion = new THREE.Quaternion();
-        quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
 
         // Update cylinder's transformation
         this.cylinder.position.copy(center);
-        this.cylinder.setRotationFromQuaternion(quaternion);
+        this.cylinder.quaternion.setFromUnitVectors(UP, direction.normalize());    // site: no temporary quaternion
         this.cylinder.scale.set(1, length, 1);
 
         // Update text position and rotation
