@@ -115,7 +115,7 @@ director({
   kit, canvas: () => canvas,
   shots: [{ key, weight?, title, sub?, tex?, params?(state), lines?,
             scene?(rng, state) -> changes, camera?(rng, state) -> cam }],
-  themes?: ['night', 'abyss', ...],     // default: every dark theme
+  themes?: ['night', 'abyss', ...],     // default: every dark theme but blueprint
   apply(state, shot, cam) {},           // load the scene (rebuild)
   frame(band, cam) {},                  // the clear band between the plate texts, CSS px
   tick?(dt, ctx), enter?(opts), exit?(),

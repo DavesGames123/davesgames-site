@@ -24,6 +24,7 @@
 //              scene?(r, state) -> state changes, camera?(r, state) -> cam,
 //              params?(state) -> [{ sym, name, value, cls }], seconds? }],
 //    themes?: [theme ids]       default: every dark theme of core.THEMES
+//                               but blueprint (a bright blue ground)
 //    apply(state, shot, cam),   the page loads the scene (after kit.load)
 //    frame(band),               band = { x, y, w, h, W, H } in CSS px: the
 //                               clear band between the plate texts
@@ -43,7 +44,7 @@ const CLEAR_URL = new URL('../../lib/saver-clear.js', import.meta.url).href;
 
 export function director(spec) {
   const kit = spec.kit;
-  const themes = spec.themes || K.THEMES.filter(t => t.dark).map(t => t.id);
+  const themes = spec.themes || K.THEMES.filter(t => t.dark && t.id !== 'blueprint').map(t => t.id);
   let on = false, opts = null, r = null, bag = null, cur = null, cam = null, timer = 0, raf = 0, last = 0, lastTheme = null;
   let saved = null, hist = [], ctx = null, xf = null, plateMod = null, bandBox = null;
   const D = { veil: 0, cam: null, shot: null, active: false };

@@ -246,5 +246,20 @@ const quietStage = opts => {
   ok(other.n.n === 1, 'background: each context gets its own gradient');
 }
 
+{
+  // Without spec.themes the director draws from the dark themes, less blueprint.
+  installDom({});
+  const { mount: m5 } = await import('./ui.js?dark');
+  const { director } = await import('./saver.js?dark');
+  const kit = m5({ schema: SCHEMA, seed: 11 });
+  const cv = document.createElement('canvas'); cv.width = 100; cv.height = 60;
+  director({ kit, canvas: () => cv, shots: [{ key: 'one', title: 'One' }, { key: 'two', title: 'Two' }], apply() {}, frame() {} });
+  await window.snSaver.enter({ seed: 8, label() {} });
+  const seen = new Set([kit.state.theme]);
+  for (let i = 0; i < 200; i++) { window.snSaver.cut(); seen.add(kit.state.theme); }
+  window.snSaver.exit();
+  ok([...seen].sort().join() === 'abyss,ember,forest,night,slate,violet', 'saver: the default themes are dark and leave out blueprint', [...seen].sort().join(' '));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
