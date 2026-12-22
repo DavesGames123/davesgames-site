@@ -129,7 +129,7 @@ section('head');
   // hidden vs display rule: ids that carry [hidden]
   const hid = [...html.matchAll(/id="([^"]+)"[^>]*\bhidden\b/g)].map(m => m[1]);
   ok(hid.every(id => !new RegExp('#' + id + '\\s*\\{[^}]*display').test(css)), 'no display rule on hidden elements');
-  for (const f of ['model.js', 'terrain.js', 'controller.js', 'sim.js', 'main.js', 'saver.js', 'parts.js', 'signals.js', 'screen.js', 'robot.js', 'stage.js', 'show.js', 'tests.mjs']) {
+  for (const f of ['model.js', 'terrain.js', 'controller.js', 'sim.js', 'main.js', 'saver.js', 'parts.js', 'signals.js', 'screen.js', 'robot.js', 'stage.js', 'show.js', 'ground.js', 'scenery.js', 'tests.mjs']) {
     const t = await readFile(new URL(f, here), 'utf8');
     ok(/^\/\/ =+\n\/\/\s+PHONEBOT PLAYGROUND/.test(t) && /GREP MAP/.test(t.slice(0, 3000)), `${f}: header comment and grep map`);
     const chk = spawnSync(process.execPath, ['--check', new URL(f, here).pathname]); ok(chk.status === 0, `node --check ${f}`);
@@ -222,6 +222,7 @@ section('visuals');
   const sn = Sig.snapToTexel([0.1234, 0.15, 0.05], [0.9, 2, 0.7], 0.001);
   ok(Math.hypot(sn[0] - 0.1234, sn[1] - 0.15, sn[2] - 0.05) < 0.001, 'shadow snap moves less than a texel');
   const calls = [], g2 = new Proxy({}, { get: (o, k) => (k in o ? o[k] : (...a) => calls.push(k)), set: (o, k, v) => { o[k] = v; return true; } });
+  g2.createLinearGradient = g2.createRadialGradient = () => ({ addColorStop() {} });
   for (const state of Object.keys(FACES)) drawFace(g2, { state, t: 1, speed: 0.1, load: 0.5 });
   ok(calls.filter(c => c === 'fillText').length === 3 * Object.keys(FACES).length, 'every face draws');
   // the real renderer (no GL) dressed by show.js, on the real sim
@@ -300,6 +301,40 @@ section('saver');
     ok(sv2.debug().n === n0 + 1 && frames < 30, `saver director: a fallen robot is reset and the shot is cut after ${frames} frames`);
     sv2.dispose();
   }
+}
+
+section('ground');
+{
+  const { loadMuJoCo } = await import('../mujoco-lab/core/engine.js');
+  const { loadRobot } = await import('./sim.js');
+  const { floorBoxes, topZ } = await import('./ground.js');
+  const { boxesGeometry, createScenery } = await import('./scenery.js');
+  const THREE = await import('../../vendor/three@0.160.0/build/three.module.js');
+  const mj = await loadMuJoCo();
+  const at = t => { const R = loadRobot(mj, { terrain: t }), b = floorBoxes(R); R.dispose(); return b; };
+  const flat = at('flat'), slope = at('slope'), rough = at('rough');
+  ok([[-3, 0], [0, 0], [2, 0.5]].every(([x, y]) => topZ(flat, x, y) === 0), 'flat floor height is 0');
+  ok([-1, 0.2, 0.5, 1, 2, 4, 6].every(x => Math.abs(topZ(slope, x, 0.3) - rampTopZ(x)) < 2e-4), 'slope floor height equals rampTopZ');
+  // the drawn ramp: every top vertex is on the physics ramp surface
+  const P = boxesGeometry(THREE, slope.filter(b => b.name === 'ramp')).attributes.position, N = boxesGeometry(THREE, slope.filter(b => b.name === 'ramp')).attributes.normal;
+  let worst = 0, n = 0;
+  for (let i = 0; i < P.count; i++) if (N.getZ(i) > 0.9) { n++; worst = Math.max(worst, Math.abs(P.getZ(i) - rampTopZ(P.getX(i)))); }
+  ok(n === 4 && worst < 2e-4, `drawn ramp top equals terrain height (worst ${worst.toExponential(1)} m)`);
+  // the drawn stones: the centre of each drawn top face is the physics height there
+  const stones = rough.filter(b => b.name.startsWith('rough')), G = boxesGeometry(THREE, stones).attributes;
+  let bad = 0;
+  for (let k = 0; k < stones.length; k++) {
+    const v = [0, 1, 2].map(() => 0);
+    for (let i = k * 24 + 16; i < k * 24 + 20; i++) { v[0] += G.position.getX(i) / 4; v[1] += G.position.getY(i) / 4; v[2] += G.position.getZ(i) / 4; }
+    const z = topZ([stones[k]], v[0], v[1]);
+    if (v[2] > 0 && Math.abs(z - v[2]) > 2e-5) bad++;
+  }
+  ok(bad === 0 && stones.length === 176, `drawn stone tops equal the physics stones (${stones.length})`);
+  const scene = new THREE.Scene(), root = new THREE.Group(), camera = new THREE.PerspectiveCamera(); scene.add(root);
+  const sc = createScenery({ scene, root, camera }, THREE, { makeCanvas: () => null });
+  for (const t of ['flat', 'slope', 'rough', 'flat']) { const R = loadRobot(mj, { terrain: t }); sc.bind(R); sc.frame(R); R.dispose(); }
+  ok(sc.group.children.length === 1 && scene.fog === sc.fog && sc.fog.far > sc.fog.near, 'scenery: rebinding frees the old floor, fog is set');
+  sc.dispose();
 }
 function KINDS_MAX(S, kind) { return S.KINDS[kind].dur[1]; }
 

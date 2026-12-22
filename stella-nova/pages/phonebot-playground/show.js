@@ -4,7 +4,7 @@
 //  The shared renderer (../mujoco-lab/render) draws the physics geoms. This
 //  file hides the robot geoms after each setSim and draws the designed robot
 //  (robot.js) on the same bodies, with the phone face (screen.js) and the light
-//  (stage.js). The page
+//  (stage.js) and the floor and backdrop (scenery.js). The page
 //  (main.js) and the screensaver (saver.js) both use it. It only reads the sim.
 //
 //  GREP MAP
@@ -12,6 +12,7 @@
 // ============================================================================
 import { buildRobot } from './robot.js';
 import { createStage } from './stage.js';
+import { createScenery } from './scenery.js';
 import { drawFace, SCREEN_W, SCREEN_H } from './screen.js';
 import { faceState, loadOf } from './signals.js';
 
@@ -24,11 +25,14 @@ export function createShow(view, { THREE, phone = false, makeCanvas = domCanvas 
   const robot = buildRobot(THREE, { phone, screenMap: tex });
   view.root.add(robot.group);
   const stage = createStage(view, THREE, { phone });
+  const scenery = createScenery(view, THREE, { phone, makeCanvas });
   let R = null, t = 0, drawT = 1, last = '';
 
   function bind(next) {
     R = next;
-    for (const m of view.meshes) if (m.userData.body > 0) m.visible = false;
+    // scenery.js draws the floor geoms (body 0), robot.js the robot
+    for (const m of view.meshes) m.visible = false;
+    scenery.bind(R);
     robot.bind(R.S);
     drawT = 1;
   }
@@ -49,8 +53,9 @@ export function createShow(view, { THREE, phone = false, makeCanvas = domCanvas 
       if (Rn !== R) bind(Rn);
       robot.update(R, dt);
       stage.follow(R);
+      scenery.frame(R);
       face(dt);
     },
-    dispose() { robot.dispose(); stage.dispose(); if (tex) tex.dispose(); R = null; },
+    dispose() { robot.dispose(); stage.dispose(); scenery.dispose(); if (tex) tex.dispose(); R = null; },
   };
 }
