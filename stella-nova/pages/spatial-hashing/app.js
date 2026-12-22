@@ -15,6 +15,7 @@
 //
 //  grep -n targets
 //    scene build .......... "function rebuild"
+//    shadows .............. "function fitShadow" (frustum: perf.js)
 //    ball colours ......... "function paint"
 //    hud .................. "function hud"
 //    frame loop ........... "function frame" (step budget: perf.js)
@@ -49,6 +50,27 @@ export function start() {
   balls.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3);
   balls.count = 0; balls.frustumCulled = false; balls.receiveShadow = true;
   root.add(balls);
+  // the shadow caster: the same instance matrices on a 36-triangle sphere.
+  // It draws nothing in the view pass (count 0 there) and casts in the
+  // shadow pass, which three.js runs without onBeforeRender
+  const tier = PF.shadowTier(0, PHONE);
+  const caster = new THREE.InstancedMesh(new THREE.SphereGeometry(1, tier.seg[0], tier.seg[1]), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), CAP);
+  caster.instanceMatrix = balls.instanceMatrix;
+  caster.count = 0; caster.frustumCulled = false;
+  let casting = 0;
+  caster.onBeforeRender = () => { casting = caster.count; caster.count = 0; };
+  caster.onAfterRender = () => { caster.count = casting; };
+  root.add(caster);
+  // fit the key light and its shadow camera to the box of this scene
+  function fitShadow() {
+    const key = stage.lights.key, f = PF.shadowFrustum(S.bounds, S.radius, tier.map), sc = key.shadow.camera;
+    key.target.position.fromArray(f.target); key.position.fromArray(f.position);
+    Object.assign(sc, { left: f.left, right: f.right, top: f.top, bottom: f.bottom, near: f.near, far: f.far });
+    sc.updateProjectionMatrix();
+    key.shadow.mapSize.set(tier.map, tier.map);
+    key.shadow.bias = f.bias; key.shadow.normalBias = f.normalBias;
+    caster.castShadow = PF.shadowTier(S.n, PHONE).cast;
+  }
   const C = new THREE.Color(), WHITE = new THREE.Color(1, 1, 1);
   let box = null, stirMesh = null, probeBlock = null, pal = [], acc0 = new THREE.Color(), dim0 = new THREE.Color(), orA = new THREE.Color(), orB = new THREE.Color();
   const stirMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.32, depthWrite: false });
@@ -83,6 +105,10 @@ export function start() {
   function applyLook() {
     const st = kit.state, t = K.themeById(st.theme);
     stage.setLook({ theme: st.theme, light: st.light, floor: st.floor, finish: st.finish });
+    // a shadow needs a floor it can darken: lift the floor off the night
+    // background, and give the key light more of the total than the fill
+    if (st.floor !== 'checker') stage.floor.material.color.set(K.mixHex(t.bg, t.wall, 0.14));
+    stage.lights.key.intensity *= 1.25; stage.lights.hemi.intensity *= 0.8;
     balls.material = stage.material('#ffffff', st.finish);
     pal = K.paletteColors(st.palette).map(h => new THREE.Color(h));
     acc0.set(t.accent); dim0.set(K.mixHex(t.wall, t.bg, 0.35));
@@ -102,9 +128,7 @@ export function start() {
     const im = balls.instanceMatrix.array, r = S.radius;
     im.fill(0);
     for (let i = 0; i < Math.min(S.n, CAP); i++) { const o = 16 * i; im[o] = im[o + 5] = im[o + 10] = r; im[o + 15] = 1; }
-    const b = S.bounds;
-    stage.shadowBox(Math.max(b[3] - b[0], b[5] - b[2]) * 0.8 + 0.5, 0, 0);
-    balls.castShadow = S.n < (PHONE ? 2000 : 6000);
+    fitShadow();
     applyLook();
   }
 
@@ -149,7 +173,7 @@ export function start() {
       probeBlock.scale.set(3 * s, 3 * s, 3 * s); probeBlock.position.set((x0 + 1.5) * s, (y0 + 1.5) * s, (z0 + 1.5) * s);
       cellLines.position.set(x0 * s, y0 * s, z0 * s);
     }
-    balls.count = n;
+    balls.count = n; caster.count = n;
     // upload only the balls in use, not the whole capacity
     balls.instanceMatrix.updateRange.count = 16 * n; balls.instanceColor.updateRange.count = 3 * n;
     balls.instanceMatrix.needsUpdate = true; balls.instanceColor.needsUpdate = true;
