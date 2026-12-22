@@ -10,16 +10,17 @@
 //    grep -n 'STATE'        page buffer, machine, ribbon, wear
 //    grep -n 'ACTIONS'      strike, space, backspace, tab, return, release
 //    grep -n 'SCENE'        the sheet and the cached layers; scene.js draws the machine
-//    grep -n 'KEYS'         the drawn round keys and their hit test
+//    grep -n 'KEYS'         the state of the drawn keys; keys.js lays out and draws
 //    grep -n 'INPUT'        keydown (desktop), beforeinput and input (phone)
 //    grep -n 'EXPORT'       save PNG, print
 // ============================================================================
 import { createMachine, PAPERS, shiftChar, applyCaps, normalizeChar, baseKey, isShifted } from './machine.js';
-import { SWING_MS, STRIKE_MS, DRAIN_MS, strikeLevel, ribbonLevel, returnPlan, returnState, approach, canRepeat } from './motion.js';
+import { SWING_MS, STRIKE_MS, DRAIN_MS, strikeLevel, ribbonLevel, keyLevel, returnPlan, returnState, approach, canRepeat } from './motion.js';
 import { makePaper, strikeParams, strikeTiles, applyTiles, tileBounds, pressureFromInterval, wearFactor } from './ink.js';
 import { glyphSegments } from './glyphs.js';
 import { createSound } from './sound.js';
 import { G, drawRoom, drawPlaten, drawPaperShade, drawBody, drawCarriage, drawWorks } from './scene.js';
+import { layoutKeys, keyAt, actionFor, keyIdForEvent, drawKeys } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
 const PPI = 192, PITCH = PPI / 10, ROWPX = PPI / 12;          // page pixels: a column, a twelfth of an inch
@@ -39,8 +40,9 @@ let pageCanvas, pageCtx, pageImg, pageBuf, PW = 0, PH = 0;
 let carX = machine.col, rowF = machine.row;
 let crAnim = null, feedAnim = null, bar = null, queue = [];
 let shiftOn = false, firstKey = false, lastKeyAt = -1e9, downAt = 0, lastRun = 0, lastFrame = 0, lastDrain = 0;
-const keyDown = new Map();     // char -> time of press, for the key animation
-let lockFlash = 0, shiftHeld = false;
+const keyDown = new Map();     // key id -> time of press, for the key animation
+const shiftDown = new Set();   // hardware shift keys that are held
+let lockFlash = 0, shiftHeld = false, shiftSide = 'shiftL';
 
 function newPage() {
   const p = PAPERS[machine.paperKey];
@@ -92,14 +94,14 @@ function strike(ch, dt) {
   if (ribbon !== 'stencil') wearCount++;
   sound.clack(pressure, SWING_MS / 1000);
   bar = { t0: performance.now(), ch, col: ev.col, list, bell: ev.bell, locked: ev.locked, landed: false };
-  pressAnim(baseKey(ch)); if (isShifted(ch)) pressAnim('shift');
+  pressAnim(baseKey(ch)); if (isShifted(ch) && !machine.caps && !shiftHeld) pressAnim(shiftSide);
   after();
 }
 function space() {
   land();
   const ev = machine.space();
   if (ev.type === 'blocked') { blocked(MARGIN_MSG); return; }
-  sound.thunk(); pressAnim(' ');
+  sound.thunk(); pressAnim('space');
   if (ev.bell) { sound.bell(); say('Ding. 8 columns to the right margin.'); }
   after();
 }
@@ -114,7 +116,7 @@ function tab() {
   if (ev.type === 'blocked') { blocked(MARGIN_MSG); return; }
   sound.zip(0.12); if (ev.bell) sound.bell(); after();
 }
-function release() { land(); pressAnim('release'); machine.marginRelease(); sound.lockClick(); say('Margin released: you may type past the margin until you return the carriage.'); after(); }
+function release() { land(); pressAnim('rel'); machine.marginRelease(); sound.lockClick(); say('Margin released: you may type past the margin until you return the carriage.'); after(); }
 function startReturn(from, to, oldRow) { crAnim = { ...returnPlan(from, to), t0: performance.now(), oldRow }; }
 function carriageReturn() {
   land(); pressAnim('cr');
@@ -168,7 +170,7 @@ function sizeCanvas(c) {
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   return [r.width, r.height];
 }
-function resize() { [sW, sH] = sizeCanvas($('scene')); sctx = $('scene').getContext('2d'); [kW, kH] = sizeCanvas($('keys')); kctx = $('keys').getContext('2d'); layoutKeys(); keysDirty = true; kick(); }
+function resize() { [sW, sH] = sizeCanvas($('scene')); sctx = $('scene').getContext('2d'); sizeKeys(); keysDirty = true; kick(); }
 const ease = (t) => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
 
 function frame(now) {
@@ -190,10 +192,10 @@ function frame(now) {
   }
   if (feedAnim) { rowF = machine.row; if (now - feedAnim.t0 >= feedAnim.dur) feedAnim = null; else busy = true; }
   if (lockFlash && now - lockFlash > 600) lockFlash = 0; else if (lockFlash) busy = true;
-  for (const [k, t] of keyDown) if (now - t > 140) { keyDown.delete(k); keysDirty = true; }
-  if (keyDown.size) busy = true;
+  if (keyDown.size) { busy = true; keysDirty = true; }
   drawScene(now);
-  if (keysDirty) { drawKeys(); keysDirty = false; }
+  if (keysDirty) { paintKeys(now); keysDirty = false; }
+  for (const [k, t] of keyDown) if (now - t >= STRIKE_MS) keyDown.delete(k);   // after the frame that shows it at rest
   drain(now);
   if (busy || crAnim || feedAnim || queue.length) { if (!raf) raf = requestAnimationFrame(frame); } else lastFrame = 0;
 }
@@ -259,50 +261,38 @@ function drawScene(now) {
 }
 
 // ---- KEYS -------------------------------------------------------------------
-const ROWS = ['1234567890-=', 'qwertyuiop[]', "asdfghjkl;'", 'zxcvbnm,./'];
-const OFFS = [0, 0.25, 0.5, 0.75];
-let kctx, kW = 0, kH = 0, keyRects = [], kD = 36;
-function layoutKeys() {
-  keyRects = []; const sp = Math.min(kW / 13.2, 52), top = 6, spaceH = 34;
-  const py = (kH - top - spaceH - 10) / 4; kD = Math.max(20, Math.min(sp - 4, py - 5, 46));
-  const rowW = 12 * sp, x0 = (kW - rowW - 0.75 * sp) / 2;
-  ROWS.forEach((row, r) => [...row].forEach((ch, i) => keyRects.push({ ch, x: x0 + (OFFS[r] + i + 0.5) * sp, y: top + r * py + py / 2, r: kD / 2 })));
-  const sw = Math.min(kW * 0.6, 420); keyRects.push({ ch: ' ', x: kW / 2, y: kH - 8 - spaceH / 2, bar: true, w: sw, h: spaceH });
+let kctx, board = null;
+const keyCache = {};
+function sizeKeys() {
+  const cv = $('keys');
+  board = layoutKeys(Math.max(280, Math.round(cv.getBoundingClientRect().width)));
+  cv.style.height = `${board.height}px`;
+  sizeCanvas(cv); kctx = cv.getContext('2d');
 }
+// Where the typebar of a character rests: the place of its key in its row.
 function keyBarX(ch) {
-  const k = keyRects.find(k => k.ch === baseKey(ch)); return k && kW ? k.x / kW : 0.5;
+  const k = board && board.keys.find((k) => k.id === baseKey(ch)); return k ? k.x / board.width : 0.5;
 }
-function drawKeys() {
-  const c = kctx; if (!c || !kW) return; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, kW, kH);
-  const now = performance.now(), upper = shiftOn || machine.caps;
-  for (const k of keyRects) {
-    const down = keyDown.has(k.ch.toLowerCase()) ? 1 : 0, dy = down * 3;
-    if (k.bar) {
-      c.fillStyle = '#05060a'; c.beginPath(); c.roundRect(k.x - k.w / 2 - 2, k.y - k.h / 2 + 1, k.w + 4, k.h + 3, 10); c.fill();
-      const g = c.createLinearGradient(0, k.y - k.h / 2, 0, k.y + k.h / 2); g.addColorStop(0, down ? '#1a1d26' : '#2d3242'); g.addColorStop(1, '#14161e');
-      c.fillStyle = g; c.beginPath(); c.roundRect(k.x - k.w / 2, k.y - k.h / 2 + dy, k.w, k.h, 9); c.fill();
-      c.strokeStyle = '#8b93a5'; c.lineWidth = 1.5; c.stroke(); continue;
-    }
-    c.fillStyle = '#05060a'; c.beginPath(); c.arc(k.x, k.y + 3, k.r + 2, 0, 7); c.fill();               // shaft well
-    const g = c.createLinearGradient(k.x, k.y - k.r, k.x, k.y + k.r); g.addColorStop(0, down ? '#c7ccd6' : '#e9edf3'); g.addColorStop(1, '#6b7280');
-    c.fillStyle = g; c.beginPath(); c.arc(k.x, k.y + dy, k.r, 0, 7); c.fill();                          // metal ring
-    const g2 = c.createRadialGradient(k.x - k.r * 0.3, k.y - k.r * 0.3 + dy, 1, k.x, k.y + dy, k.r * 0.8); g2.addColorStop(0, down ? '#2b2e38' : '#3b3f4c'); g2.addColorStop(1, '#14161d');
-    c.fillStyle = g2; c.beginPath(); c.arc(k.x, k.y + dy, k.r * 0.78, 0, 7); c.fill();                  // black cap
-    let label = k.ch; if (upper || /[^a-z]/.test(label)) { if (shiftOn) label = shiftChar(label); else if (machine.caps) label = label.toUpperCase(); else label = label.toUpperCase(); }
-    c.fillStyle = '#f1f3f7'; c.font = `600 ${Math.round(kD * 0.42)}px Inter,system-ui,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(label, k.x, k.y + dy + 1);
-  }
-  c.fillStyle = '#7f8aa0'; c.font = '10px Inter,system-ui,sans-serif'; c.textAlign = 'center'; c.fillText('space', kW / 2, kH - 8 - 17);
+function paintKeys(now) {
+  if (!kctx || !board) return;
+  const levels = new Map();
+  for (const [id, t] of keyDown) levels.set(id, keyLevel(now - t));
+  for (const id of shiftDown) levels.set(id, 1);
+  if (shiftOn) levels.set(shiftSide, 1);
+  if (machine.caps) levels.set('lock', 1);
+  drawKeys(kctx, env, board, { dpr, levels, shifted: shiftOn || shiftHeld || machine.caps, lamp: machine.caps }, keyCache);
 }
-function keyAt(x, y) {
-  for (const k of keyRects) {
-    if (k.bar) { if (Math.abs(x - k.x) <= k.w / 2 && Math.abs(y - k.y) <= k.h / 2 + 2) return k; }
-    else if ((x - k.x) ** 2 + (y - k.y) ** 2 <= (k.r + 3) ** 2) return k;
-  } return null;
+function toggleShift(side) {
+  shiftOn = !shiftOn || side !== shiftSide; shiftSide = side;
+  setPressed($('btnShift'), shiftOn); keysDirty = true; kick();
 }
+function toggleLock() { machine.setCaps(!machine.caps); setPressed($('btnCaps'), machine.caps); keysDirty = true; kick(); sound.unlock(); }
 function screenKey(k) {
-  if (k.ch === ' ') { press({ kind: 'space' }); return; }
-  let ch = k.ch; if (shiftOn) { ch = shiftChar(ch); shiftOn = false; setPressed($('btnShift'), false); keysDirty = true; }
-  press({ kind: 'char', ch });
+  const a = actionFor(k.id);
+  if (a.kind === 'shift') { toggleShift(k.id); sound.unlock(); return; }
+  if (a.kind === 'lock') { toggleLock(); return; }
+  if (a.kind === 'char' && shiftOn) { a.ch = shiftChar(a.ch); shiftOn = false; setPressed($('btnShift'), false); keysDirty = true; }
+  press(a);
 }
 
 // ---- INPUT ------------------------------------------------------------------
@@ -310,7 +300,7 @@ function setPressed(b, on) { b.setAttribute('aria-pressed', on ? 'true' : 'false
 function wireKeys() {
   const kc = $('keys');
   kc.addEventListener('pointerdown', (e) => {
-    const r = kc.getBoundingClientRect(), k = keyAt(e.clientX - r.left, e.clientY - r.top);
+    const r = kc.getBoundingClientRect(), k = board && keyAt(board, e.clientX - r.left, e.clientY - r.top);
     e.preventDefault(); if (!k) return;
     screenKey(k); if (e.pointerType === 'mouse') $('typer').focus({ preventScroll: true });
   });
@@ -319,10 +309,14 @@ function wireKeys() {
     $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); press({ ...a }); if (e.pointerType === 'mouse') $('typer').focus({ preventScroll: true }); });
     $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); press({ ...a }); } });
   }
-  $('btnShift').addEventListener('click', () => { shiftOn = !shiftOn; setPressed($('btnShift'), shiftOn); keysDirty = true; kick(); });
-  $('btnCaps').addEventListener('click', () => { machine.setCaps(!machine.caps); setPressed($('btnCaps'), machine.caps); keysDirty = true; kick(); sound.unlock(); });
+  $('btnShift').addEventListener('click', () => toggleShift('shiftL'));
+  $('btnCaps').addEventListener('click', toggleLock);
 }
-function holdShift(on) { if (shiftHeld === on) return; shiftHeld = on; keysDirty = true; kick(); }   // the basket drops
+// The basket drops and the drawn shift key stays down while a shift key is held.
+function holdShift(on, id) {
+  if (on) { shiftDown.add(id); shiftSide = id; } else if (id) shiftDown.delete(id); else shiftDown.clear();
+  shiftHeld = shiftDown.size > 0; keysDirty = true; kick();
+}
 function syncLock(e) { machine.setCaps(e.getModifierState && e.getModifierState('CapsLock')); setPressed($('btnCaps'), machine.caps); keysDirty = true; kick(); }
 function wireKeyboard() {
   const typer = $('typer');
@@ -331,7 +325,7 @@ function wireKeyboard() {
     const t = e.target;
     if (t !== typer && t !== document.body && t !== document.documentElement) return;   // buttons and selects keep their own keys
     if (e.key === 'Escape') { typer.blur(); return; }
-    if (e.key === 'Shift') { holdShift(true); return; }
+    if (e.key === 'Shift') { holdShift(true, keyIdForEvent(e) || 'shiftL'); return; }
     if (e.isComposing || e.keyCode === 229) return;                                      // phone keyboards: beforeinput
     const now = performance.now();
     let a = null;
@@ -345,7 +339,7 @@ function wireKeyboard() {
     if (e.repeat) { if (!canRepeat(a.kind) || now - downAt < 420 || now - lastRun < 95) return; } else downAt = now;
     sound.unlock(); press(a);
   });
-  document.addEventListener('keyup', (e) => { if (e.key === 'CapsLock') syncLock(e); else if (e.key === 'Shift') holdShift(false); });   // macOS reports "off" on keyup
+  document.addEventListener('keyup', (e) => { if (e.key === 'CapsLock') syncLock(e); else if (e.key === 'Shift') holdShift(false, keyIdForEvent(e)); });   // macOS reports "off" on keyup
   typer.addEventListener('beforeinput', (e) => {
     const it = e.inputType;
     if (it === 'insertText' || it === 'insertReplacementText') { e.preventDefault(); sound.unlock(); for (const ch of (e.data || '')) press({ kind: ch === ' ' ? 'space' : 'char', ch }); }

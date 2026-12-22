@@ -11,6 +11,7 @@
 //  GREP MAP
 //    grep -n 'strikeLevel'   typebar position 0 (rest) .. 1 (on the paper)
 //    grep -n 'ribbonLevel'   ribbon lift 0 .. 1
+//    grep -n 'keyLevel'      how far a struck key is down 0 .. 1
 //    grep -n 'returnPlan'    durations of a carriage return
 //    grep -n 'returnState'   carriage column, feed and lever at a time
 //    grep -n 'approach'      frame-rate independent easing
@@ -31,6 +32,14 @@ export function strikeLevel(ms) {
 export function ribbonLevel(ms) {
   if (ms <= 0 || ms >= STRIKE_MS) return 0;
   if (ms < SWING_MS * 0.7) return smooth(ms / (SWING_MS * 0.7));
+  if (ms <= SWING_MS + HOLD_MS) return 1;
+  return 1 - smooth((ms - SWING_MS - HOLD_MS) / FALL_MS);
+}
+// The key leads the bar: it is at the bottom before the slug lands, stays
+// down while the bar rests and comes up as the bar falls.
+export function keyLevel(ms) {
+  if (ms <= 0 || ms >= STRIKE_MS) return 0;
+  if (ms < SWING_MS * 0.6) return smooth(ms / (SWING_MS * 0.6));
   if (ms <= SWING_MS + HOLD_MS) return 1;
   return 1 - smooth((ms - SWING_MS - HOLD_MS) / FALL_MS);
 }

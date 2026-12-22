@@ -8,6 +8,8 @@
 //       wear lowers coverage; overstrike never lowers darkness; the red shadow
 //    3. glyphs.js: every printable ASCII character but space has a glyph
 //    4. the page: site scripts in order, hidden rule, ids that main.js reads
+//    7. keys.js: a drawn and a hit rectangle for every key, no hit overlap at
+//       960 and 390 px, action keys, hardware key codes, press travel timing
 //  Usage: node stella-nova/pages/typewriter/tests.mjs      Exit 1 on any failure.
 // ============================================================================
 import fs from 'node:fs';
@@ -18,7 +20,8 @@ import { INK, strikeParams, pressureFromInterval, wearFactor, renderStrike, stri
 import { glyphSegments } from './glyphs.js';
 
 import { applyCaps as lock, baseKey, isShifted } from './machine.js';
-import { SWING_MS, STRIKE_MS, strikeLevel, ribbonLevel, returnPlan, returnState, approach, canRepeat } from './motion.js';
+import { SWING_MS, STRIKE_MS, strikeLevel, ribbonLevel, keyLevel, returnPlan, returnState, approach, canRepeat } from './motion.js';
+import { ROWS, WIDE, layoutKeys, keyAt, actionFor, keyIdForEvent } from './keys.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let fails = 0, passes = 0;
@@ -337,6 +340,37 @@ function PW() { return 7.9; }
 {
   const main = fs.readFileSync(path.join(HERE, 'main.js'), 'utf8');
   ok(/applyTiles\(pageBuf,/.test(main) && /pageBuf = paper;/.test(main), 'main.js inks the { w, h, data } paper, not an ImageData (which has no w or h)');
+}
+
+// ---- 7. the drawn keyboard ----------------------------------------------------
+{
+  const ids = [...ROWS.join(''), 'space', 'back', 'tab', 'rel', 'cr', 'lock', 'shiftL', 'shiftR'];
+  const within = (a, b) => a.x >= b.x - 1e-6 && a.y >= b.y - 1e-6 && a.x + a.w <= b.x + b.w + 1e-6 && a.y + a.h <= b.y + b.h + 1e-6;
+  const crosses = (a, b) => a.x < b.x + b.w - 1e-6 && b.x < a.x + a.w - 1e-6 && a.y < b.y + b.h - 1e-6 && b.y < a.y + a.h - 1e-6;
+  for (const width of [960, 390]) {
+    const L = layoutKeys(width), board = { x: 0, y: 0, w: width, h: L.height };
+    ok(ids.every((id) => L.keys.filter((k) => k.id === id).length === 1) && L.keys.length === ids.length, `${width}: one drawn key for every key of the layout`);
+    ok(L.keys.every((k) => k.drawn.w > 0 && k.drawn.h > 0 && within(k.drawn, k.hit)), `${width}: each hit rectangle contains its drawn key`);
+    ok(L.keys.every((k) => within(k.hit, board)), `${width}: no key is clipped`);
+    const bad = L.keys.flatMap((a, i) => L.keys.slice(i + 1).filter((b) => crosses(a.hit, b.hit)).map((b) => a.id + '/' + b.id));
+    eq(bad.join(' '), '', `${width}: no two hit rectangles intersect`);
+    ok(L.keys.every((k) => keyAt(L, k.x, k.y) === k), `${width}: a tap on a cap finds that key`);
+    ok(L.keys.every((k) => k.hit.h >= 36 && k.hit.w >= (width < WIDE ? 30 : 36)), `${width}: hit areas are large enough`);
+    for (const code of ['Space', 'Backspace', 'Tab', 'Enter', 'NumpadEnter', 'CapsLock', 'ShiftLeft', 'ShiftRight', 'KeyA', 'KeyZ', 'Digit0', 'Digit9', 'Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Semicolon', 'Quote', 'Comma', 'Period', 'Slash']) {
+      eq(L.keys.filter((k) => k.id === keyIdForEvent({ code })).length, 1, `${width}: ${code} maps to one drawn key`);
+    }
+  }
+  let sweep = true;
+  for (let w = 300; w <= 1000; w++) { const L = layoutKeys(w); sweep = sweep && L.keys.every((a, i) => within(a.drawn, a.hit) && a.hit.x >= -1e-6 && a.hit.x + a.hit.w <= w + 1e-6 && L.keys.every((b, j) => j <= i || !crosses(a.hit, b.hit))); }
+  ok(sweep, 'every width from 300 to 1000 px keeps the keys apart and on the board');
+  for (const [id, kind] of [['space', 'space'], ['back', 'back'], ['tab', 'tab'], ['rel', 'release'], ['cr', 'cr'], ['lock', 'lock'], ['shiftL', 'shift'], ['shiftR', 'shift']]) eq(actionFor(id).kind, kind, `the ${id} key does ${kind}`);
+  ok(actionFor('q').kind === 'char' && actionFor('q').ch === 'q', 'a type key strikes its character');
+  eq(keyIdForEvent({ key: '!', code: 'Digit1' }), '1', 'a shifted character moves its base key');
+  eq(keyIdForEvent({ key: 'a', code: 'KeyQ' }), 'a', 'another layout moves the key with that legend');
+  eq(keyIdForEvent({ key: 'Shift', code: 'ShiftRight' }), 'shiftR', 'right shift moves the right shift key');
+  eq(keyLevel(0), 0, 'key at rest'); eq(keyLevel(SWING_MS), 1, 'key is down when the slug lands'); eq(keyLevel(STRIKE_MS), 0, 'key is back up');
+  const main = fs.readFileSync(path.join(HERE, 'main.js'), 'utf8');
+  ok(/keyLevel\(now - t\)/.test(main) && /actionFor\(k\.id\)/.test(main), 'main.js animates and taps the keys of keys.js');
 }
 
 console.log(`${passes} passed, ${fails} failed`);

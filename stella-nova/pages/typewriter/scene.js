@@ -36,12 +36,12 @@ export const G = {
   below: 176,          // room the machine needs under the baseline
 };
 const TAU = Math.PI * 2;
-const lin = (c, x0, y0, x1, y1, stops) => { const g = c.createLinearGradient(x0, y0, x1, y1); for (const [o, col] of stops) g.addColorStop(o, col); return g; };
-const fill = (c, style, x, y, w, h) => { c.fillStyle = style; c.fillRect(x, y, w, h); };
-const rr = (c, x, y, w, h, r) => { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); };
-const dot = (c, x, y, r, style) => { c.fillStyle = style; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
+export const lin = (c, x0, y0, x1, y1, stops) => { const g = c.createLinearGradient(x0, y0, x1, y1); for (const [o, col] of stops) g.addColorStop(o, col); return g; };
+export const fill = (c, style, x, y, w, h) => { c.fillStyle = style; c.fillRect(x, y, w, h); };
+export const rr = (c, x, y, w, h, r) => { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); };
+export const dot = (c, x, y, r, style) => { c.fillStyle = style; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
 // chrome and nickel: a bright sky band, a dark horizon, a warm bounce at the bottom
-const chrome = (c, y0, y1) => lin(c, 0, y0, 0, y1, [[0, '#6d7480'], [0.18, '#f7f9fc'], [0.42, '#b9c0cb'], [0.55, '#4b515c'], [0.78, '#8d949f'], [0.92, '#d9d4c8'], [1, '#5c6069']]);
+export const chrome = (c, y0, y1) => lin(c, 0, y0, 0, y1, [[0, '#6d7480'], [0.18, '#f7f9fc'], [0.42, '#b9c0cb'], [0.55, '#4b515c'], [0.78, '#8d949f'], [0.92, '#d9d4c8'], [1, '#5c6069']]);
 
 // ---- noise tiles ------------------------------------------------------------
 const tiles = new WeakMap();
@@ -69,7 +69,7 @@ function pattern(c, env, name) {
   }
   return (t[name] = c.createPattern(cv, 'repeat'));
 }
-function textured(c, env, name, x, y, w, h) { const p = pattern(c, env, name); if (p) fill(c, p, x, y, w, h); }
+export function textured(c, env, name, x, y, w, h) { const p = pattern(c, env, name); if (p) fill(c, p, x, y, w, h); }
 
 // ---- static layers ----------------------------------------------------------
 export function drawRoom(c, v) {
