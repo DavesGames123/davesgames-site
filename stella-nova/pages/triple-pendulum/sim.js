@@ -29,6 +29,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 //  "export function step"
 // ============================================================================
 import * as K from '../../widgets/sim-kit/core.js';
+import { housePalette } from '../../widgets/sim-kit/house2d.js';
 
 export const W = 1.12, H = 1.12;   // the pivot sits at the centre
 const SUBS = [1, 5, 10, 100, 1000, 10000];
@@ -45,34 +46,37 @@ export const PRESETS = {
 
 export function makeSchema(PHONE) {
   return { groups: [
-    { id: 'pendulum', label: 'Pendulum', hint: 'Red: position based dynamics. Green: the analytic equations (three links). Drag a bob to move it.', controls: [
+    { id: 'pendulum', label: 'Pendulum', hint: 'Blue: position based dynamics. Grey: the analytic equations (three links). Drag a bob to move it.', controls: [
       { key: 'preset', type: 'choice', label: 'Masses and lengths', value: 'equal', seg: false, options: Object.entries(PRESETS).map(([id, p]) => ({ id, label: p.label })).concat([{ id: 'random', label: 'Random' }]), rebuild: true, random: { weights: { equal: 1, growing: 1, lightMid: 1, lightEnds: 1, shrinking: 1, five: 1, random: 4 } } },
       { key: 'links', type: 'range', label: 'Links (random)', min: 2, max: 7, step: 1, value: 3, rebuild: true, random: { dist: 'int', min: 3, max: 5 } },
       { key: 'start', type: 'choice', label: 'Start', value: 'upstream', seg: false, options: [{ id: 'upstream', label: 'Upstream (90°, 180°, …)' }, { id: 'up', label: 'Nearly upright' }, { id: 'side', label: 'To the side' }, { id: 'random', label: 'Random' }], rebuild: true, random: { weights: { upstream: 2, up: 2, side: 1, random: 2 } } },
       { key: 'analytic', type: 'toggle', label: 'Analytic solution (3 links)', value: true, random: { p: 0.75 } },
-      { key: 'twin', type: 'toggle', label: 'Second PBD copy', value: false, rebuild: true, random: { p: 0.35 } },
+      { key: 'twin', type: 'toggle', label: 'Second PBD copy', value: false, rebuild: true, random: false },
       { key: 'delta', type: 'range', label: 'Copy offset', min: -8, max: -1, step: 0.1, value: -4, rebuild: true, fmt: v => '10^' + v.toFixed(1) + ' rad' },
     ] },
-    { id: 'world', label: 'World', controls: [
+    { id: 'world', label: 'World', open: false, controls: [
       { key: 'g', type: 'range', label: 'Gravity', min: 2, max: 25, step: 0.1, value: 10, unit: 'm/s²', random: { dist: 'normal', mean: 10, sd: 3, min: 4, max: 20 } },
       { key: 'timeScale', type: 'range', label: 'Time scale', min: 0.1, max: 1.5, step: 0.05, value: 0.6, random: { min: 0.35, max: 0.9 } },
     ] },
-    { id: 'look', label: 'Look', controls: [
-      { key: 'colorBy', type: 'choice', label: 'Colour by', value: 'palette', options: [{ id: 'palette', label: 'Palette' }, { id: 'speed', label: 'Speed' }], random: { weights: { palette: 3, speed: 1 } } },
+    { id: 'look', label: 'Look', open: false, random: false, controls: [
+      { key: 'colorBy', type: 'choice', label: 'Colour by', value: 'palette', options: [{ id: 'palette', label: 'Palette' }, { id: 'speed', label: 'Speed' }] },
       { key: 'cmap', type: 'cmap', label: 'Colour map', value: 'inferno' },
-      { key: 'trail', type: 'range', label: 'Trail', min: 0, max: 2000, step: 20, value: 500, random: { min: 200, max: 1600 } },
-      { key: 'rods', type: 'toggle', label: 'Rods', value: true, random: { p: 0.85 } },
-      { key: 'glow', type: 'toggle', label: 'Glow', value: true, random: { p: 0.7 } },
-      { key: 'grid', type: 'toggle', label: 'Grid', value: false, random: { p: 0.3 } },
+      { key: 'trail', type: 'range', label: 'Trail', min: 0, max: 2000, step: 20, value: 900 },
+      { key: 'trailAll', type: 'toggle', label: 'Trail every pendulum', value: false },
+      { key: 'rods', type: 'toggle', label: 'Rods', value: true },
+      { key: 'glow', type: 'toggle', label: 'Glow', value: false },
+      { key: 'grid', type: 'toggle', label: 'Grid', value: false },
       K.themeControl('night'),
-      K.paletteControl('neon', { random: { pick: ['toybox', 'neon', 'sunset', 'harbour', 'pastel'], rnd: 0.3 } }),
+      housePalette(),
     ] },
-    { id: 'solver', label: 'Solver', random: false, controls: [
+    { id: 'solver', label: 'Solver', open: false, random: false, controls: [
       { key: 'subIdx', type: 'choice', label: 'Substeps per 0.01 s', value: PHONE ? '4' : '5', phone: '4', options: SUBS.map((n, i) => ({ id: String(i), label: n.toLocaleString('en') })) },
       { type: 'note', text: 'Upstream: dt = 0.01 s per frame, split into the chosen number of substeps. PBD stays stable with 1 or 5 substeps; it is just less accurate. The analytic curve shows from 100 substeps.' },
     ] },
   ] };
 }
+// The art direction: a new scene never draws these keys.
+export const LOOK_KEYS = ['colorBy', 'cmap', 'trail', 'trailAll', 'rods', 'glow', 'grid', 'theme', 'palette'];
 export const REBUILD = new Set(['preset', 'links', 'start', 'twin', 'delta']);
 export const subsOf = st => SUBS[+st.subIdx] || 1000;
 

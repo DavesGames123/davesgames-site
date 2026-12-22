@@ -17,7 +17,8 @@
 // ============================================================================
 import * as SM from './sim.js';
 import { mount, isPhone, core as K } from '../../widgets/sim-kit/ui.js';
-import { page2d, background, lutColor } from '../../widgets/sim-kit/page2d.js';
+import { page2d, lutColor } from '../../widgets/sim-kit/page2d.js';
+import * as H from '../../widgets/sim-kit/house2d.js';
 import { installSaver } from './saver.js';
 
 TMP.page({ n: '06', title: 'Triple Pendulum', file: '06-pendulum.html', video: 'XPZEeS70zzU', year: 2021, licence: 'MIT' });
@@ -31,48 +32,49 @@ let kit, P, veil = 1;
 function rebuild() { SM.buildScene(S, kit.state, SM.sceneRng(kit.seed)); veil = 1; }
 const shown = p => p.kind !== 'analytic' || (kit.state.analytic && SM.subsOf(kit.state) >= 100);
 
+// The house palette: the accent for PBD, steel for the analytic solution,
+// and a mix of the two for the PBD copy. Other palettes keep their order.
+let twinKey = '', twinCol = '';
 function colorOf(p, i, lut, pal) {
-  if (kit.state.colorBy === 'speed' && lut) return lutColor(lut, 0.15 + 0.85 * Math.min(1, Math.hypot(p.vx[i], p.vy[i]) / 5));
-  return pal[{ pbd: 0, analytic: 2, twin: 3 }[p.kind] % pal.length];
+  const st = kit.state;
+  if (st.colorBy === 'speed' && lut) return lutColor(lut, (4 + Math.round(20 * Math.min(1, Math.hypot(p.vx[i], p.vy[i]) / 5))) / 24);
+  if (st.palette !== H.HOUSE) return pal[{ pbd: 0, analytic: 2, twin: 3 }[p.kind] % pal.length];
+  if (p.kind === 'pbd') return pal[0];
+  if (p.kind === 'analytic') return pal[1];
+  const key = pal[0] + pal[1];
+  if (key !== twinKey) { twinKey = key; twinCol = H.mix(pal[0], pal[1], 0.5); }
+  return twinCol;
 }
 
 function draw(ctx, v) {
-  const st = kit.state, t = K.themeById(st.theme), s = v.s;
-  background(ctx, t, P.w, P.h, st.grid ? v : null, 0.08);
-  const pal = K.paletteColors(st.palette), lut = st.colorBy === 'palette' ? null : P.lut(st.cmap);
-  const X = x => v.X(x + OX), Y = y => v.Y(y + OY);
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (const p of S.list) {
-    if (!shown(p)) continue;
-    const N = Math.min(p.tN, S.TL), e = p.x.length - 1, col = colorOf(p, e, null, pal);
-    if (N < 2) continue;
-    ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, s * 0.0035);
-    const seg = 32;
-    for (let a = 0; a < N - 1; a += seg) {
-      ctx.globalAlpha = 0.9 * ((a + seg / 2) / N) ** 1.4; ctx.beginPath();
-      for (let k = a; k <= Math.min(N - 1, a + seg); k++) { const j = (p.tN - N + k) % S.TL; k === a ? ctx.moveTo(X(p.tx[j]), Y(p.ty[j])) : ctx.lineTo(X(p.tx[j]), Y(p.ty[j])); }
-      ctx.stroke();
-    }
+  const st = kit.state, t = K.themeById(st.theme), s = v.s, d = P.dpr;
+  H.backdrop(ctx, t, P.w, P.h, v, st.grid ? 0.08 : 0);
+  const pal = H.houseColors(st.palette, t), lut = st.colorBy === 'palette' ? null : P.lut(st.cmap);
+  const X = x => v.X(x + OX), Y = y => v.Y(y + OY), thin = Math.max(d, s * 0.0028);
+  const list = S.list.filter(shown);
+  for (const p of list) {
+    if (p.kind !== 'pbd' && !st.trailAll) continue;
+    H.trail(ctx, v, p.tx, p.ty, p.tN, S.TL, 1, 0, colorOf(p, p.x.length - 1, null, pal), thin, OX, OY);
   }
-  ctx.globalAlpha = 1;
-  for (const p of S.list) {
-    if (!shown(p)) continue;
-    const ghost = p.kind === 'analytic' ? 0.85 : 1;
-    if (st.rods) { ctx.strokeStyle = t.wall; ctx.globalAlpha = 0.5 * ghost; ctx.lineWidth = Math.max(2, s * 0.009); ctx.beginPath(); ctx.moveTo(X(0), Y(0)); for (let i = 1; i < p.x.length; i++) ctx.lineTo(X(p.x[i]), Y(p.y[i])); ctx.stroke(); ctx.globalAlpha = 1; }
+  // drawn from last to first, so that the PBD chain is on top
+  for (let k = list.length - 1; k >= 0; k--) {
+    const p = list[k], alpha = p.kind === 'pbd' ? 1 : 0.8;
+    if (st.rods) H.rods(ctx, v, p.x, p.y, t, Math.max(1.25 * d, s * 0.0045), 0.45, OX, OY);
     for (let i = 1; i < p.x.length; i++) {
-      const cx = X(p.x[i]), cy = Y(p.y[i]), R = Math.max(2, s * 0.03 * Math.sqrt(p.m[i]) + 1.5), col = colorOf(p, i, lut, pal);
-      if (st.glow) { const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 3); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 0.3; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R * 3, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-      const g = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R);
-      g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, col); g.addColorStop(1, col);
-      ctx.globalAlpha = ghost; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      const cx = X(p.x[i]), cy = Y(p.y[i]), R = Math.max(2 * d, s * 0.027 * Math.sqrt(p.m[i]) + 1.5 * d), col = colorOf(p, i, lut, pal);
+      if (st.glow) H.halo(ctx, cx, cy, R, col);
+      H.ball(ctx, cx, cy, R, col, false, alpha);
     }
   }
-  ctx.fillStyle = t.wall; ctx.beginPath(); ctx.arc(X(0), Y(0), Math.max(3, s * 0.01), 0, 7); ctx.fill();
+  H.pivot(ctx, X(0), Y(0), t, d);
   // legend: which colour is which solver
-  if (!kit.saver) {
-    const items = S.list.filter(shown).map(p => [colorOf(p, 1, null, pal), { pbd: 'PBD', analytic: 'Analytic', twin: 'PBD copy' }[p.kind]]);
-    const d = P.dpr; ctx.font = `${12 * d}px Inter, system-ui, sans-serif`; ctx.textBaseline = 'middle';
-    items.forEach(([c, label], k) => { const x0 = v.rect.x + 8 * d, y0 = v.rect.y + (14 + 18 * k) * d; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x0 + 5 * d, y0, 5 * d, 0, 7); ctx.fill(); ctx.fillStyle = t.ink; ctx.globalAlpha = 0.8; ctx.fillText(label, x0 + 16 * d, y0); ctx.globalAlpha = 1; });
+  if (!kit.saver && list.length > 1) {
+    ctx.font = `${11 * d}px Inter, system-ui, sans-serif`; ctx.textBaseline = 'middle';
+    for (let k = 0; k < list.length; k++) {
+      const p = list[k], x0 = v.rect.x + 8 * d, y0 = v.rect.y + (14 + 16 * k) * d;
+      ctx.fillStyle = colorOf(p, 1, null, pal); ctx.beginPath(); ctx.arc(x0 + 3 * d, y0, 3 * d, 0, 7); ctx.fill();
+      ctx.fillStyle = t.dim; ctx.fillText({ pbd: 'PBD', analytic: 'Analytic', twin: 'PBD copy' }[p.kind], x0 + 12 * d, y0);
+    }
   }
   if (veil > 0) { ctx.fillStyle = t.bg; ctx.globalAlpha = veil; ctx.fillRect(0, 0, P.w, P.h); ctx.globalAlpha = 1; }
 }
@@ -100,7 +102,8 @@ kit.on('change', (out, st, why) => {
 });
 kit.on('scene', (seed, st, out, group) => { if (!group || Object.keys(out || {}).some(k => SM.REBUILD.has(k))) rebuild(); else SM.applyParams(S, kit.state); });
 kit.on('reset', rebuild);
-P = page2d({ canvas, kit, world: () => ({ w: SM.W, h: SM.H }), step: h => SM.step(S, h), draw: (ctx, v, dt) => { veil = Math.max(0, veil - dt / 0.45); draw(ctx, v); } });
+// a late frame runs at most 3 steps and drops the rest of its time
+P = page2d({ canvas, kit, maxSteps: 3, world: () => ({ w: SM.W, h: SM.H }), step: h => SM.step(S, h), draw: (ctx, v, dt) => { veil = Math.max(0, veil - dt / 0.45); draw(ctx, v); } });
 if (!kit.fromHash) kit.newScene(); else rebuild();
 bindPointer();
 addEventListener('pagehide', () => { kit.playing = false; });
