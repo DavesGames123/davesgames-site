@@ -51,7 +51,8 @@ export function makeSchema(PHONE) {
       { key: 'collide', type: 'toggle', label: 'Balls collide', value: true, random: { p: 0.85 } },
     ] },
     { id: 'look', label: 'Look', controls: [
-      K.themeControl('night'),
+      // a new scene keeps the visitor's background; the first view is Night
+      K.themeControl('night', { random: false }),
       lightControl('studio'),
       floorControl('grid'),
       finishControl('gloss'),

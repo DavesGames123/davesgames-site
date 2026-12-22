@@ -12,6 +12,7 @@
 //  cannon         the fired ball starts on the barrel axis beyond the muzzle,
 //                 leaves parallel to it (200 shots) and fits the bore; the
 //                 aim turns no faster than AIM_RATE; one count per shot
+//  theme          200 random scenes keep the default Night background
 //  throw          a grabbed ball follows the pointer; release sets its
 //                 velocity
 //  determinism    one seed, one scene, one result
@@ -108,6 +109,11 @@ const inside = (S, b) => Number.isFinite(b.x + b.y + b.z + b.vx + b.vy + b.vz) &
   const n0 = S.shots; let f = 0; while (S.shots === n0 && f++ < 120) S.step(H);
   const b = S.balls[S.balls.length - 1], p = S.shot.point, gap = Math.hypot(b.x - p[0], b.y - p[1], b.z - p[2]);
   ok(Math.abs(gap - SIM.SHOT_R) < 1e-9, 'cannon: after the step that fires, the ball is still at the muzzle', `${gap.toFixed(6)} m from the face`);
+}
+{
+  const bad = [];
+  for (let s = 1; s <= 200; s++) { const t = sceneOf(s).theme; if (t !== 'night') bad.push(s + ':' + t); }
+  ok(!bad.length, 'theme: 200 random scenes keep the default Night background', bad.length ? `${bad.length} changed, for example ${bad.slice(0, 3).join(' ')}` : '');
 }
 {
   const st = sceneOf(77), a = run(st, 77, 300), b = run(st, 77, 300);
