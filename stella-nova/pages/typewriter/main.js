@@ -34,7 +34,7 @@ if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D
 const seed = (Math.random() * 4294967295) >>> 0;
 let machine = createMachine({ paper: 'letter' });
 let ribbon = 'black', wearCount = 0, strikeCount = 0, sheetSeed = seed;
-let pageCanvas, pageCtx, pageImg, PW = 0, PH = 0;
+let pageCanvas, pageCtx, pageImg, pageBuf, PW = 0, PH = 0;
 let carX = machine.col, rowF = machine.row;
 let crAnim = null, feedAnim = null, bar = null, queue = [];
 let shiftOn = false, firstKey = false, lastKeyAt = -1e9, downAt = 0, lastRun = 0, lastFrame = 0, lastDrain = 0;
@@ -48,7 +48,8 @@ function newPage() {
   pageCtx = pageCanvas.getContext('2d');
   sheetSeed = (seed + machine.pageNo * 7919) >>> 0;
   const paper = makePaper(PW, PH, sheetSeed);
-  pageImg = new ImageData(paper.data, PW, PH);     // the paper pixels are the page buffer
+  pageBuf = paper;                                   // ink.js writes these pixels ({ w, h, data })
+  pageImg = new ImageData(paper.data, PW, PH);       // the same pixels, for putImageData
   pageCtx.putImageData(pageImg, 0, 0);
 }
 
@@ -70,7 +71,7 @@ function land() {
   if (!bar || bar.landed) return;
   bar.landed = true;
   const list = bar.list;
-  applyTiles(pageImg, list);
+  applyTiles(pageBuf, list);
   if (list.length) {
     const b = tileBounds(list), x = clamp(b.x0, 0, PW), y = clamp(b.y0, 0, PH);
     pageCtx.putImageData(pageImg, 0, 0, x, y, clamp(b.x1, 0, PW) - x, clamp(b.y1, 0, PH) - y);
