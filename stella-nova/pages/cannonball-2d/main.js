@@ -40,7 +40,7 @@ let kit, P, veil = 1, aim = null;
 function rebuild() { SM.buildScene(S, kit.state, SM.sceneRng(kit.seed)); veil = 1; for (let k = 0; k < 2; k++) SM.fire(S); }
 
 function draw(ctx, v) {
-  R.frame(ctx, v, kit.state, S, { cw: P.w, ch: P.h, veil, aim, lut: kit.state.colorBy === 'palette' ? null : P.lut(kit.state.cmap), fluidLut: kit.state.dye === 'speed' ? P.lut(kit.state.cmap) : null });
+  R.frame(ctx, v, kit.state, S, { cw: P.w, ch: P.h, veil, aim, lut: kit.state.colorBy === 'iron' ? null : P.lut(kit.state.cmap), fluidLut: kit.state.dye === 'speed' ? P.lut(kit.state.cmap) : null });
 }
 
 function bindPointer() {

@@ -9,6 +9,7 @@
 //                 moving ball drags the air its way, still air slows a ball
 //  upstream       one ball, e = 1, no drag: the energy error of the
 //                 upstream step stays bounded (below 10 %, no growth)
+//  muzzle         a shot starts at the muzzle and moves along the barrel
 //  bounce         e < 1: each bounce apex is about e² of the last
 //  guard          an arc never goes over the box when there is no ceiling
 //  determinism    one seed, one scene, one result
@@ -81,6 +82,12 @@ function run(st, seed, frames) { const S = SM.createSim(160); SM.buildScene(S, s
   ok(mx < 0.1 && late < early + 0.02, 'upstream: one ball with e = 1: the Euler step keeps the energy bounded, no growth over 60 s', `max ${(mx * 100).toFixed(2)} %, first 10 s ${(early * 100).toFixed(2)} %, last 10 s ${(late * 100).toFixed(2)} %`);
 }
 {
+  const st = Object.assign(K.defaults(SCHEMA), { rate: 0, spread: 0, side: 'both', angle: 40 });
+  const S = SM.createSim(8); SM.buildScene(S, st, SM.sceneRng(1)); SM.fire(S);
+  const good = S.cannons.every((c, i) => { const [mx, my] = SM.muzzleAt(c); return Math.abs(S.x[i] - mx) < 1e-9 && Math.abs(S.y[i] - my) < 1e-9 && Math.abs(Math.atan2(S.vy[i], c.dir * S.vx[i]) - 40 * Math.PI / 180) < 1e-9 && c.recoil === 1; });
+  ok(S.n === 2 && good, 'muzzle: both cannons fire from the muzzle along the barrel axis, then recoil');
+}
+{
   const st = Object.assign(K.defaults(SCHEMA), { rate: 0, e: 0.8, drag: 0, wind: 0, mu: 0, pegs: 'none', collide: false, sub: 4 });
   const S = SM.createSim(4); SM.buildScene(S, st, SM.sceneRng(1));
   SM.addBall(S, 3, 8, 0, 0, 0.2);
@@ -91,7 +98,7 @@ function run(st, seed, frames) { const S = SM.createSim(160); SM.buildScene(S, s
 }
 {
   let over = 0;
-  for (let s = 1; s <= 500; s++) { const st = sceneOf(s); if (st.ceiling) continue; const vy = st.speed * Math.sin(st.angle * Math.PI / 180); if (vy * vy / (2 * st.g) > SM.H) over++; }
+  for (let s = 1; s <= 500; s++) { const st = sceneOf(s); if (st.ceiling) continue; const vy = st.speed * Math.sin(st.angle * Math.PI / 180); if (SM.CAN.y + SM.CAN.muzzle * Math.sin(st.angle * Math.PI / 180) + vy * vy / (2 * st.g) > SM.H) over++; }
   ok(over === 0, 'guard: with no ceiling, no random arc rises over the box', `${over} over`);
 }
 {

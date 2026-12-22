@@ -29,6 +29,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 import * as K from '../../widgets/sim-kit/core.js';
 
 export const W = 16, H = 10;
+// The cannon (metres): x from the side wall, y of the trunnion, barrel length
+// from the trunnion to the muzzle, wheel radius and axle offset.
+export const CAN = { x: 1.35, y: 0.85, muzzle: 1.2, wheel: 0.47, wheelX: 0.05 };
+export const muzzleAt = (c, deg = c.aim) => [c.x + c.dir * CAN.muzzle * Math.cos(deg * Math.PI / 180), c.y + CAN.muzzle * Math.sin(deg * Math.PI / 180)];
 
 export function makeSchema(PHONE) {
   return { groups: [
@@ -69,13 +73,12 @@ export function makeSchema(PHONE) {
       { key: 'buoy', type: 'range', label: 'Buoyancy', min: 0, max: 0.8, step: 0.01, value: 0, random: false },
     ] },
     { id: 'look', label: 'Look', controls: [
-      { key: 'colorBy', type: 'choice', label: 'Colour by', value: 'palette', seg: false, options: [{ id: 'palette', label: 'Palette' }, { id: 'speed', label: 'Speed' }, { id: 'height', label: 'Height' }, { id: 'energy', label: 'Energy' }], random: { weights: { palette: 3, speed: 2, height: 1, energy: 1 } } },
+      { key: 'colorBy', type: 'choice', label: 'Colour by', value: 'iron', seg: false, options: [{ id: 'iron', label: 'Cast iron' }, { id: 'speed', label: 'Speed' }, { id: 'height', label: 'Height' }, { id: 'energy', label: 'Energy' }], random: { weights: { iron: 5, speed: 2, height: 1, energy: 1 } } },
       { key: 'cmap', type: 'cmap', label: 'Colour map', value: 'plasma' },
       { key: 'trail', type: 'range', label: 'Trail', min: 0, max: 240, step: 1, value: 90, random: { min: 20, max: 220 } },
-      { key: 'glow', type: 'toggle', label: 'Glow', value: true, random: { p: 0.7 } },
+      { key: 'glow', type: 'toggle', label: 'Hot shot glow', value: true, random: { p: 0.7 } },
       { key: 'grid', type: 'toggle', label: 'Grid', value: true, random: { p: 0.5 } },
       K.themeControl('night'),
-      K.paletteControl('sunset'),
     ] },
     { id: 'solver', label: 'Solver', open: false, random: false, controls: [
       { key: 'sub', type: 'range', label: 'Substeps', min: 1, max: 8, step: 1, value: 2 },
@@ -90,7 +93,8 @@ export const REBUILD = new Set(['side', 'count', 'pegs', 'nPegs', 'pegR']);
 export function guard(next) {
   const s = Object.assign({}, next);
   if (s.pegs === 'galton' && s.angle < 40) s.angle = 40 + (s.angle % 30);
-  const top = 0.92 * H;
+  // the arc starts at the muzzle, not at the floor
+  const top = 0.92 * H - CAN.y - CAN.muzzle * Math.sin(s.angle * Math.PI / 180);
   const vyMax = Math.sqrt(2 * s.g * top);
   const vy = s.speed * Math.sin(s.angle * Math.PI / 180);
   if (!s.ceiling && vy > vyMax) s.speed = Math.max(4, Math.floor(2 * vyMax / Math.sin(s.angle * Math.PI / 180)) / 2);
@@ -104,7 +108,7 @@ export const sceneRng = seed => K.rng((seed ^ 0x2545f491) >>> 0);
 export function createSim(cap = 160) {
   return {
     cap, n: 0, head: 0, x: new Float64Array(cap), y: new Float64Array(cap), vx: new Float64Array(cap), vy: new Float64Array(cap),
-    r: new Float64Array(cap), c: new Uint8Array(cap), age: new Float64Array(cap),
+    r: new Float64Array(cap), age: new Float64Array(cap),
     tx: null, ty: null, tlen: 0, tN: 0,
     pegs: [], fluid: null, cannons: [], bins: [], binH: 0, t: 0, fireAcc: 0, shots: 0, P: {}, grab: -1, rng: K.rng(1), bumps: 0,
   };
@@ -158,15 +162,15 @@ export function buildScene(S, st, r) {
     S.binH = 2.2;
     return;
   }
-  if (st.side !== 'right') S.cannons.push({ x: 0.7, y: 0.7, dir: 1, recoil: 0 });
-  if (st.side !== 'left') S.cannons.push({ x: W - 0.7, y: 0.7, dir: -1, recoil: 0 });
+  if (st.side !== 'right') S.cannons.push({ x: CAN.x, y: CAN.y, dir: 1, recoil: 0, aim: st.angle });
+  if (st.side !== 'left') S.cannons.push({ x: W - CAN.x, y: CAN.y, dir: -1, recoil: 0, aim: st.angle });
 }
 
 // Add a ball at (x, y) with velocity (vx, vy); the oldest goes when full.
 export function addBall(S, x, y, vx, vy, rad) {
   let i;
   if (S.n < S.keep) i = S.n++; else { i = S.head; S.head = (S.head + 1) % S.keep; }
-  S.x[i] = x; S.y[i] = y; S.vx[i] = vx; S.vy[i] = vy; S.r[i] = rad; S.c[i] = S.shots % 6; S.age[i] = 0;
+  S.x[i] = x; S.y[i] = y; S.vx[i] = vx; S.vy[i] = vy; S.r[i] = rad; S.age[i] = 0;
   if (S.tx) for (let k = 0; k < S.tlen; k++) { S.tx[i * S.tlen + k] = NaN; S.ty[i * S.tlen + k] = NaN; }
   S.shots++;
   return i;
@@ -179,12 +183,13 @@ export function fire(S, which) {
       const rad = Math.max(0.05, Math.min(0.22, P.r * (1 + (r() - 0.5) * 2 * P.rVar)));
       addBall(S, c.x + (r() - 0.5) * 0.3, c.y, (r() - 0.5) * 0.6, -0.5, rad); c.recoil = 1; continue;
     }
-    const a = (P.angle + (r() - 0.5) * 2 * P.spread) * Math.PI / 180;
+    // the ball leaves the muzzle on the barrel axis; spread turns only its velocity
+    const a = (c.aim + (r() - 0.5) * 2 * P.spread) * Math.PI / 180;
     const v = P.speed * (0.94 + 0.12 * r());
     const rad = Math.max(0.05, P.r * (1 + (r() - 0.5) * 2 * P.rVar));
-    const mx = c.x + c.dir * 0.6 * Math.cos(a), my = c.y + 0.6 * Math.sin(a);
+    const [mx, my] = muzzleAt(c);
     addBall(S, mx, my, c.dir * v * Math.cos(a), v * Math.sin(a), rad);
-    if (S.fluid && P.fluid) S.fluid.blast(mx, my, c.dir * Math.cos(a), Math.sin(a), v);
+    if (S.fluid && P.fluid) S.fluid.blast(mx, my, c.dir * Math.cos(c.aim * Math.PI / 180), Math.sin(c.aim * Math.PI / 180), v);
     c.recoil = 1;
   }
 }
@@ -282,7 +287,8 @@ export function step(S, h) {
   if (S.fluid && P.fluid) { S.fluid.couple(S, h); S.fluid.step(h); }
   // a speed cap (a safety net only; random scenes stay far below it)
   for (let i = 0; i < S.n; i++) { const v2 = S.vx[i] * S.vx[i] + S.vy[i] * S.vy[i]; if (v2 > 3600) { const v = Math.sqrt(v2); S.vx[i] *= 60 / v; S.vy[i] *= 60 / v; } S.age[i] += h; }
-  for (const c of S.cannons) c.recoil = Math.max(0, c.recoil - h * 4);
+  // the barrel eases to its elevation; the gun rolls back and returns
+  for (const c of S.cannons) { c.recoil = Math.max(0, c.recoil - h * 2.6); if (!c.hopper) c.aim += (P.angle - c.aim) * Math.min(1, 6 * h); }
   for (const p of S.pegs) if (p.hit) p.hit = Math.max(0, p.hit - h * 3);
   if (S.tx) {
     const k = S.tN % S.tlen;
