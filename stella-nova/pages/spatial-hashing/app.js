@@ -17,11 +17,12 @@
 //    scene build .......... "function rebuild"
 //    ball colours ......... "function paint"
 //    hud .................. "function hud"
-//    frame loop ........... "function frame"
+//    frame loop ........... "function frame" (step budget: perf.js)
 //    saver hooks .......... "window.__sh"
 // ============================================================================
 import * as SIM from './sim.js';
 import * as SC from './scene.js';
+import * as PF from './perf.js';
 import { mount, isPhone, loadColormaps, core as K } from '../../widgets/sim-kit/ui.js';
 import { createStage } from '../../widgets/sim-kit/stage3d.js';
 import { installSaver } from './saver.js';
@@ -36,16 +37,19 @@ export function start() {
 
   const stage = createStage({ THREE, phone: PHONE, fov: 45, camera: [2.6, 2.1, 3.6], target: [0, 0.9, 0], shadowR: 3 });
   const { scene } = stage;
+  // thousands of small spheres: a 2x ratio costs fill rate and shows little
+  if (stage.renderer) { stage.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 1.5)); stage.resize(); }
   const root = new THREE.Group(); scene.add(root);
 
   // ---- meshes ---------------------------------------------------------------------
-  const geo = new THREE.SphereGeometry(1, PHONE ? 8 : 10, PHONE ? 6 : 8);
-  const balls = new THREE.InstancedMesh(geo, stage.material('#ffffff'), CAP);
+  const geos = new Map();
+  const sphere = seg => { const k = seg.join('x'); if (!geos.has(k)) geos.set(k, new THREE.SphereGeometry(1, seg[0], seg[1])); return geos.get(k); };
+  const balls = new THREE.InstancedMesh(sphere(PF.sphereLOD(9000, PHONE)), stage.material('#ffffff'), CAP);
   balls.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   balls.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3);
   balls.count = 0; balls.frustumCulled = false; balls.receiveShadow = true;
   root.add(balls);
-  const M = new THREE.Matrix4(), C = new THREE.Color(), WHITE = new THREE.Color(1, 1, 1);
+  const C = new THREE.Color(), WHITE = new THREE.Color(1, 1, 1);
   let box = null, stirMesh = null, probeBlock = null, pal = [], acc0 = new THREE.Color(), dim0 = new THREE.Color(), orA = new THREE.Color(), orB = new THREE.Color();
   const stirMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.32, depthWrite: false });
   stirMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), stirMat);
@@ -92,6 +96,12 @@ export function start() {
     const st = kit.state;
     SC.applyParams(S, st);
     SIM.buildScene(S, SC.sceneConfig(st), SC.sceneRng(kit.seed));
+    balls.geometry = sphere(PF.sphereLOD(S.n, PHONE));
+    // every instance is a scale and a translation: write the fixed cells of
+    // the matrices once, and paint() writes only the positions
+    const im = balls.instanceMatrix.array, r = S.radius;
+    im.fill(0);
+    for (let i = 0; i < Math.min(S.n, CAP); i++) { const o = 16 * i; im[o] = im[o + 5] = im[o + 10] = r; im[o + 15] = 1; }
     const b = S.bounds;
     stage.shadowBox(Math.max(b[3] - b[0], b[5] - b[2]) * 0.8 + 0.5, 0, 0);
     balls.castShadow = S.n < (PHONE ? 2000 : 6000);
@@ -104,11 +114,12 @@ export function start() {
   let vmax = 0.5;
   function paint() {
     const st = kit.state, n = Math.min(S.n, CAP), pos = S.pos, vel = S.vel, b = S.bounds, by = st.colorBy;
+    const im = balls.instanceMatrix.array, ic = balls.instanceColor.array;
+    const put = (i, c) => { ic[3 * i] = c.r; ic[3 * i + 1] = c.g; ic[3 * i + 2] = c.b; };
     let vm = 0;
     const dimAll = st.probeOn && S.probe >= 0 && S.probe < n;
     for (let i = 0; i < n; i++) {
-      M.makeScale(S.radius, S.radius, S.radius); M.setPosition(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]);
-      balls.setMatrixAt(i, M);
+      im[16 * i + 12] = pos[3 * i]; im[16 * i + 13] = pos[3 * i + 1]; im[16 * i + 14] = pos[3 * i + 2];
       const sp = Math.hypot(vel[3 * i], vel[3 * i + 1], vel[3 * i + 2]); if (sp > vm) vm = sp;
       switch (by) {
         case 'collisions': C.copy(RED); if (S.hit[i] > 0.5) C.copy(ORANGE); break;
@@ -120,15 +131,16 @@ export function start() {
       }
       if (by === 'origin' && S.hit[i] > 0.6) C.lerp(WHITE, 0.25);
       if (dimAll) C.multiplyScalar(0.4);
-      balls.setColorAt(i, C);
+      put(i, C);
     }
     vmax = 0.9 * vmax + 0.1 * Math.max(0.05, vm * 0.8);
     // the probe: the ball white, the hash candidates in the accent, the
     // rest dimmed a little so the query reads
     const pr = st.probeOn && S.probe >= 0 && S.probe < n;
     if (pr) {
-      for (let k = 0; k < S.probeN; k++) { const j = S.probeIds[k]; if (j < n) balls.setColorAt(j, acc0); }
-      balls.setColorAt(S.probe, WHITE);
+      SIM.queryProbe(S);
+      for (let k = 0; k < S.probeN; k++) { const j = S.probeIds[k]; if (j < n) put(j, acc0); }
+      put(S.probe, WHITE);
     }
     probeBlock.visible = pr; cellLines.visible = pr && st.cells;
     if (pr) {
@@ -138,6 +150,8 @@ export function start() {
       cellLines.position.set(x0 * s, y0 * s, z0 * s);
     }
     balls.count = n;
+    // upload only the balls in use, not the whole capacity
+    balls.instanceMatrix.updateRange.count = 16 * n; balls.instanceColor.updateRange.count = 3 * n;
     balls.instanceMatrix.needsUpdate = true; balls.instanceColor.needsUpdate = true;
     const so = S.stirrer; stirMesh.visible = so.on;
     stirMesh.position.set(so.x, so.y, so.z); stirMesh.scale.setScalar(so.r);
@@ -185,11 +199,9 @@ export function start() {
     requestAnimationFrame(frame);
     const dt = lastT ? Math.min(0.1, (ts - lastT) / 1000) : 0; lastT = ts;
     const sub = Math.max(1, S.substeps | 0);
-    if (kit.playing) {
-      acc += dt * kit.speed;
-      let n = 0; while (acc >= H && n < 2) { for (let k = 0; k < sub; k++) S.step(H / sub); acc -= H; n++; }
-      if (n === 2) acc = 0;
-    } else if (kit.takeStep()) for (let k = 0; k < sub; k++) S.step(H / sub);
+    const step = () => { for (let k = 0; k < sub; k++) S.step(H / sub); };
+    if (kit.playing) acc = PF.advance(acc + dt * kit.speed, H, step, () => performance.now());
+    else if (kit.takeStep()) step();
     if (hooks.tick) hooks.tick(dt);
     stage.fit(viewRect());
     stage.tick(dt);
@@ -202,7 +214,7 @@ export function start() {
   kit = mount({
     schema: SCHEMA, title: 'Spatial Hashing', sub: 'Thousands of colliding balls; each one checks only the cells around it', panelTitle: 'Scene',
     guard: SC.guard, themeKey: 'theme',
-    footer: 'Upstream hash and ball loop by Matthias Müller (Ten Minute Physics #11, MIT). Starts, stirrer, probe, look and GUI: davesgames.io.',
+    footer: 'Upstream hash and collision rules by Matthias Müller (Ten Minute Physics #11, MIT). Contact grid, starts, stirrer, probe, look and GUI: davesgames.io.',
     actions: {
       act(id) {
         const r = K.rng(K.newSeed()), v = S.vel;

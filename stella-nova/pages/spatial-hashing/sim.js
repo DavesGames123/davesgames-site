@@ -11,20 +11,22 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 //  SPATIAL HASHING  ·  pages/spatial-hashing/sim.js — balls and the hash
 // ----------------------------------------------------------------------------
 //  UPSTREAM. Ten Minute Physics #11, 11-hashing.html by Matthias Müller
-//  (MIT, notice above). The Hash class and the vector helpers below are
-//  the upstream code, unchanged (only the export is ours). stepBalls()
-//  is the upstream Balls.simulate loop: integrate, build the hash, then
-//  for each ball the world walls and the hashed neighbour contacts
-//  (separate the pair, swap the normal velocities).
+//  (MIT, notice above). The Hash class is the upstream code, unchanged
+//  (only the export is ours). It now serves the probe query and the "hash
+//  bucket" colours. stepBalls() follows the upstream Balls.simulate loop:
+//  integrate, walls, then neighbour contacts (separate the pair, swap the
+//  normal velocities).
 //
-//  OUR ADDITIONS (davesgames.io, not upstream): restitution, a gravity
-//  vector, a box of any size, a kinematic stirrer sphere the pointer
-//  drags through the balls, pair and contact counters (to compare the
-//  hash with all pairs), a probe ball whose query is shown, start shapes
-//  (gas, burst, twin, rain, slosh, vortex, layers) and the seeded scene
-//  builder.
+//  OUR ADDITIONS (davesgames.io, not upstream): the Grid class that finds
+//  contacts in cell order and checks each pair once, restitution, a
+//  gravity vector, a box of any size, a kinematic stirrer sphere the
+//  pointer drags through the balls, pair and contact counters (to compare
+//  the hash with all pairs), a probe ball whose query is shown, start
+//  shapes (gas, burst, twin, rain, slosh, vortex, layers) and the seeded
+//  scene builder.
 //
-//  grep -n targets: "export class Hash", "export function stepBalls",
+//  grep -n targets: "export class Hash", "export class Grid",
+//  "export function stepBalls",
 //  "export function buildScene", "export function queryProbe"
 // ============================================================================
 
@@ -115,50 +117,11 @@ export class Hash {
 }
 
 // ----- math on vector arrays (upstream) --------------------------------------------
-function vecScale(a,anr, scale) {
-    anr *= 3;
-    a[anr++] *= scale;
-    a[anr++] *= scale;
-    a[anr]   *= scale;
-}
-
-function vecCopy(a,anr, b,bnr) {
-    anr *= 3; bnr *= 3;
-    a[anr++] = b[bnr++]; 
-    a[anr++] = b[bnr++]; 
-    a[anr]   = b[bnr];
-}
-
-function vecAdd(a,anr, b,bnr, scale = 1.0) {
-    anr *= 3; bnr *= 3;
-    a[anr++] += b[bnr++] * scale; 
-    a[anr++] += b[bnr++] * scale; 
-    a[anr]   += b[bnr] * scale;
-}
-
-function vecSetDiff(dst,dnr, a,anr, b,bnr, scale = 1.0) {
-    dnr *= 3; anr *= 3; bnr *= 3;
-    dst[dnr++] = (a[anr++] - b[bnr++]) * scale;
-    dst[dnr++] = (a[anr++] - b[bnr++]) * scale;
-    dst[dnr]   = (a[anr] - b[bnr]) * scale;
-}
-
-function vecLengthSquared(a,anr) {
-    anr *= 3;
-    let a0 = a[anr], a1 = a[anr + 1], a2 = a[anr + 2];
-    return a0 * a0 + a1 * a1 + a2 * a2;
-}
-
 function vecDistSquared(a,anr, b,bnr) {
     anr *= 3; bnr *= 3;
     let a0 = a[anr] - b[bnr], a1 = a[anr + 1] - b[bnr + 1], a2 = a[anr + 2] - b[bnr + 2];
     return a0 * a0 + a1 * a1 + a2 * a2;
 }    
-
-function vecDot(a,anr, b,bnr) {
-    anr *= 3; bnr *= 3;
-    return a[anr] * b[bnr] + a[anr + 1] * b[bnr + 1] + a[anr + 2] * b[bnr + 2];
-}
 
 // ---- our sim ----------------------------------------------------------------------
 
@@ -167,7 +130,7 @@ export const START = ['gas', 'burst', 'twin', 'rain', 'slosh', 'vortex', 'layers
 export function createSim() {
   const S = {
     P: { g: 0, tiltX: 0, tiltZ: 0, e: 1, eWall: 1, w: 2, h: 2, d: 2, stir: true, stirR: 0.18 },
-    n: 0, radius: 0.025, pos: null, vel: null, hit: null, origin: null, hash: null, normal: new Float32Array(3),
+    n: 0, radius: 0.025, pos: null, vel: null, hit: null, origin: null, hash: null, grid: null,
     bounds: [-1, 0, -1, 1, 2, 1],
     stirrer: { on: false, x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, r: 0.18, held: false, auto: false, t: 0 },
     probe: -1, probeIds: null, probeN: 0, probeHits: 0,
@@ -182,11 +145,76 @@ export function gravityVec(P) {
   return [P.g * Math.sin(az), -P.g * Math.cos(az) * Math.cos(ax), -P.g * Math.sin(ax)];
 }
 
-// The upstream loop (integrate, hash, walls, neighbour contacts) with
-// restitution e (e = 1 is the upstream velocity swap) and the stirrer.
+// ---- the contact grid (ours) ---------------------------------------------------
+// The same idea as the upstream Hash (count, prefix sum, fill into typed
+// arrays), tuned for speed. The table key is the linear cell index in the
+// box, so the three cells of one x row sit side by side in the sorted
+// list. Balls are copied into cell order, and each ball reads only itself
+// forward: its own cell, the next cell in x and four rows of three cells
+// (14 of the 27 cells), so each pair is checked once. All arrays are made
+// once per scene. A table smaller than the box wraps; a far ball that
+// shares a bucket fails the distance test.
+export class Grid {
+  constructor(n, cell, bounds) {
+    const b = bounds, dim = k => Math.ceil((b[k + 3] - b[k]) / cell) + 3;
+    this.n = n; this.cell = cell; this.x0 = b[0]; this.y0 = b[1]; this.z0 = b[2];
+    this.nx = dim(0); this.ny = dim(1); this.nz = dim(2);
+    const row = this.nx, slab = this.nx * this.ny;
+    const want = Math.max(4 * (slab + row + 2), Math.min(this.nx * this.ny * this.nz, 1 << 17));
+    let size = 64; while (size < want) size *= 2;
+    this.size = size; this.mask = size - 1;
+    this.rows = Int32Array.of(row, slab - row, slab, slab + row);
+    this.start = new Int32Array(size + 1);
+    this.key = new Int32Array(n); this.sortedKey = new Int32Array(n); this.id = new Int32Array(n);
+    this.p = new Float64Array(3 * n); this.v = new Float64Array(3 * n);
+    this.span = new Int32Array(20);
+  }
+  // sort the balls into cell order: p, v and id hold the sorted copy
+  build(pos, vel) {
+    const { n, cell, nx, ny, nz, mask, start, key, sortedKey, id, p, v, size } = this;
+    const inv = 1 / cell;
+    start.fill(0);
+    for (let i = 0; i < n; i++) {
+      // a ball outside the box (stirrer push) counts in the edge cell
+      let x = ((pos[3 * i] - this.x0) * inv + 1) | 0, y = ((pos[3 * i + 1] - this.y0) * inv + 1) | 0, z = ((pos[3 * i + 2] - this.z0) * inv + 1) | 0;
+      x = x < 1 ? 1 : x > nx - 2 ? nx - 2 : x; y = y < 1 ? 1 : y > ny - 2 ? ny - 2 : y; z = z < 1 ? 1 : z > nz - 2 ? nz - 2 : z;
+      const k = x + nx * (y + ny * z);
+      key[i] = k; start[k & mask]++;
+    }
+    let sum = 0;
+    for (let h = 0; h < size; h++) { sum += start[h]; start[h] = sum; }
+    start[size] = sum;
+    for (let i = n - 1; i >= 0; i--) {
+      const k = key[i], s = --start[k & mask];
+      id[s] = i; sortedKey[s] = k;
+      p[3 * s] = pos[3 * i]; p[3 * s + 1] = pos[3 * i + 1]; p[3 * s + 2] = pos[3 * i + 2];
+      v[3 * s] = vel[3 * i]; v[3 * s + 1] = vel[3 * i + 1]; v[3 * s + 2] = vel[3 * i + 2];
+    }
+  }
+  // the sorted ranges that sorted ball s must check: span holds from/to
+  // pairs; the return value is the used length
+  ranges(s) {
+    const { start, span, mask, size, rows } = this, k = this.sortedKey[s];
+    let m = 0;
+    const own = k & mask;
+    span[m++] = s + 1;
+    if (own + 1 < size) span[m++] = start[own + 2];
+    else { span[m++] = start[size]; span[m++] = start[0]; span[m++] = start[1]; }
+    for (let q = 0; q < 4; q++) {
+      const lo = (k + rows[q] - 1) & mask;
+      if (lo + 3 <= size) { span[m++] = start[lo]; span[m++] = start[lo + 3]; }
+      else { span[m++] = start[lo]; span[m++] = start[size]; span[m++] = start[0]; span[m++] = start[lo + 3 - size]; }
+    }
+    return m;
+  }
+}
+
+// The upstream loop (integrate, walls, neighbour contacts) with restitution
+// e (e = 1 is the upstream velocity swap) and the stirrer. The contacts run
+// through the Grid above; the response per pair is the upstream one.
 export function stepBalls(S, dt) {
   const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-  const P = S.P, n = S.n, r = S.radius, minDist = 2 * r, pos = S.pos, vel = S.vel, b = S.bounds, nrm = S.normal;
+  const P = S.P, n = S.n, r = S.radius, minDist = 2 * r, min2 = minDist * minDist, pos = S.pos, vel = S.vel, b = S.bounds;
   const g = gravityVec(P);
   // the stirrer moves on its own path when it is not held
   const st = S.stirrer;
@@ -196,72 +224,84 @@ export function stepBalls(S, dt) {
     const x = cx + ax * Math.sin(0.9 * st.t), z = cz + az * Math.sin(1.3 * st.t + 1), y = b[1] + (b[4] - b[1]) * (0.35 + 0.15 * Math.sin(0.7 * st.t));
     st.vx = (x - st.x) / dt; st.vy = (y - st.y) / dt; st.vz = (z - st.z) / dt; st.x = x; st.y = y; st.z = z;
   }
-  for (let i = 0; i < n; i++) {
-    vecAdd(vel, i, g, 0, dt);
-    vecAdd(pos, i, vel, i, dt);
-  }
-  S.hash.create(pos);
+  const hit = S.hit, gx = g[0] * dt, gy = g[1] * dt, gz = g[2] * dt, eW = P.eWall;
+  const lx = b[0] + r, ly = b[1] + r, lz = b[2] + r, hx = b[3] - r, hy = b[4] - r, hz = b[5] - r;
   let pairs = 0, contacts = 0, walls = 0;
-  const hit = S.hit;
   for (let i = 0; i < n; i++) {
+    const a = 3 * i;
+    vel[a] += gx; vel[a + 1] += gy; vel[a + 2] += gz;
+    pos[a] += vel[a] * dt; pos[a + 1] += vel[a + 1] * dt; pos[a + 2] += vel[a + 2] * dt;
     hit[i] *= 0.85;
     // world collision
-    for (let dim = 0; dim < 3; dim++) {
-      const k = 3 * i + dim;
-      if (pos[k] < b[dim] + r) { pos[k] = b[dim] + r; vel[k] = -vel[k] * P.eWall; hit[i] = 1; walls++; }
-      else if (pos[k] > b[dim + 3] - r) { pos[k] = b[dim + 3] - r; vel[k] = -vel[k] * P.eWall; hit[i] = 1; walls++; }
-    }
+    if (pos[a] < lx) { pos[a] = lx; vel[a] = -vel[a] * eW; hit[i] = 1; walls++; } else if (pos[a] > hx) { pos[a] = hx; vel[a] = -vel[a] * eW; hit[i] = 1; walls++; }
+    if (pos[a + 1] < ly) { pos[a + 1] = ly; vel[a + 1] = -vel[a + 1] * eW; hit[i] = 1; walls++; } else if (pos[a + 1] > hy) { pos[a + 1] = hy; vel[a + 1] = -vel[a + 1] * eW; hit[i] = 1; walls++; }
+    if (pos[a + 2] < lz) { pos[a + 2] = lz; vel[a + 2] = -vel[a + 2] * eW; hit[i] = 1; walls++; } else if (pos[a + 2] > hz) { pos[a + 2] = hz; vel[a + 2] = -vel[a + 2] * eW; hit[i] = 1; walls++; }
     // the stirrer: a moving sphere; the ball takes its velocity on contact
     if (st.on) {
-      const dx = pos[3 * i] - st.x, dy = pos[3 * i + 1] - st.y, dz = pos[3 * i + 2] - st.z, rr = st.r + r, d2 = dx * dx + dy * dy + dz * dz;
+      const dx = pos[a] - st.x, dy = pos[a + 1] - st.y, dz = pos[a + 2] - st.z, rr = st.r + r, d2 = dx * dx + dy * dy + dz * dz;
       if (d2 < rr * rr && d2 > 0) {
         const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, nz = dz / d;
-        pos[3 * i] = st.x + nx * rr; pos[3 * i + 1] = st.y + ny * rr; pos[3 * i + 2] = st.z + nz * rr;
-        const vn = (vel[3 * i] - st.vx) * nx + (vel[3 * i + 1] - st.vy) * ny + (vel[3 * i + 2] - st.vz) * nz;
-        if (vn < 0) { const k = (1 + P.e) * vn; vel[3 * i] -= k * nx; vel[3 * i + 1] -= k * ny; vel[3 * i + 2] -= k * nz; }
+        pos[a] = st.x + nx * rr; pos[a + 1] = st.y + ny * rr; pos[a + 2] = st.z + nz * rr;
+        const vn = (vel[a] - st.vx) * nx + (vel[a + 1] - st.vy) * ny + (vel[a + 2] - st.vz) * nz;
+        if (vn < 0) { const k = (1 + P.e) * vn; vel[a] -= k * nx; vel[a + 1] -= k * ny; vel[a + 2] -= k * nz; }
         hit[i] = 1;
       }
     }
-    // interball collision through the hash
-    S.hash.query(pos, i, minDist);
-    pairs += S.hash.querySize;
-    for (let q = 0; q < S.hash.querySize; q++) {
-      const j = S.hash.queryIds[q];
-      vecSetDiff(nrm, 0, pos, i, pos, j);
-      const d2 = vecLengthSquared(nrm, 0);
-      if (d2 > 0 && d2 < minDist * minDist) {
-        const d = Math.sqrt(d2);
-        vecScale(nrm, 0, 1 / d);
-        const corr = (minDist - d) * 0.5;
-        vecAdd(pos, i, nrm, 0, corr);
-        vecAdd(pos, j, nrm, 0, -corr);
-        const vi = vecDot(vel, i, nrm, 0), vj = vecDot(vel, j, nrm, 0);
+  }
+  // interball collision: each close pair once
+  const G = S.grid;
+  G.build(pos, vel);
+  const p = G.p, v = G.v, id = G.id, span = G.span, ep = 0.5 * (1 + P.e), em = 0.5 * (1 - P.e);
+  for (let s = 0; s < n; s++) {
+    const a = 3 * s, m = G.ranges(s);
+    let x = p[a], y = p[a + 1], z = p[a + 2], vx = v[a], vy = v[a + 1], vz = v[a + 2], touched = false;
+    for (let q = 0; q < m; q += 2) {
+      const from = span[q], to = span[q + 1];
+      if (to <= from) continue;
+      pairs += to - from;
+      for (let t = from, c = 3 * from; t < to; t++, c += 3) {
+        let nx = x - p[c], ny = y - p[c + 1], nz = z - p[c + 2];
+        const d2 = nx * nx + ny * ny + nz * nz;
+        if (d2 >= min2 || d2 === 0) continue;
+        const d = Math.sqrt(d2), inv = 1 / d, corr = (minDist - d) * 0.5;
+        nx *= inv; ny *= inv; nz *= inv;
+        x += nx * corr; y += ny * corr; z += nz * corr;
+        p[c] -= nx * corr; p[c + 1] -= ny * corr; p[c + 2] -= nz * corr;
+        const vi = vx * nx + vy * ny + vz * nz, vj = v[c] * nx + v[c + 1] * ny + v[c + 2] * nz;
         // e = 1: the upstream swap of the normal velocities
-        const ci = 0.5 * ((1 + P.e) * vj + (1 - P.e) * vi) - vi, cj = 0.5 * ((1 + P.e) * vi + (1 - P.e) * vj) - vj;
-        vecAdd(vel, i, nrm, 0, ci);
-        vecAdd(vel, j, nrm, 0, cj);
-        hit[i] = 1; hit[j] = 1; contacts++;
+        const ci = ep * vj + em * vi - vi, cj = ep * vi + em * vj - vj;
+        vx += nx * ci; vy += ny * ci; vz += nz * ci;
+        v[c] += nx * cj; v[c + 1] += ny * cj; v[c + 2] += nz * cj;
+        touched = true; hit[id[t]] = 1; contacts++;
       }
     }
+    p[a] = x; p[a + 1] = y; p[a + 2] = z; v[a] = vx; v[a + 1] = vy; v[a + 2] = vz;
+    if (touched) hit[id[s]] = 1;
   }
-  // a contact push late in the loop can cross a wall: clamp into the box
-  // (our addition; upstream leaves it to the next step)
-  for (let i = 0; i < n; i++) for (let dim = 0; dim < 3; dim++) {
-    const k = 3 * i + dim;
-    if (pos[k] < b[dim] + r) pos[k] = b[dim] + r; else if (pos[k] > b[dim + 3] - r) pos[k] = b[dim + 3] - r;
+  // back to ball order; a contact push can cross a wall, so clamp into the
+  // box (our addition; upstream leaves it to the next step)
+  for (let s = 0; s < n; s++) {
+    const a = 3 * s, i = 3 * id[s];
+    const x = p[a], y = p[a + 1], z = p[a + 2];
+    pos[i] = x < lx ? lx : x > hx ? hx : x;
+    pos[i + 1] = y < ly ? ly : y > hy ? hy : y;
+    pos[i + 2] = z < lz ? lz : z > hz ? hz : z;
+    vel[i] = v[a]; vel[i + 1] = v[a + 1]; vel[i + 2] = v[a + 2];
   }
   S.stats.pairs = pairs; S.stats.contacts = contacts; S.stats.walls = walls;
   S.stats.ms = typeof performance !== 'undefined' ? performance.now() - t0 : 0;
-  if (S.probe >= 0 && S.probe < n) queryProbe(S);
   S.t += dt; S.frame++;
 }
 
-// The probe ball: the ids its hash query returns, and how many touch it.
+// The probe ball: the ids the upstream hash query returns, and how many
+// touch it. It builds the upstream table, so call it only when the query
+// is on screen.
 export function queryProbe(S) {
   const i = S.probe, r = S.radius;
+  S.hash.create(S.pos);
   S.hash.query(S.pos, i, 2 * r);
   const m = S.hash.querySize;
-  if (!S.probeIds || S.probeIds.length < S.n) S.probeIds = new Int32Array(S.n);
+  if (!S.probeIds || S.probeIds.length < m) S.probeIds = new Int32Array(Math.max(m, S.n));
   S.probeIds.set(S.hash.queryIds.subarray(0, m));
   S.probeN = m;
   let h = 0;
@@ -330,6 +370,7 @@ export function buildScene(S, cfg, rnd) {
   S.n = n; S.pos = new Float32Array(3 * n); S.vel = new Float32Array(3 * n); S.hit = new Float32Array(n); S.origin = new Uint8Array(n);
   for (let i = 0; i < n; i++) { S.pos.set(pts[i], 3 * i); S.vel.set(vels[i], 3 * i); S.origin[i] = orig[i]; }
   S.hash = new Hash(2 * r, n);
+  S.grid = new Grid(n, 2 * r, S.bounds);
   S.probe = n ? Math.floor(rnd() * n) : -1; S.probeN = 0; S.probeHits = 0;
   const st = S.stirrer; st.x = 0; st.y = h * 0.5; st.z = 0; st.vx = st.vy = st.vz = 0; st.t = 0; st.held = false;
   S.t = 0; S.frame = 0;

@@ -3,6 +3,8 @@
 // ----------------------------------------------------------------------------
 //  hash          the upstream Hash finds every pair closer than 2r (against
 //                a brute-force search), and checks far fewer pairs
+//  grid          the contact grid finds the brute-force pairs once, and
+//                steps without new arrays; the step budget drops time
 //  random scenes N seeds of the randomizer (scene.js with its guard), at a
 //                ball cap of 2500, run 600 frames each: no NaN, every ball
 //                inside the box. N = 30 (SH_FULL=1: 200).
@@ -21,6 +23,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import * as SIM from './sim.js';
 import * as SC from './scene.js';
+import * as PF from './perf.js';
 import { SHOTS } from './saver.js';
 import * as K from '../../widgets/sim-kit/core.js';
 import { installDom } from '../../widgets/sim-kit/test/stubs.mjs';
@@ -49,6 +52,32 @@ const inside = S => { const b = S.bounds, r = S.radius; for (let i = 0; i < S.n;
     for (let j = 0; j < n; j++) { if (j === i) continue; const d = Math.hypot(pos[3 * i] - pos[3 * j], pos[3 * i + 1] - pos[3 * j + 1], pos[3 * i + 2] - pos[3 * j + 2]); if (d < 2 * r) { truth++; if (!got.has(j)) miss++; } }
   }
   ok(miss === 0 && checked < n * n / 4, 'hash: the query finds every pair closer than 2r, and checks far fewer pairs', `${truth} close pairs, 0 missed; ${checked} checked against ${n * n}`);
+}
+{
+  // the contact grid against a brute-force search, on seeded scenes
+  let miss = 0, dup = 0, truth = 0;
+  for (const [seed, radius, w] of [[1, 0.03, 1], [2, 0.012, 3.5], [3, 0.06, 1.2]]) {
+    const n = 400, rnd = K.rng(seed), b = [-w / 2, 0, -w / 2, w / 2, w, w / 2], pos = new Float32Array(3 * n);
+    // half the balls spread over the box, half in a tight clump
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[3 * i + k] = i < n / 2 ? b[k] + rnd() * w : b[k] + 0.3 * w + rnd() * 10 * radius;
+    const G = new SIM.Grid(n, 2 * radius, b), seen = new Set(); G.build(pos, new Float32Array(3 * n));
+    const close = (i, j) => Math.hypot(pos[3 * i] - pos[3 * j], pos[3 * i + 1] - pos[3 * j + 1], pos[3 * i + 2] - pos[3 * j + 2]) < 2 * radius;
+    for (let s = 0; s < n; s++) { const m = G.ranges(s); for (let q = 0; q < m; q += 2) for (let t = G.span[q]; t < G.span[q + 1]; t++) { const i = G.id[s], j = G.id[t]; if (!close(i, j)) continue; const key = i < j ? i * n + j : j * n + i; if (seen.has(key)) dup++; seen.add(key); } }
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (close(i, j)) { truth++; if (!seen.has(i * n + j)) miss++; }
+  }
+  ok(truth > 100 && !miss && !dup, 'grid: the contact grid finds each brute-force pair exactly once', `${truth} close pairs, ${miss} missed, ${dup} twice`);
+}
+{
+  const st = sceneOf(5, { start: 'rain', g: 9.8, count: 3000 }), S = run(st, 5, 5);
+  const keep = () => [S.pos, S.vel, S.hit, S.grid, S.grid.start, S.grid.key, S.grid.sortedKey, S.grid.id, S.grid.p, S.grid.v, S.grid.span];
+  const a = keep(); for (let f = 0; f < 120; f++) S.step(1 / 60);
+  ok(keep().every((x, i) => x === a[i]), 'grid: 120 steps reuse every array');
+}
+{
+  let t = 0, n = 0; const now = () => t;
+  const slow = PF.advance(0.1, 1 / 60, () => { n++; t += 30; }, now); const nSlow = n; n = 0;
+  PF.advance(0.1, 1 / 60, () => { n++; t += 1; }, now);
+  ok(nSlow === 1 && slow === 0 && n === 2, 'frame budget: a slow step runs once and drops the backlog');
 }
 {
   const N = process.env.SH_FULL ? 200 : 30, bad = [];

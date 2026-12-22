@@ -59,7 +59,7 @@ export function makeSchema(PHONE) {
     ] },
     { id: 'solver', label: 'Solver', open: false, random: false, controls: [
       { key: 'substeps', type: 'range', label: 'Substeps', min: 1, max: 4, step: 1, value: 1 },
-      { type: 'note', text: 'Upstream (Ten Minute Physics #11): a dense hash table of 2N cells of size 2r; each ball checks only the balls in the 27 cells around it.' },
+      { type: 'note', text: 'Upstream (Ten Minute Physics #11): a dense hash table of 2N cells of size 2r; each ball checks only the balls in the 27 cells around it. Here the contact pass reads half of those cells, so it checks each pair once.' },
     ] },
   ] };
 }
