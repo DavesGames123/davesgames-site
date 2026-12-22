@@ -487,7 +487,7 @@ const BLURBS = {
   'hairline': 'Thirty-three live isometric line figures by Lucas Marques that answer the pointer, with palettes and code.',
   billiard: 'A pool table in 2D and 3D: the computer plays, the maths draws itself.',
   // Ten Minute Physics ports (Matthias Müller and contributors, MIT).
-  'cannonball-2d': 'A ball under gravity in a box: physics in a few lines.',
+  'cannonball-2d': 'Cannons fire iron balls through moving air, off pegs, walls and each other.',
   'cannonball-3d': 'The cannonball in 3D: balls bouncing in a box.',
   'cannonball-vr': 'The 3D cannonball box in a VR headset. Needs WebXR.',
   pinball: 'A playable pinball table: flippers, bumpers and borders.',
