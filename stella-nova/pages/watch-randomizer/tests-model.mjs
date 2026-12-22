@@ -47,6 +47,24 @@ export async function buildPiece(seed, type) {
   for (let i = 0; i < d.attributes.normal.count; i++) if (d.attributes.normal.getZ(i) > 0.3) back++;
   ok(back === 0, 'a dome faces the viewer');
 }
+{
+  const { faceted, indexShapes, DIAL_RELIEF } = await import('./detail.js');
+  let inward = 0;
+  for (const numerals of ['baton', 'applied', 'dots', 'arrow', 'triangle']) for (const s of indexShapes({ numerals, track: 'minutes', seconds: 'none' }, 20)) {
+    const g = faceted(s.outline, s.p0, s.p1, 0, 0.3), p = g.attributes.position;
+    let v = 0;
+    for (let i = 0; i < p.count; i += 3) { const a = new THREE.Vector3().fromBufferAttribute(p, i), b = new THREE.Vector3().fromBufferAttribute(p, i + 1), c = new THREE.Vector3().fromBufferAttribute(p, i + 2); v += a.dot(b.cross(c)); }
+    if (!(v > 0)) inward++;
+  }
+  ok(inward === 0, 'applied indices are solids that face outward', String(inward));
+  let n = 0;
+  for (const numerals of Gen.NUMERALS) { const { B } = await buildPiece('h' + n++, 'wrist'); B.dispose(); }
+  for (const h of Gen.HAND_STYLES) {
+    let i = 0; while (Gen.makeSpec(h + i).face.handStyle !== h) i++;
+    const { B } = await buildPiece(h + i, Gen.makeSpec(h + i).type); B.dispose();
+  }
+  ok(true, `pieces build for each hand style (${Gen.HAND_STYLES.length})`, Object.keys(DIAL_RELIEF).length + ' dial reliefs');
+}
 const N = +(process.env.SEEDS || 6);          // per type: 9 types, 54 pieces
 for (const type of Object.keys(Gen.TYPES)) {
   const bad = [];

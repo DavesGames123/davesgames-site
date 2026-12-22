@@ -232,6 +232,7 @@ function applied(g, R, t, r0, len, w, light) {   // a faceted applied index with
   g.restore();
 }
 function numerals(g, R, s, ink, light) {
+  if (s.applied3d) return;                       // detail.js adds these in metal
   const n = s.numerals, skip = i => i === 6 && (s.sub || s.aperture);
   const rn = OUTER.has(s.track) ? 0.68 : 0.75, k = OUTER.has(s.track) ? 0.9 : 1;
   g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -288,7 +289,7 @@ function subSeconds(g, cy, r, ink) {
 }
 
 export function dialPainter(f, o) {
-  const s = { ...f, sub: o.sub, aperture: o.aperture };
+  const s = { ...f, sub: o.sub, aperture: o.aperture };   // f.applied3d: no painted indices
   return (g, R) => {
     const ink = (BASES[f.base] || BASES.enamel)[2], light = !['black', 'slate', 'sunray-blue', 'sunray-green', 'tropical', 'lacquer', 'clous', 'tapisserie', 'openworked'].includes(f.base);
     background(g, R, f.base);

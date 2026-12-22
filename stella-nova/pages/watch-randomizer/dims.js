@@ -11,6 +11,7 @@ import { TYPES, CALIBRE_INFO } from './generator.js';
 import { dialRadius } from './cases/common.js';
 import { HAND_W, forClock, minuteFor, HAND_MAT, SEC_MAT, handStyle } from './hands.js';
 import { dialPainter } from './dials.js';
+import { APPLIED } from './detail.js';
 
 const ROTOR_PARTS = ['rotor', 'rotorHub', 'autoBridge', 'reduction', 'rev1Wheel', 'rev2Wheel', 'rev1Pin', 'rev2Pin', 'aScrews'];
 const HAND_L = { lever: [9.6, 14.6], tourbillon: [9.6, 14.6], verge: [10, 15], automatic: [6.4, 10.2], cylinder: [9.8, 14.8], pinlever: [10, 15.2], detent: [11, 16.5] };
@@ -39,7 +40,7 @@ export function caseDims(spec, cal) {
     hands.second = { at: [0, 0], len: L, z: cal.CAL.z.dialLo - 0.85, w: clock ? dialR * 0.012 : 0.16, hub: clock ? dialR * 0.022 : 0.32, mat: smat, lollipop: f.lollipop };
   } else if (f.seconds !== 'none') hands.secondStyle = { mat: smat, lollipop: f.lollipop };
   const info = CALIBRE_INFO[calId] || {};
-  const paint = dialPainter(f, {
+  const paint = dialPainter(APPLIED.has(f.numerals) ? { ...f, applied3d: true } : f, {
     serifBrand: calId === 'verge' || f.numerals === 'roman',
     sub: f.seconds === 'small' && !clock && info.sub ? info.sub(cal) : null,
     aperture: f.seconds === 'aperture' && info.aperture ? info.aperture(cal) : null,

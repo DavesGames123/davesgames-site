@@ -52,7 +52,7 @@ export function build(B, spec, cal, dims, zF, zB) {
     const g2 = B.slab(circ(Ri - 2.0, 96), [], zB + 0.6, zB + 1.0, 'glass', 0.1); g2.userData.noShadow = true;
     B.add(back, g2);
   } else {
-    backLid = new THREE.Group(); backLid.position.set(-Ro, 0, zB + 0.4);
+    backLid = new THREE.Group(); backLid.position.set(-Ro, 0, zB + 0.45);
     const lid = lathe(B, [[0.01, 2.2], [Ro * 0.6, 1.8], [Ro - 0.3, 0.7], [Ro - 0.25, 0], [0.01, 0]], 'polished');
     lid.geometry.translate(Ro, 0, 0);
     B.add(back, lid); backLid.add(lid); back.root.add(backLid);

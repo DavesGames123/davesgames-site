@@ -11,6 +11,7 @@
 //  GREP MAP
 //    function roll ............ spec, build, swap
 //    function sceneOpts ....... the movement scene options for a spec
+//    const blob ............... the contact shadow
 //    function fillSpec ........ the Spec rows and the title
 //    const VIEWS .............. camera presets
 //    function ringBell ........ the alarm sound (WebAudio, on a user tap)
@@ -27,6 +28,7 @@ import { wireXR } from '../watch-movement/xr.js';
 import * as Gen from './generator.js';
 import { caseDims } from './dims.js';
 import { buildCase } from './cases/index.js';
+import { disposeDetail } from './detail.js';
 import { createExplodeBar } from '../../lib/explode-bar.js';
 
 // every calibre's scene is ../watch-movement/scenes/<id>.js
@@ -51,6 +53,25 @@ const cards = createCards({
 });
 stage.onStart = () => hideHint();
 function nowSeconds() { const d = new Date(); return (d.getHours() % 12) * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000; }
+
+// ── contact shadow: a soft blob on a floor just under the piece ────────────
+const blob = (() => {
+  const n = 128, d = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const r = Math.min(1, Math.hypot(x / (n - 1) - 0.5, y / (n - 1) - 0.5) * 2);
+    d[(y * n + x) * 4 + 3] = 255 * Math.pow(1 - r * r, 2);
+  }
+  const t = new THREE.DataTexture(d, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  stage.root.add(m);
+  return m;
+})();
+function placeShadow(q) {
+  const b = new THREE.Box3().setFromObject(q.B.root), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
+  blob.position.set(c.x, b.min.y - q.dims.R * 0.04, c.z);
+  blob.scale.set(s.x * 1.5, Math.max(s.z * 2.2, q.dims.R * 1.3), 1);
+}
 
 // ── the movement scene options for a spec ──────────────────────────────────
 function sceneOpts(spec, dims) {
@@ -82,6 +103,7 @@ async function roll(seed = Gen.newSeed(), first = false) {
     const next = { spec, cal, B, sc, kase, dims, state, alpha: 0, t0: performance.now(), per: cal.periods(), PARTS: { ...cal.PARTS, ...kase.PARTS } };
     next.spread = spreadFor(next);
     B.setAlpha(0.001);
+    placeShadow(next);
     if (S.cur) S.leaving.push({ ...S.cur, t0: performance.now(), e0: S.explode });
     S.cur = next;
     S.explode = first ? 0 : 1.1;
@@ -304,6 +326,7 @@ function frame(now) {
   cur.sc.pose(p, dt);
   cur.kase.pose(p, S, dt, now);
   explodeAt(cur, S.explode);
+  blob.material.opacity = 0.55 * Math.max(0, 1 - S.explode * 1.6) * cur.alpha;
   const age = (now - cur.t0) / 1000;
   const a = REDUCED ? 1 : ease((age - 0.15) / 0.9);
   if (a !== cur.alpha) { cur.alpha = a; cur.B.setAlpha(Math.max(0.001, a)); }
@@ -315,7 +338,7 @@ function frame(now) {
     old.B.root.scale.setScalar(1 - 0.08 * k);
     if (t >= 1) old.dead = true;
   }
-  for (const old of S.leaving.filter(q => q.dead)) old.B.dispose();
+  for (const old of S.leaving.filter(q => q.dead)) { disposeDetail(old.B); old.B.dispose(); }
   S.leaving = S.leaving.filter(q => !q.dead);
   // the alarm strikes as the hammer swings through the middle
   if (S.ringing && now - lastStrike > 66) { lastStrike = now; ringBell(strikeSide ^= 1); }
