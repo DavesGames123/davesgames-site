@@ -34,6 +34,17 @@ const SCHEMA = {
   ],
 };
 
+// ---- the theme of a random scene -------------------------------------------
+{
+  const keep = { groups: [{ id: 'look', label: 'Look', controls: [K.themeControl('night'), { key: 'x', type: 'range', min: 0, max: 1, step: 0.01, value: 0.5 }] }] };
+  let moved = 0, drawn = 0;
+  for (let i = 1; i <= 300; i++) { const r = K.randomize(keep, i, { theme: 'night', x: 0.5 }, {}).state; if (r.theme !== 'night') moved++; if (r.x !== 0.5) drawn++; }
+  ok(moved === 0 && drawn > 250, 'theme: a random scene keeps the theme of the page (' + moved + ' of 300 changed)');
+  const pick = { groups: [{ id: 'look', label: 'Look', controls: [K.themeControl('night', { random: { pick: ['abyss', 'ember'] } })] }] };
+  const seen = new Set(); for (let i = 1; i <= 200; i++) seen.add(K.randomize(pick, i, { theme: 'night' }, {}).state.theme);
+  ok(seen.size === 2 && seen.has('abyss') && seen.has('ember'), 'theme: a page can still ask for a drawn theme with random.pick');
+}
+
 // ---- core -------------------------------------------------------------------
 {
   const a = K.rng(42), b = K.rng(42), xs = [];

@@ -339,8 +339,11 @@ export function paletteColors(id, list = PALETTES) {
   return p.colors;
 }
 // Ready-made controls for the theme and the object palette.
+// A random scene keeps the theme (random: false): the first view of a page
+// is the theme the page names, not one of nine at random, two of them light.
+// A page that wants a drawn theme passes extra.random = { pick: [ids] }.
 export function themeControl(value = 'night', extra = {}) {
-  return Object.assign({ key: 'theme', type: 'choice', label: 'Background', seg: false, value, options: THEMES.map(t => ({ id: t.id, label: t.name, swatch: [t.bg2, t.accent] })) }, extra);
+  return Object.assign({ key: 'theme', type: 'choice', label: 'Background', seg: false, value, random: false, options: THEMES.map(t => ({ id: t.id, label: t.name, swatch: [t.bg2, t.accent] })) }, extra);
 }
 export function paletteControl(value = 'toybox', extra = {}) {
   return Object.assign({ key: 'palette', type: 'swatch', label: 'Object colours', value, options: PALETTES.map(p => ({ id: p.id, label: p.label, colors: p.colors })), dice: true }, extra);
