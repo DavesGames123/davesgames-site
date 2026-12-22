@@ -60,9 +60,12 @@ const finite = sim => sim.rigidBodies.every(b => Number.isFinite(b.pos.x + b.pos
 {
   const st = Object.assign(K.defaults(SCHEMA), { scene: 'chain', links: 4, labels: true }), sim = build(st, 1);
   const L = sim.distanceConstraints.map(c => c.textRenderer), ids = L.map(l => l.textMesh.geometry.uuid);
+  const real = performance.now; let clock = 1000; performance.now = () => clock;   // one step = 1/60 s
   let draws = 0; const seen = L.map(l => l.text);
-  for (let i = 0; i < 120; i++) { sim.simulate(); L.forEach((l, k) => { if (l.text !== seen[k]) { seen[k] = l.text; draws++; } }); }
-  ok(L.length === 4 && L.every((l, k) => l.textMesh.isSprite && l.textMesh.geometry.uuid === ids[k] && / N, {2}.* m$/.test(l.text)) && draws <= 8, 'labels: one canvas sprite per force label, no new geometry, redraws rate-limited', `${draws} redraws in 120 steps, "${L[0].text.trim()}"`);
+  for (let i = 0; i < 600; i++) { clock += 1000 / 60; sim.simulate(); L.forEach((l, k) => { if (l.text !== seen[k]) { seen[k] = l.text; draws++; } }); }
+  performance.now = real;
+  // 10 s of sim: at most 10 redraws a second for each of the 4 labels
+  ok(L.length === 4 && L.every((l, k) => l.textMesh.isSprite && l.textMesh.geometry.uuid === ids[k] && / N, {2}.* m$/.test(l.text)) && draws >= 4 && draws <= 400 && /^ {3}1[45]\d N/.test(L[0].text), 'labels: one canvas sprite per force label, no new geometry, redraws rate-limited', `${draws} redraws in 600 steps, "${L[0].text.trim()}"`);
   sim.dispose();
 }
 {
