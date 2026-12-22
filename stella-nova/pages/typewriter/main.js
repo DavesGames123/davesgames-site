@@ -9,16 +9,17 @@
 //  GREP MAP
 //    grep -n 'STATE'        page buffer, machine, ribbon, wear
 //    grep -n 'ACTIONS'      strike, space, backspace, tab, return, release
-//    grep -n 'SCENE'        drawing the paper, platen, guide, ribbon, typebar
+//    grep -n 'SCENE'        the sheet and the cached layers; scene.js draws the machine
 //    grep -n 'KEYS'         the drawn round keys and their hit test
 //    grep -n 'INPUT'        keydown (desktop), beforeinput and input (phone)
 //    grep -n 'EXPORT'       save PNG, print
 // ============================================================================
 import { createMachine, PAPERS, shiftChar, applyCaps, normalizeChar, baseKey, isShifted } from './machine.js';
 import { SWING_MS, STRIKE_MS, DRAIN_MS, strikeLevel, ribbonLevel, returnPlan, returnState, approach, canRepeat } from './motion.js';
-import { INK, makePaper, strikeParams, strikeTiles, applyTiles, tileBounds, pressureFromInterval } from './ink.js';
+import { makePaper, strikeParams, strikeTiles, applyTiles, tileBounds, pressureFromInterval, wearFactor } from './ink.js';
 import { glyphSegments } from './glyphs.js';
 import { createSound } from './sound.js';
+import { G, drawRoom, drawPlaten, drawPaperShade, drawBody, drawCarriage, drawWorks } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 const PPI = 192, PITCH = PPI / 10, ROWPX = PPI / 12;          // page pixels: a column, a twelfth of an inch
@@ -39,7 +40,7 @@ let carX = machine.col, rowF = machine.row;
 let crAnim = null, feedAnim = null, bar = null, queue = [];
 let shiftOn = false, firstKey = false, lastKeyAt = -1e9, downAt = 0, lastRun = 0, lastFrame = 0, lastDrain = 0;
 const keyDown = new Map();     // char -> time of press, for the key animation
-let lockFlash = 0;
+let lockFlash = 0, shiftHeld = false;
 
 function newPage() {
   const p = PAPERS[machine.paperKey];
@@ -197,85 +198,64 @@ function frame(now) {
   if (busy || crAnim || feedAnim || queue.length) { if (!raf) raf = requestAnimationFrame(frame); } else lastFrame = 0;
 }
 
+const env = { canvas: (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv; } };
+let layers = {};
+// A static layer of the scene, drawn once for each size.
+function layer(name, view, yp, draw) {
+  const key = `${sW}x${sH}x${dpr}`;
+  let l = layers[name];
+  if (!l || l.key !== key) {
+    const cv = env.canvas(Math.round(sW * dpr), Math.round(sH * dpr)), g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, dpr * Math.round(sW / 2), dpr * yp); draw(g, view);
+    l = layers[name] = { key, cv };
+  }
+  return l.cv;
+}
 function drawScene(now) {
   const c = sctx, W = sW, H = sH; if (!c || !W) return;
-  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-  const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0d1018'); bg.addColorStop(1, '#171b28');
-  c.fillStyle = bg; c.fillRect(0, 0, W, H);
-  const yp = Math.round(H * 0.6), cx = W / 2, edge = yp + 30;
-  c.save(); c.beginPath(); c.rect(0, 0, W, edge); c.clip();
-  const drawSheet = (cv, left, top) => {
-    c.save(); c.shadowColor = 'rgba(0,0,0,.65)'; c.shadowBlur = 16; c.fillStyle = '#f3efe3'; c.fillRect(left, top, PW * K, PH * K); c.restore();
+  const yp = Math.round(Math.min(H * 0.6, H - G.below * 0.82)), cx = Math.round(W / 2);
+  const v = { x0: -cx, x1: W - cx, y0: -yp, y1: H - yp };
+  const blit = (cv) => { c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(cv, 0, 0); c.setTransform(dpr, 0, 0, dpr, dpr * cx, dpr * yp); };
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+  blit(layer('room', v, yp, drawRoom));
+  const snap = (x) => Math.round(x * dpr) / dpr;                 // whole device pixels keep the ink crisp
+  const left = snap(-(carX + 0.5) * PITCH_C), right = left + PW * K;
+  const lever = crAnim ? returnState(crAnim, now - crAnim.t0).lever : 0;
+  const st = { left, right, row: rowF, col: carX, cols: machine.cols, lever, leftMargin: machine.leftMargin, rightMargin: machine.rightMargin, bellCol: machine.bellCol };
+  drawPlaten(c, env, v, st);
+  c.save(); c.beginPath(); c.rect(v.x0, v.y0, W, G.tuck - v.y0); c.clip();
+  const sheet = (cv, top) => {
+    // contact shadow as two gradients: a blurred shadow each frame is too slow on a phone
+    const shade = (x0, x1, a) => { const g = c.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(Math.min(x0, x1), top + 4, Math.abs(x1 - x0), PH * K); };
+    shade(left + PW * K, left + PW * K + 16, 0.5); shade(left, left - 8, 0.3);
     c.drawImage(cv, left, top, PW * K, PH * K);
   };
-  const left = cx - (carX + 0.5) * PITCH_C;
+  const topNow = snap(-rowF * ROW_C);
   if (feedAnim) {
-    const p = ease((now - feedAnim.t0) / feedAnim.dur), D = H + 60;
-    const oldTop = yp - feedAnim.oldRow * ROW_C - p * (D + feedAnim.oldRow * ROW_C);
-    drawSheet(feedAnim.old, left, oldTop);
-    drawSheet(pageCanvas, left, yp - rowF * ROW_C + (1 - p) * D);
-  } else drawSheet(pageCanvas, left, yp - rowF * ROW_C);
-  // the paper curves round the platen: dark at the top edge of view and just above the platen
-  let g = c.createLinearGradient(0, 0, 0, 50); g.addColorStop(0, 'rgba(10,12,18,.55)'); g.addColorStop(1, 'rgba(10,12,18,0)'); c.fillStyle = g; c.fillRect(0, 0, W, 50);
-  g = c.createLinearGradient(0, yp + 6, 0, edge); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.34)'); c.fillStyle = g; c.fillRect(0, yp + 6, W, edge - yp - 6);
-  // ribbon in front of the paper at the print line: lifted away for stencil
-  const lift = ribbon === 'stencil' || !bar ? 0 : ribbonLevel(now - bar.t0);
-  const ry = ribbon === 'stencil' ? yp + 24 : yp + 8 - lift * 17, rw = Math.min(150, W * 0.3);
-  c.globalAlpha = ribbon === 'stencil' ? 0.45 : 1;
-  const half = ribbon === 'red' ? '#8a1f1f' : '#17171c';
-  c.fillStyle = half; c.fillRect(cx - rw, ry, rw * 2, 10);
-  c.fillStyle = ribbon === 'red' ? '#a63030' : '#26262e'; c.fillRect(cx - rw, ry, rw * 2, 2);
-  c.strokeStyle = 'rgba(255,255,255,.07)'; c.lineWidth = 1; c.beginPath();
-  for (let x = cx - rw; x < cx + rw; x += 3) { c.moveTo(x, ry); c.lineTo(x + 2, ry + 10); } c.stroke();
-  c.globalAlpha = 1;
-  // type guide: two steel posts with the slot between them
-  for (const sx of [-12, 7]) {
-    const gx = c.createLinearGradient(cx + sx, 0, cx + sx + 5, 0); gx.addColorStop(0, '#cfd5df'); gx.addColorStop(0.5, '#7d8594'); gx.addColorStop(1, '#4a505c');
-    c.fillStyle = gx; c.fillRect(cx + sx, yp - 8, 5, 34);
-  }
-  c.fillStyle = '#9aa2b0'; c.fillRect(cx - 14, yp - 11, 30, 4);
+    const p = ease((now - feedAnim.t0) / feedAnim.dur), D = H + 60, oldTop = -feedAnim.oldRow * ROW_C - p * (D + feedAnim.oldRow * ROW_C);
+    sheet(feedAnim.old, oldTop); sheet(pageCanvas, topNow + (1 - p) * D);
+  } else sheet(pageCanvas, topNow);
   c.restore();
-  // platen with the scale and the margin stops
-  const py = edge; g = c.createLinearGradient(0, py, 0, py + 34);
-  g.addColorStop(0, '#08080a'); g.addColorStop(0.25, '#3a3a42'); g.addColorStop(0.5, '#1c1c21'); g.addColorStop(1, '#050507');
-  c.fillStyle = g; c.fillRect(0, py, W, 34);
-  drawScale(c, W, py + 34, cx, left);
-  // body below
-  const by = py + 34 + 20; g = c.createLinearGradient(0, by, 0, H); g.addColorStop(0, '#272c3c'); g.addColorStop(1, '#161a26');
-  c.fillStyle = g; c.fillRect(0, by, W, H - by);
-  c.fillStyle = 'rgba(255,255,255,.1)'; c.fillRect(0, by, W, 1);
-  c.fillStyle = '#05060a'; c.beginPath(); c.roundRect ? c.roundRect(cx - 46, by + 4, 92, 16, 5) : c.rect(cx - 46, by + 4, 92, 16); c.fill();
-  // typebar: rises from the basket to the guide, strikes, falls back
+  drawPaperShade(c, v, st);
+  const shift = shiftOn || shiftHeld || machine.caps ? 1 : 0;
+  const bodyName = shift ? 'bodyShift' : 'body';
+  blit(layer(bodyName, v, yp, (g) => drawBody(g, env, v, { shift })));
+  drawCarriage(c, env, v, st);
+  const bars = [];
   if (bar) {
-    const p = strikeLevel(now - bar.t0);
-    const ox = cx + (keyBarX(bar.ch) - 0.5) * 70, oy = by + 12, tx = cx, ty = yp + 2;
-    const x = ox + (tx - ox) * p, y = oy + (ty - oy) * p;
-    c.save(); c.lineCap = 'round'; c.strokeStyle = '#b9c0cc'; c.lineWidth = 4; c.beginPath(); c.moveTo(ox, oy); c.lineTo(x, y); c.stroke();
-    c.strokeStyle = '#6c7482'; c.lineWidth = 1.2; c.stroke();
-    c.translate(x, y); c.rotate(Math.atan2(y - oy, x - ox) + Math.PI / 2); c.fillStyle = '#d6dbe4'; c.fillRect(-4, -13, 8, 13); c.restore();
+    const ms = now - bar.t0, k = keyBarX(bar.ch) - 0.5;
+    for (const [lag, alpha] of [[16, 0.18], [8, 0.34], [0, 1]]) { const p = strikeLevel(ms - lag); if (p > 0) bars.push({ k, p, alpha }); }
   }
-  // lock lamp and bell mark
-  const locked = machine.isLocked();
-  c.font = '600 11px Inter,system-ui,sans-serif'; c.textBaseline = 'middle';
-  if (locked || lockFlash) { c.fillStyle = (lockFlash && Math.floor(now / 90) % 2) ? '#ff9c8d' : '#e0553f'; c.beginPath(); c.arc(W - 86, H - 22, 5, 0, 7); c.fill(); c.fillStyle = '#e3b0a8'; c.fillText('MARGIN LOCK', W - 76, H - 22); }
-  c.fillStyle = '#94a1b8'; c.fillText(`col ${machine.column()}`, 14, H - 22);
-}
-function drawScale(c, W, y, cx, left) {
-  c.fillStyle = '#d9d6cb'; c.fillRect(0, y, W, 20);
-  c.fillStyle = '#b9b5a8'; c.fillRect(0, y + 19, W, 1);
-  c.font = '9px Inter,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillStyle = '#2a2a2e'; c.strokeStyle = '#2a2a2e'; c.lineWidth = 1;
-  c.beginPath();
-  const c0 = Math.max(0, Math.floor((0 - left) / PITCH_C)), c1 = Math.min(machine.cols, Math.ceil((W - left) / PITCH_C));
-  for (let col = c0; col <= c1; col++) {
-    const x = Math.round(left + col * PITCH_C) + 0.5, long = col % 10 === 0, mid = col % 5 === 0;
-    c.moveTo(x, y); c.lineTo(x, y + (long ? 9 : mid ? 6 : 3));
+  drawWorks(c, env, v, { ribbon, lift: bar ? ribbonLevel(now - bar.t0) : 0, wear: 1 - wearFactor(wearCount), spin: strikeCount, bars, shift });
+  // lock lamp and column plate
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.font = '600 11px Inter,system-ui,sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'left';
+  const plate = (x, w) => { c.fillStyle = 'rgba(6,14,12,.72)'; c.beginPath(); c.roundRect(x, H - 28, w, 20, 6); c.fill(); };
+  plate(8, 62); c.fillStyle = '#d8e6df'; c.fillText(`col ${machine.column()}`, 16, H - 18);
+  if (machine.isLocked() || lockFlash) {
+    plate(W - 118, 110); c.fillStyle = (lockFlash && Math.floor(now / 90) % 2) ? '#ffb3a6' : '#e0553f';
+    c.beginPath(); c.arc(W - 106, H - 18, 4.5, 0, 7); c.fill(); c.fillStyle = '#f0c4bc'; c.fillText('MARGIN LOCK', W - 96, H - 18);
   }
-  c.stroke();
-  for (let col = Math.ceil(c0 / 10) * 10; col <= c1; col += 10) c.fillText(String(col), left + col * PITCH_C, y + 10);
-  const stop = (col, colour) => { const x = left + col * PITCH_C; c.fillStyle = colour; c.beginPath(); c.moveTo(x - 5, y + 20); c.lineTo(x + 5, y + 20); c.lineTo(x, y + 9); c.closePath(); c.fill(); };
-  stop(machine.leftMargin, '#c0392b'); stop(machine.rightMargin, '#c0392b'); stop(machine.bellCol, '#d9a21b');
-  c.fillStyle = '#e0553f'; c.beginPath(); c.moveTo(cx - 5, y); c.lineTo(cx + 5, y); c.lineTo(cx, y + 8); c.closePath(); c.fill();   // print point
-  c.textAlign = 'start';
 }
 
 // ---- KEYS -------------------------------------------------------------------
@@ -342,6 +322,7 @@ function wireKeys() {
   $('btnShift').addEventListener('click', () => { shiftOn = !shiftOn; setPressed($('btnShift'), shiftOn); keysDirty = true; kick(); });
   $('btnCaps').addEventListener('click', () => { machine.setCaps(!machine.caps); setPressed($('btnCaps'), machine.caps); keysDirty = true; kick(); sound.unlock(); });
 }
+function holdShift(on) { if (shiftHeld === on) return; shiftHeld = on; keysDirty = true; kick(); }   // the basket drops
 function syncLock(e) { machine.setCaps(e.getModifierState && e.getModifierState('CapsLock')); setPressed($('btnCaps'), machine.caps); keysDirty = true; kick(); }
 function wireKeyboard() {
   const typer = $('typer');
@@ -350,6 +331,7 @@ function wireKeyboard() {
     const t = e.target;
     if (t !== typer && t !== document.body && t !== document.documentElement) return;   // buttons and selects keep their own keys
     if (e.key === 'Escape') { typer.blur(); return; }
+    if (e.key === 'Shift') { holdShift(true); return; }
     if (e.isComposing || e.keyCode === 229) return;                                      // phone keyboards: beforeinput
     const now = performance.now();
     let a = null;
@@ -363,7 +345,7 @@ function wireKeyboard() {
     if (e.repeat) { if (!canRepeat(a.kind) || now - downAt < 420 || now - lastRun < 95) return; } else downAt = now;
     sound.unlock(); press(a);
   });
-  document.addEventListener('keyup', (e) => { if (e.key === 'CapsLock') syncLock(e); });   // macOS reports "off" on keyup
+  document.addEventListener('keyup', (e) => { if (e.key === 'CapsLock') syncLock(e); else if (e.key === 'Shift') holdShift(false); });   // macOS reports "off" on keyup
   typer.addEventListener('beforeinput', (e) => {
     const it = e.inputType;
     if (it === 'insertText' || it === 'insertReplacementText') { e.preventDefault(); sound.unlock(); for (const ch of (e.data || '')) press({ kind: ch === ' ' ? 'space' : 'char', ch }); }
@@ -383,7 +365,7 @@ function wireKeyboard() {
   typer.addEventListener('pointerdown', () => { sound.unlock(); });
   typer.addEventListener('focus', () => { if (!firstKey) $('hint').textContent = 'Now type on your keyboard'; else $('hint').hidden = true; });
   typer.addEventListener('blur', () => { if (firstKey) { $('hint').textContent = 'Click the paper to type again'; $('hint').hidden = false; } else $('hint').textContent = 'Click the paper, then type'; });
-  window.addEventListener('blur', () => { if (firstKey) { $('hint').textContent = 'Click the paper to type again'; $('hint').hidden = false; } });
+  window.addEventListener('blur', () => { holdShift(false); if (firstKey) { $('hint').textContent = 'Click the paper to type again'; $('hint').hidden = false; } });
 }
 
 // ---- controls and EXPORT ----------------------------------------------------

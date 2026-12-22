@@ -42,6 +42,8 @@
 //    window.snSaver ................... the browser hook
 // ============================================================================
 import { createMachine } from './machine.js';
+import { G, drawRoom, drawPlaten, drawPaperShade, drawBody, drawCarriage, drawWorks } from './scene.js';
+import { SWING_MS, STRIKE_MS, strikeLevel, ribbonLevel } from './motion.js';
 import { strikeParams, strikeTiles, applyTiles, tileBounds, pressureFromInterval, makePaper } from './ink.js';
 
 const hasDOM = typeof document !== 'undefined';
@@ -276,7 +278,7 @@ export function createDirector(env, o = {}) {
     if (crAnim) { const p = (t - crAnim.t0) / crAnim.dur; if (p >= 1) { carX = crAnim.to; crAnim = null; } else carX = crAnim.from + (crAnim.to - crAnim.from) * p * p * (3 - 2 * p); }
     else carX += (machine.col - carX) * (1 - Math.exp(-dt / 0.04));
     rowF += (machine.row - rowF) * (1 - Math.exp(-dt / 0.07));
-    if (bar && t - bar.t0 > 0.17) bar = null;
+    if (bar && t - bar.t0 > (STRIKE_MS - SWING_MS) / 1000) bar = null;   // the saver inks first, so the bar starts on the paper
     update(dt, false);
     if (shotT >= shot.dur) cut();
   }
@@ -298,7 +300,7 @@ function createRenderer(canvas, dir) {
   const paperCv = document.createElement('canvas'); paperCv.width = paperCv.height = 512;
   { const p = makePaper(512, 512, 4242); paperCv.getContext('2d').putImageData(new ImageData(p.data, 512, 512), 0, 0); }
   let pattern = null, lastSheet = -1;
-  const queue = [];
+  const env = { canvas: (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv; } };
   function strikeCanvas(s, level, budget) {
     const key = s.id + ':' + dir.sheetId + ':' + level, hit = cache.get(key);
     if (hit !== undefined) return hit;
@@ -330,10 +332,15 @@ function createRenderer(canvas, dir) {
     const v = dir.view, S = v.S, ox = w / 2 - v.cx * S, oy = v.mid - v.cy * S;     // screen = page inch * S + o
     const budget = { ms: budgetMs };
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over';
-    const g = ctx.createLinearGradient(0, 0, 0, bh); g.addColorStop(0, '#0d1018'); g.addColorStop(1, '#171b28'); ctx.fillStyle = g; ctx.fillRect(0, 0, bw, bh);
-    const platenY = dir.rowF / 12 + 0.31;
+    drawRoom(ctx, { x0: 0, y0: 0, x1: bw, y1: bh });
     const world = () => ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * ox, dpr * oy);
-    // the sheet, above the platen
+    // the machine, in the units of scene.js (96 an inch), origin at the print point
+    const px = (dir.carX + 0.5) / 10, pyl = dir.rowF / 12, platenY = pyl + G.tuck / 96;
+    const u = dpr * S / 96, mx = dpr * (ox + px * S), my = dpr * (oy + pyl * S);
+    const machineView = () => ctx.setTransform(u, 0, 0, u, mx, my);
+    const mv = { x0: -mx / u, x1: (bw - mx) / u, y0: -my / u, y1: (bh - my) / u };
+    const st = { left: -px * 96, right: (PAGE_W - px) * 96, row: dir.rowF, col: dir.carX, cols: 85, lever: 0, leftMargin: 10, rightMargin: 75, bellCol: 67 };
+    machineView(); drawPlaten(ctx, env, mv, st);
     ctx.save(); world(); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 18 * dpr; ctx.fillStyle = '#f3efe3'; ctx.fillRect(0, -40, PAGE_W, platenY + 40); ctx.restore();
     ctx.save(); world(); ctx.beginPath(); ctx.rect(0, -40, PAGE_W, platenY + 40); ctx.clip();
     if (!pattern) pattern = ctx.createPattern(paperCv, 'repeat');
@@ -349,37 +356,14 @@ function createRenderer(canvas, dir) {
       if (e) ctx.drawImage(e.cv, e.x, e.y, e.w, e.h);
     }
     ctx.globalCompositeOperation = 'source-over'; ctx.restore();
-    // paper curves round the platen
-    world(); let gg = ctx.createLinearGradient(0, platenY - 0.5, 0, platenY); gg.addColorStop(0, 'rgba(0,0,0,0)'); gg.addColorStop(1, 'rgba(0,0,0,.30)');
-    ctx.fillStyle = gg; ctx.fillRect(0, platenY - 0.5, PAGE_W, 0.5);
-    // the platen, the scale and the body below it
-    const px = (dir.carX + 0.5) / 10, pyl = dir.rowF / 12;
-    gg = ctx.createLinearGradient(0, platenY, 0, platenY + 0.34); gg.addColorStop(0, '#08080a'); gg.addColorStop(0.25, '#3a3a42'); gg.addColorStop(0.5, '#1c1c21'); gg.addColorStop(1, '#050507');
-    ctx.fillStyle = gg; ctx.fillRect(-60, platenY, 120, 0.34);
-    ctx.fillStyle = '#d9d6cb'; ctx.fillRect(-60, platenY + 0.34, 120, 0.2);
-    ctx.strokeStyle = '#2a2a2e'; ctx.lineWidth = 0.004; ctx.beginPath();
-    for (let c = Math.max(0, Math.floor(x0 * 10)); c <= Math.min(85, Math.ceil(x1 * 10)); c++) { const xx = c / 10, len = c % 10 === 0 ? 0.09 : c % 5 === 0 ? 0.06 : 0.03; ctx.moveTo(xx, platenY + 0.34); ctx.lineTo(xx, platenY + 0.34 + len); }
-    ctx.stroke();
-    ctx.save(); ctx.scale(0.01, 0.01); ctx.fillStyle = '#2a2a2e'; ctx.font = '8px Inter,system-ui,sans-serif'; ctx.textAlign = 'center';
-    if (S > 90) for (let c = Math.max(0, Math.ceil(x0 * 10 / 10) * 10); c <= Math.min(85, x1 * 10); c += 10) ctx.fillText(String(c), c * 10, (platenY + 0.34 + 0.17) * 100);
-    ctx.restore();
-    const stop = (c, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(c / 10 - 0.05, platenY + 0.54); ctx.lineTo(c / 10 + 0.05, platenY + 0.54); ctx.lineTo(c / 10, platenY + 0.43); ctx.fill(); };
-    stop(10, '#c0392b'); stop(75, '#c0392b'); stop(67, '#d9a21b');
-    // the bell rings at the margin marker (silent: a mark that swells)
+    machineView(); drawPaperShade(ctx, mv, st);
+    drawBody(ctx, env, mv, {}); drawCarriage(ctx, env, mv, st);
+    // the bell rings at its stop on the rail (silent: a mark that swells)
     const bk = dir.t - dir.bellT;
-    if (bk >= 0 && bk < 0.9) { ctx.strokeStyle = `rgba(255,214,102,${0.8 * (1 - bk / 0.9)})`; ctx.lineWidth = 0.012; ctx.beginPath(); ctx.arc(6.7, platenY + 0.49, 0.06 + 0.5 * bk, 0, 7); ctx.stroke(); }
-    ctx.fillStyle = '#272c3c'; ctx.fillRect(-60, platenY + 0.55, 120, 80);
-    // ribbon, type guide at the print point, and the typebar that has just struck
-    ctx.fillStyle = '#17171c'; ctx.fillRect(px - 0.8, pyl + 0.08, 1.6, 0.1); ctx.fillStyle = '#26262e'; ctx.fillRect(px - 0.8, pyl + 0.08, 1.6, 0.02);
-    for (const sx of [-0.12, 0.07]) { const gx = ctx.createLinearGradient(px + sx, 0, px + sx + 0.05, 0); gx.addColorStop(0, '#cfd5df'); gx.addColorStop(0.5, '#7d8594'); gx.addColorStop(1, '#4a505c'); ctx.fillStyle = gx; ctx.fillRect(px + sx, pyl - 0.08, 0.05, 0.34); }
-    ctx.fillStyle = '#9aa2b0'; ctx.fillRect(px - 0.14, pyl - 0.11, 0.3, 0.04);
-    const b = dir.bar;
-    if (b) {
-      const tt = (dir.t - b.t0) / 0.17, p = tt < 0.3 ? tt / 0.3 : tt < 0.45 ? 1 : 1 - (tt - 0.45) / 0.55, ep = p * p * (3 - 2 * p);
-      const ox0 = px + 0.7 * (KB_X(b.ch) - 0.5), oy0 = platenY + 0.62, bx = ox0 + (px - ox0) * ep, by = oy0 + (pyl + 0.14 - oy0) * ep;
-      ctx.lineCap = 'round'; ctx.strokeStyle = '#b9c0cc'; ctx.lineWidth = 0.04; ctx.beginPath(); ctx.moveTo(ox0, oy0); ctx.lineTo(bx, by); ctx.stroke();
-      ctx.save(); ctx.translate(bx, by); ctx.rotate(Math.atan2(by - oy0, bx - ox0) + Math.PI / 2); ctx.fillStyle = '#d6dbe4'; ctx.fillRect(-0.04, -0.13, 0.08, 0.13); ctx.restore();
-    }
+    if (bk >= 0 && bk < 0.9) { ctx.strokeStyle = `rgba(255,214,102,${0.8 * (1 - bk / 0.9)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc((67 - dir.carX) * G.pitch, G.rail[0] + 8, 6 + 48 * bk, 0, 7); ctx.stroke(); }
+    const b = dir.bar, ms = b ? (dir.t - b.t0) * 1000 : 0, bars = [];
+    if (b) for (const [lag, alpha] of [[16, 0.18], [8, 0.34], [0, 1]]) { const p = strikeLevel(ms - lag + SWING_MS); if (p > 0) bars.push({ k: KB_X(b.ch) - 0.5, p, alpha }); }
+    drawWorks(ctx, env, mv, { ribbon: 'black', lift: b ? ribbonLevel(ms + SWING_MS) : 0, wear: 0, spin: dir.strikes.length, bars, shift: b && b.ch !== b.ch.toLowerCase() ? 1 : 0 });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     return { level, S, cache: cache.size, px: cachePx };
   }

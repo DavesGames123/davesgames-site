@@ -85,7 +85,7 @@ const eq = (a, b, name) => ok(a === b, `${name} (got ${a}, want ${b})`);
   const s = m.newSheet(); eq(s.page, 3, 'new sheet by hand'); eq(m.col, m.leftMargin, 'new sheet carriage at margin');
 }
 {
-  eq(applyCaps('1', true), '!', 'shift lock shifts digits too, as on a manual machine');
+  eq(shiftChar('1'), '!', 'shift 1'); eq(shiftChar('a'), 'A', 'shift a'); eq(applyCaps('a', true), 'A', 'caps a'); eq(applyCaps('1', true), '!', 'shift lock shifts digits too');
 }
 
 // ---- 2. ink ----------------------------------------------------------------
@@ -331,6 +331,12 @@ function PW() { return 7.9; }
   ok(returnState(p, p.feedMs + p.sweepMs + 40).col > 10, 'rebound off the margin stop'); ok(returnPlan(10, 10).dur === p.feedMs, 'at the margin only the line feeds');
   ok(Math.abs(approach(approach(0, 1, 8, 28), 1, 8, 28) - approach(0, 1, 16, 28)) < 1e-9, 'easing does not depend on the frame rate');
   ok(canRepeat('space') && canRepeat('back') && !canRepeat('char') && !canRepeat('cr'), 'type keys do not repeat');
+}
+
+// ---- 6. the page buffer that ink.js writes -----------------------------------
+{
+  const main = fs.readFileSync(path.join(HERE, 'main.js'), 'utf8');
+  ok(/applyTiles\(pageBuf,/.test(main) && /pageBuf = paper;/.test(main), 'main.js inks the { w, h, data } paper, not an ImageData (which has no w or h)');
 }
 
 console.log(`${passes} passed, ${fails} failed`);
