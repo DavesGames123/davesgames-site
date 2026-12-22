@@ -59,12 +59,12 @@ export function makeSchema(PHONE) {
       { key: 'g', type: 'range', label: 'Table tilt (gravity)', min: 1, max: 8, step: 0.1, value: 3, unit: 'm/s²', random: { min: 2.2, max: 5 } },
     ] },
     { id: 'look', label: 'Look', controls: [
-      { key: 'style', type: 'choice', label: 'Style', value: 'neon', options: [{ id: 'neon', label: 'Neon' }, { id: 'classic', label: 'Classic' }, { id: 'flat', label: 'Flat' }], random: { weights: { neon: 3, classic: 2, flat: 1 } } },
+      { key: 'style', type: 'choice', label: 'Style', value: 'neon', options: [{ id: 'neon', label: 'Neon' }, { id: 'classic', label: 'Classic' }, { id: 'flat', label: 'Flat' }], random: false },
       { key: 'trail', type: 'range', label: 'Trail', min: 0, max: 120, step: 1, value: 40, random: { min: 10, max: 100 } },
-      { key: 'colorBy', type: 'choice', label: 'Ball colour', value: 'palette', options: [{ id: 'palette', label: 'Palette' }, { id: 'speed', label: 'Speed' }], random: { weights: { palette: 2, speed: 1 } } },
-      { key: 'cmap', type: 'cmap', label: 'Colour map', value: 'plasma' },
-      K.themeControl('violet'),
-      K.paletteControl('neon', { random: { pick: ['toybox', 'neon', 'sunset', 'harbour', 'pastel'], rnd: 0.3 } }),
+      { key: 'colorBy', type: 'choice', label: 'Ball colour', value: 'palette', options: [{ id: 'palette', label: 'Palette' }, { id: 'speed', label: 'Speed' }], random: false },
+      { key: 'cmap', type: 'cmap', label: 'Colour map', value: 'plasma', random: false },
+      K.themeControl('night', { random: false }),   // a new scene keeps the look
+      K.paletteControl('neon', { random: false }),
     ] },
     { id: 'solver', label: 'Solver', open: false, random: false, controls: [
       { key: 'sub', type: 'range', label: 'Substeps per frame', min: 1, max: 8, step: 1, value: 4 },

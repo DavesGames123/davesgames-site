@@ -3,6 +3,7 @@
 // ----------------------------------------------------------------------------
 //  random scenes  200 seeds (with the guard) x 900 frames: finite, every
 //                 ball in the table (closed tables)
+//  look           a random scene keeps theme, style, palette and colours
 //  bumper         upstream rule: after a hit the normal speed equals the push
 //  flipper        a ball resting on a raised flipper goes up when it flips
 //  autopilot      with an open drain, the autopilot loses fewer balls than
@@ -23,6 +24,11 @@ const make = (st, seed) => { const S = SM.createSim(); SM.buildScene(S, st, SM.s
   const bad = []; let balls = 0;
   for (let s = 1; s <= 200; s++) { const st = sceneOf(s * 37, { drain: false }); const S = make(st, s); for (let f = 0; f < 900; f++) SM.step(S, 1 / 60); const h = SM.health(S); balls += S.balls.length; if (h.bad || h.out) bad.push(`seed ${s} ${st.layout}: bad ${h.bad} out ${h.out}`); }
   ok(!bad.length, 'random scenes: 200 seeds x 900 frames, finite, every ball in the table', bad.length ? bad.slice(0, 3).join('; ') : `${balls} balls`);
+}
+{
+  const LOOK = ['theme', 'style', 'palette', 'colorBy', 'cmap'], D = K.defaults(SCHEMA), moved = new Set(); let layouts = new Set();
+  for (let s = 1; s <= 200; s++) { const st = sceneOf(s); layouts.add(st.layout); for (const k of LOOK) if (st[k] !== D[k]) moved.add(k); }
+  ok(!moved.size && D.theme === 'night' && layouts.size === 5, 'look: 200 random scenes keep the default theme, style and palette', moved.size ? 'changed: ' + [...moved].join(' ') : `theme ${D.theme}, style ${D.style}, ${layouts.size} layouts drawn`);
 }
 {
   const st = Object.assign(K.defaults(SCHEMA), { layout: 'upstream', balls: 1, auto: false, push: 2, g: 3, sub: 4 });
