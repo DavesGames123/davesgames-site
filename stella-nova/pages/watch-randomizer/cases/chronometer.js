@@ -16,17 +16,36 @@
 //
 //  GREP MAP
 //    function bowlProfile ..... the brass bowl, a closed (r, z) shell
+//    function mould ........... sweep() with a material carried along
+//    function corner .......... one L-shaped brass plate round a box corner
 //    function build ........... bowl, bezel, ring, box, deck, lids, bails
 // ============================================================================
 import * as THREE from 'three';
 import { circ, hole } from '../../watch-movement/kit.js';
 import { lathe, cap, dialRadius } from './common.js';
 import { rrect } from './carriage.js';
+import { sweep } from './parts.js';
 import { layout } from '../types/chronometer.js';
 
 const bar = (B, mat, x0, x1, y0, y1, z0, z1, r = 0.8, bev = 0.35) =>
   B.slab(rrect(x1 - x0, y1 - y0, r, (x0 + x1) / 2, (y0 + y1) / 2), [], z0, z1, mat, Math.min(bev, (x1 - x0) * 0.3, (y1 - y0) * 0.3));
 
+// sweep a [d, z, material from here on] profile round an outline or radius
+function mould(B, outline, prof) {
+  let cur = 'wood';
+  return sweep(B, outline, prof.map(([d, z, mat]) => ({ d, z, mat: cur = mat || cur })), { seg: 180 });
+}
+// one L-shaped plate round the corner (sx, sy) of a square of width W and
+// corner radius R: one piece, so no two straps share a face
+function corner(B, W, R, sx, sy, z0, z1, mat) {
+  const h = W / 2, c = h - R, pts = [[h - 11.5, h + 0.6]];
+  for (let i = 8; i >= 0; i--) { const a = i / 8 * Math.PI / 2; pts.push([c + (R + 0.6) * Math.cos(a), c + (R + 0.6) * Math.sin(a)]); }
+  pts.push([h + 0.6, h - 11.5], [h - 0.3, h - 11.5]);
+  for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI / 2; pts.push([c + (R - 0.3) * Math.cos(a), c + (R - 0.3) * Math.sin(a)]); }
+  pts.push([h - 11.5, h - 0.3]);
+  const q = pts.map(([x, y]) => [sx * x, sy * y]);
+  return B.slab(sx * sy > 0 ? q : q.reverse(), [], z0, z1, mat, 0);         // a bevel folds so thin a plate
+}
 // the bowl: rim at z0, rounding back to a flat-bottomed dish of depth d
 function bowlProfile(R, z0, d, t = 1.6) {
   const out = [], inn = [];
@@ -60,14 +79,15 @@ export function build(B, spec, cal, dims, zF, zB) {
   B.add(dial, B.slab(circ(dialR + 0.5, 160), dh, zF + 0.4, zF + 1.4, 'brass', 0.2), B.dialFace(dialR, zF, dh, dims.paint));
   // ── bezel and glass on the bowl ──
   const bz = B.part('bezel', 'caseFront', [0, 0], { label: 'Bezel', labelAt: [-bowlR * 0.8, bowlR * 0.6], labelZ: zF - 3 });
-  B.add(bz, lathe(B, [[dialR, zF - 3.4], [dialR + 1.5, zF - 4.2], [bowlR + 1.8, zF - 3.0], [bowlR + 2.0, zF - 1.2], [dialR, zF - 1.2]], 'polished', 192));
+  const bw = bowlR - dialR;
+  B.add(bz, ...mould(B, dialR, [[0, -3.4, 'polished'], [1.5, -4.4], [2.6, -4.4, 'satin'], [bw - 0.4, -3.8, 'polished'], [bw + 0.8, -4], [bw + 2, -3], [bw + 2.2, -1.3], [0, -1.3]].map(([d, z, mat]) => [d, zF + z, mat])));
   const cry = B.part('crystal', 'caseFront', [0, 0], {});
   const g0 = cap(B, dialR + 0.6, 1.4, zF - 3.4, 'glass'); g0.userData.noShadow = true;
   B.add(cry, g0);
 
   // ── the gimbal ring (turns about y with the box) ──
   const ring = B.part('gimbal', 'caseMid', [0, 0], { label: 'Gimbal ring', labelAt: [ringR, ringR * 0.3], labelZ: zDeck });
-  B.add(ring, B.slab(circ(ringR + 2.2, 192), [hole(ringR - 2.2, 192)], zDeck, zDeck + 3.2, 'polished', 0.6));
+  B.add(ring, ...mould(B, ringR, [[-2.2, 0.6, 'polished'], [-1.6, 0], [1.6, 0], [2.2, 0.6, 'satin'], [2.2, 2.6, 'polished'], [1.6, 3.2], [-1.6, 3.2], [-2.2, 2.6, 'satin']].map(([d, z, mat]) => [d, zDeck + z, mat])));
   for (const sx of [-1, 1]) {                          // pins, ring to box, along x
     const pin = B.cyl(1.6, -1, 1, 'steel', 20); pin.geometry.rotateY(Math.PI / 2);
     const len = (W / 2 - wall) - (ringR + 2.2);
@@ -82,20 +102,22 @@ export function build(B, spec, cal, dims, zF, zB) {
   // ── the box (rolls), its deck, corners, bails and lids ──
   const box = B.part('case', 'caseBack', [0, 0], { label: 'Box', labelAt: [-W / 2, -W / 2], labelZ: (zTop + zBot) / 2 });
   box.root.rotation.order = 'YXZ';
-  B.add(box, B.slab(rrect(W, W, 5), [rrect(W - 2 * wall, W - 2 * wall, 2).reverse()], zTop, zBot - 6, 'wood', 1.4),
-    B.slab(rrect(W, W, 5), [], zBot - 6, zBot, 'wood', 1.4),
-    B.slab(rrect(W - 2 * wall + 0.2, W - 2 * wall + 0.2, 2), [hole(ringR + 5, 160)], zDeck + 3.5, zDeck + 7, 'wood', 0.6),
-    B.slab(circ(ringR + 7, 160), [hole(ringR + 5, 160)], zDeck + 3.1, zDeck + 3.6, 'polished', 0.2));
+  // walls with a rim bead at the top and a stepped plinth at the floor
+  const Rb = wall + 2, plan = rrect(W, W, Rb, 0, 0, 10);
+  B.add(box, ...mould(B, plan, [[-wall, zTop, 'wood'], [-1, zTop], [0, zTop + 1], [0, zTop + 3, 'polished'], [0.45, zTop + 3.5], [0.45, zTop + 4.3], [0, zTop + 4.8, 'wood'],
+      [0, zBot - 10], [0.5, zBot - 9], [0.9, zBot - 8], [2, zBot - 7], [2, zBot - 1], [1, zBot], [-wall, zBot]]),
+    B.slab(rrect(W - 2 * wall + 1, W - 2 * wall + 1, 2), [], zBot - 5.8, zBot - 0.4, 'wood', 0.6),
+    B.slab(rrect(W - 2 * wall + 0.4, W - 2 * wall + 0.4, 2.2), [hole(ringR + 5, 160)], zDeck + 3.5, zDeck + 7, 'wood', 0.6),
+    ...mould(B, ringR + 5, [[-0.2, zDeck + 3.6, 'polished'], [0.2, zDeck + 2.9], [1.6, zDeck + 2.9], [2.2, zDeck + 3.6]]));
+  // a lock escutcheon with a keyhole on the front wall
+  const zL = zTop + 11;
+  B.add(box, bar(B, 'polished', -6, 6, -W / 2 - 0.7, -W / 2 + 0.4, zL - 5, zL + 5, 0.4, 0.2),
+    bar(B, 'black', -0.8, 0.8, -W / 2 - 1, -W / 2 - 0.4, zL - 2, zL + 2.5, 0.3, 0.1));
   for (const sx of [-1, 1]) {                          // bearing plates where the ring pins enter the walls
-    B.add(box, bar(B, 'polished', sx > 0 ? W / 2 - wall - 0.6 : -W / 2 + wall, sx > 0 ? W / 2 - wall : -W / 2 + wall + 0.6, -6, 6, zDeck - 4, zDeck + 7, 1.2, 0.2));
+    B.add(box, bar(B, 'polished', sx > 0 ? W / 2 - wall - 0.6 : -W / 2 + wall, sx > 0 ? W / 2 - wall : -W / 2 + wall + 0.6, -6, 6, zDeck - 4, zDeck + 7.5, 1.2, 0.2));
   }
-  // brass corner straps along the four upright edges, and corner caps on the rim
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-    const xo = sx > 0 ? [W / 2 - 0.1, W / 2 + 0.6] : [-W / 2 - 0.6, -W / 2 + 0.1], yo = sy > 0 ? [W / 2 - 0.1, W / 2 + 0.6] : [-W / 2 - 0.6, -W / 2 + 0.1];
-    const xi = sx > 0 ? [W / 2 - 7, W / 2 + 0.6] : [-W / 2 - 0.6, -W / 2 + 7], yi = sy > 0 ? [W / 2 - 7, W / 2 + 0.6] : [-W / 2 - 0.6, -W / 2 + 7];
-    B.add(box, bar(B, 'polished', xo[0], xo[1], yi[0], yi[1], zTop - 0.3, zBot + 0.3, 0.3, 0.15),
-      bar(B, 'polished', xi[0], xi[1], yo[0], yo[1], zTop - 0.3, zBot + 0.3, 0.3, 0.15));
-  }
+  // brass corner straps along the four upright edges
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) B.add(box, corner(B, W, Rb, sx, sy, zTop - 0.3, zBot + 0.3, 'polished'));
   // bails (lifting handles) on the two side walls
   for (const sx of [-1, 1]) {
     const tg = new THREE.TorusGeometry(W * 0.15, 1.2, 14, 48, Math.PI);
@@ -107,14 +129,17 @@ export function build(B, spec, cal, dims, zF, zB) {
   }
   // the glazed inner lid (closed) and the solid outer lid (on a hinge)
   const lids = B.part('lid', 'caseBack', [0, 0], { label: 'Lids', labelAt: [W * 0.3, W / 2 + 6], labelZ: zTop - 6, parent: box });
-  B.add(lids, B.slab(rrect(W - 1, W - 1, 4.5), [rrect(W - 2 * wall - 4, W - 2 * wall - 4, 3).reverse()], zTop - 4, zTop, 'wood', 0.8));
+  const fr = wall + 1.5;
+  B.add(lids, ...mould(B, rrect(W - 1, W - 1, Rb, 0, 0, 10), [[-fr, -3.4, 'wood'], [-fr + 0.8, -4, 'polished'], [-fr + 2, -4, 'wood'], [-1.2, -4], [0, -2.8], [0, -0.15], [-fr, -0.15]].map(([d, z, mat]) => [d, zTop + z, mat])));
   const gl = B.slab(rrect(W - 2 * wall - 3, W - 2 * wall - 3, 3), [], zTop - 2.6, zTop - 1.8, 'glass', 0.1); gl.userData.noShadow = true;
   B.add(lids, gl);
   const outer = new THREE.Group(); outer.position.set(0, W / 2, zTop - 4); lids.root.add(outer);
-  const lidM = B.slab(rrect(W, W, 5, 0, -W / 2), [], -7, 0, 'wood', 1.4);
+  const lidM = B.slab(rrect(W, W, Rb, 0, -W / 2, 10), [], -7, 0, 'wood', 1.4);
+  const beads = mould(B, rrect(W - 20, W - 20, 6, 0, -W / 2), [[-1.6, -6.8, 'wood'], [-0.8, -8], [0.8, -8], [1.6, -6.8]]);
+  const caps = [-1, 1].flatMap(sx => [-1, 1].map(sy => { const m = corner(B, W, Rb, sx, sy, -7.4, -6.6, 'polished'); m.position.y = -W / 2; return m; }));
   const plaque = B.slab(rrect(W * 0.34, W * 0.12, 2, 0, -W / 2), [], -7.5, -6.9, 'polished', 0.15);
   const catchM = bar(B, 'polished', -4, 4, -W - 0.6, -W + 4, -5, -2, 0.6, 0.2);
-  B.add(lids, lidM, plaque, catchM); outer.add(lidM, plaque, catchM);
+  B.add(lids, lidM, plaque, catchM, ...beads, ...caps); outer.add(lidM, plaque, catchM, ...beads, ...caps);
   for (const sx of [-1, 1]) {
     const hg = B.cyl(1.4, -W * 0.12, W * 0.12, 'polished', 16); hg.geometry.rotateY(Math.PI / 2); hg.position.set(sx * W * 0.3, W / 2 + 0.6, zTop - 4);
     B.add(lids, hg);
