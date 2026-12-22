@@ -31,7 +31,8 @@
 <div id="stage" aria-label="3D view of the robot. Drag to orbit, pinch or scroll to zoom, tap to push the robot."></div>
 
 <header class="topbar">
-  <span class="brand">PhoneBot Playground</span>
+  <span class="brand"><i class="dot"></i>PhoneBot Playground</span>
+  <span class="pagetitle">13 servos · MuJoCo</span>
   <a class="tb-link" href="../phonebot-explained/index.html">How PhoneBot works</a>
   <button type="button" id="gear" class="tb-btn" aria-label="Open the controls" aria-expanded="true">Controls</button>
 </header>
@@ -40,14 +41,20 @@
 <p id="hint" class="hint-line">Click the scene, then use the keys: arrows or WASD to walk and turn, tap the robot to push it.</p>
 
 <div id="hud" class="hud" aria-live="off">
-  <div><span>Speed</span><b id="rSpeed">0.00 m/s</b></div>
-  <div><span>Torso height</span><b id="rHeight">0.30 m</b></div>
-  <div><span>Sum of torques</span><b id="rTorque">0.0 N·m</b></div>
-  <div><span>Status</span><b id="rFell" class="ok">standing</b></div>
+  <div class="cell"><span>Speed</span><b id="rSpeed">0.00 m/s</b></div>
+  <div class="cell"><span>Torso height</span><b id="rHeight">0.30 m</b></div>
+  <div class="cell"><span>Sum of torques</span><b id="rTorque">0.0 N·m</b></div>
+  <div class="cell"><span>Status</span><b id="rFell" class="ok">standing</b></div>
+  <div class="load">
+    <span>Servo load <em id="rPeak">peak 0%</em></span>
+    <div id="rLoad" class="bars" role="img" aria-label="Torque of each servo as a part of its limit: torso, left leg, right leg"></div>
+    <div class="legs" aria-hidden="true"><i>T</i><i>left leg</i><i>right leg</i></div>
+  </div>
 </div>
 
 <aside id="panel" class="panel open" aria-label="Controls">
   <div id="sheetGrip" class="grip" role="button" aria-label="Resize the panel"><span></span></div>
+  <header class="phead"><h2>Drive bay</h2><p>Walk it, push it, starve its servos.</p></header>
   <button type="button" id="panelClose" class="close" aria-label="Close the controls">✕</button>
 
   <section class="sec">

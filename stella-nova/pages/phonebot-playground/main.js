@@ -22,6 +22,7 @@
 //    function bindPointer .......... orbit, pinch, wheel, tap push
 //    function onKey / onKeyUp ...... keyboard; held commands
 //    function frame ................ loop, budget, HUD
+//    function buildLoad / hudLoad .. one bar for each servo in the HUD
 //    function drawCurve ............ servo torque against speed
 //    function buildPose ............ 13 joint sliders (Pose mode)
 //    function release .............. pagehide cleanup
@@ -32,6 +33,7 @@ import { createMjRenderer } from '../mujoco-lab/render/renderer.js';
 import { loadRobot } from './sim.js';
 import { createShow } from './show.js';
 import { createFollow } from './motion.js';
+import { loadOf } from './signals.js';
 import { JOINTS } from './model.js';
 import { TERRAINS } from './terrain.js';
 import './saver.js';             // the screensaver hook (window.snSaver); main.js frame() pauses on snSaverActive
@@ -178,7 +180,31 @@ function hud() {
   const f = $('rFell');
   f.textContent = s.fell ? 'FELL - press Reset' : (R.pushLeft > 0 ? 'pushed' : 'upright');
   f.className = s.fell ? 'bad' : 'ok';
+  hudLoad();
   if (R.mode === 'pose') for (const r of poseRows) r.val.textContent = (R.jointValue(r.i) * 180 / Math.PI).toFixed(0) + '°';
+}
+
+// ---- servo load bars: torso, left leg, right leg (the order of JOINTS) -----------------
+const loadBars = [], loadShown = [];
+function buildLoad() {
+  JOINTS.forEach((j, i) => {
+    const bar = document.createElement('i'), fill = document.createElement('b');
+    bar.title = j.name.replace(/_/g, ' ');
+    if (i === 1 || i === 7) bar.className = 'gap';
+    bar.appendChild(fill); $('rLoad').appendChild(bar); loadBars.push(fill); loadShown.push(-1);
+  });
+}
+function hudLoad() {
+  let peak = 0;
+  for (let i = 0; i < loadBars.length; i++) {
+    const u = loadOf(R.tau[i], R.params.tauMax), pc = Math.round(u * 50) * 2;
+    if (u > peak) peak = u;
+    if (pc === loadShown[i]) continue;
+    loadShown[i] = pc;
+    loadBars[i].style.transform = `scaleY(${Math.max(0.06, pc / 100)})`;
+    loadBars[i].className = pc >= 90 ? 'hot' : pc >= 55 ? 'warm' : '';
+  }
+  $('rPeak').textContent = `peak ${Math.round(peak * 100)}%`;
 }
 
 // ---- servo curve --------------------------------------------------------------------------
@@ -187,11 +213,15 @@ function drawCurve() {
   g.clearRect(0, 0, W, H);
   const base = servoParams(), p = servoParams(servoUI), vmax = 9, tmax = 1.9;
   const X = v => 28 + (W - 36) * v / vmax, Y = t => H - 14 - (H - 24) * t / tmax;
-  g.strokeStyle = 'rgba(150,180,230,0.2)'; g.fillStyle = '#8b93a5'; g.font = '10px system-ui'; g.lineWidth = 1;
+  g.strokeStyle = 'rgba(150,180,230,0.1)'; g.fillStyle = '#8b93a5'; g.font = '10px system-ui'; g.lineWidth = 1;
+  for (let t = 0.5; t < tmax; t += 0.5) { g.beginPath(); g.moveTo(28, Y(t)); g.lineTo(W - 6, Y(t)); g.stroke(); }
+  g.strokeStyle = 'rgba(150,180,230,0.3)';
   g.beginPath(); g.moveTo(28, 6); g.lineTo(28, H - 14); g.lineTo(W - 6, H - 14); g.stroke();
   g.fillText('N·m', 2, 14); g.fillText('joint speed, rad/s', W - 100, H - 2);
   const line = (q, col) => { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); for (let v = 0; v <= vmax; v += 0.1) { const y = Y(torqueLimitAt(q, v)); v === 0 ? g.moveTo(X(v), y) : g.lineTo(X(v), y); } g.stroke(); };
-  line(base, 'rgba(139,147,165,0.7)'); line(p, '#f0a35e');
+  line(base, 'rgba(139,147,165,0.7)');
+  g.fillStyle = 'rgba(240,163,94,0.14)'; g.beginPath(); g.moveTo(X(0), Y(0)); for (let v = 0; v <= vmax; v += 0.1) g.lineTo(X(v), Y(torqueLimitAt(p, v))); g.lineTo(X(vmax), Y(0)); g.fill();
+  line(p, '#f0a35e');
 }
 
 // ---- panel, sliders, floor ------------------------------------------------------------
@@ -273,7 +303,7 @@ function bindUI() {
   bindSlider('slDroop', 'oDroop', v => `x${v.toFixed(2)}`, v => { servoUI.droop = v; applyServo(); });
   bindSlider('slDelay', 'oDelay', v => `${v * 20} ms`, v => { servoUI.delay = v; applyServo(); });
   bindSlider('slFric', 'oFric', v => v.toFixed(2), v => { friction = v; if (R) R.setFriction(v); });
-  buildFloor(); buildPose(); drawCurve();
+  buildFloor(); buildPose(); buildLoad(); drawCurve();
   addEventListener('keydown', onKey); addEventListener('keyup', onKeyUp);
   addEventListener('blur', () => { held.clear(); syncCmd(); });
   addEventListener('resize', () => { if (view) { view.resize(); frameView(true); } });

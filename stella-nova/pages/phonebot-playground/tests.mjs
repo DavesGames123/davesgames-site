@@ -126,6 +126,8 @@ section('head');
   ok(!/https?:\/\/(cdn|unpkg|cdnjs|fonts\.)/i.test(all) && !/<script[^>]+src="https?:/.test(html), 'nothing from a CDN');
   ok(html.includes('href="../phonebot-explained/index.html"') && html.includes('How PhoneBot works'), 'link to the research page');
   ok(/hand-written gait, not the learned controller/i.test(html) && /own approximation/i.test(html), 'page says: hand-written gait, own approximation');
+  const ids = [...(await readFile(new URL('main.js', here), 'utf8')).matchAll(/\$\('([A-Za-z]+)'\)/g)].map(m => m[1]);
+  ok(ids.length > 20 && ids.every(id => id === 'view' || html.includes(`id="${id}"`)), `every id that main.js uses is in index.html (${[...new Set(ids)].filter(id => id !== 'view' && !html.includes(`id="${id}"`)).join(' ')})`);
   // hidden vs display rule: ids that carry [hidden]
   const hid = [...html.matchAll(/id="([^"]+)"[^>]*\bhidden\b/g)].map(m => m[1]);
   ok(hid.every(id => !new RegExp('#' + id + '\\s*\\{[^}]*display').test(css)), 'no display rule on hidden elements');
