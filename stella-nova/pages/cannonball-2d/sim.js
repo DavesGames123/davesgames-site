@@ -75,10 +75,10 @@ export function makeSchema(PHONE) {
     { id: 'look', label: 'Look', controls: [
       { key: 'colorBy', type: 'choice', label: 'Colour by', value: 'iron', seg: false, options: [{ id: 'iron', label: 'Cast iron' }, { id: 'speed', label: 'Speed' }, { id: 'height', label: 'Height' }, { id: 'energy', label: 'Energy' }], random: { weights: { iron: 5, speed: 2, height: 1, energy: 1 } } },
       { key: 'cmap', type: 'cmap', label: 'Colour map', value: 'plasma' },
-      { key: 'trail', type: 'range', label: 'Trail', min: 0, max: 240, step: 1, value: 90, random: { min: 20, max: 220 } },
+      { key: 'trail', type: 'range', label: 'Trail', min: 0, max: 240, step: 1, value: 36, random: { min: 0, max: 80 } },
       { key: 'glow', type: 'toggle', label: 'Hot shot glow', value: true, random: { p: 0.7 } },
-      { key: 'grid', type: 'toggle', label: 'Grid', value: true, random: { p: 0.5 } },
-      K.themeControl('night'),
+      { key: 'grid', type: 'toggle', label: 'Grid', value: false, random: false },
+      K.themeControl('night', { random: false }),
     ] },
     { id: 'solver', label: 'Solver', open: false, random: false, controls: [
       { key: 'sub', type: 'range', label: 'Substeps', min: 1, max: 8, step: 1, value: 2 },

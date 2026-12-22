@@ -7,7 +7,7 @@
 //  names the author on the page and on the saver plate.
 //
 //  OUR ADDITIONS (davesgames.io, not upstream): the cannons, pegs, many
-//  balls, this renderer, the sim kit GUI (widgets/sim-kit) and the saver.
+//  balls, the air (fluid.js), the renderer (render.js, art.js), the sim kit GUI (widgets/sim-kit) and the saver.
 //
 //  Flow: the sim kit (mount) owns the GUI state; page2d owns the canvas,
 //  the clear rect and the fixed-step loop. A change to a key in
@@ -15,7 +15,7 @@
 //
 //  grep -n targets
 //    scene build .......... "function rebuild"
-//    drawing .............. "function draw" (the drawing is in render.js)
+//    drawing .............. "function draw" (calls render.js)
 //    pointer .............. "function bindPointer"
 //    saver hooks .......... "window.__cb2"
 // ============================================================================

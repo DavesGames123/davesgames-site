@@ -8,7 +8,7 @@
 //  frame. Balls, glows, pegs and cannons are sprites drawn once (art.js)
 //  and then copied with drawImage. Trails are batched: one path per colour and age band.
 //
-//  grep -n targets: "export function makeRenderer", "function trails",
+//  grep -n targets: "export function makeRenderer", "function trails", "function backdrop", "function preview",
 //  "function fluid", "function frame"
 // ============================================================================
 import * as SM from './sim.js';
@@ -101,17 +101,79 @@ export function makeRenderer(makeCanvas) {
     ctx.globalAlpha = 1;
   }
 
+  // The static layer: sky, stone floor, grid, bins and the iron-bound box.
+  // It is painted again only when the view, the theme or the box changes.
+  let back = null, backKey = '', paints = 0;
+  function backdrop(v, st, S, t, cw, ch) {
+    const key = [cw, ch, v.s.toFixed(3), v.ox.toFixed(1), v.oy.toFixed(1), t.id, st.grid, st.ceiling, S.bins.length, S.binH].join();
+    if (key === backKey) return back;
+    backKey = key; paints++;
+    if (!back || back.width !== cw || back.height !== ch) back = makeCanvas(cw, ch);
+    const g = back.getContext('2d'), s = v.s, x0 = v.X(0), x1 = v.X(SM.W), y0 = v.Y(0), y1 = v.Y(SM.H);
+    background(g, t, cw, ch, st.grid ? v : null, 1);
+    const sky = g.createRadialGradient((x0 + x1) / 2, y0, 0, (x0 + x1) / 2, y0, (x1 - x0) * 0.65);
+    sky.addColorStop(0, t.dark ? 'rgba(217,150,90,0.13)' : 'rgba(255,255,255,0.3)'); sky.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = sky; g.fillRect(x0, y1, x1 - x0, y0 - y1);
+    // stone floor: two courses of blocks
+    const fl = g.createLinearGradient(0, y0, 0, y0 + 1.3 * s);
+    fl.addColorStop(0, '#34333a'); fl.addColorStop(1, t.bg);
+    g.fillStyle = fl; g.fillRect(0, y0, cw, ch - y0);
+    g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = Math.max(1, 0.035 * s); g.beginPath();
+    for (let row = 0; row < 3; row++) {
+      const a = y0 + row * 0.45 * s;
+      g.moveTo(0, a + 0.45 * s); g.lineTo(cw, a + 0.45 * s);
+      for (let x = x0 - 12 * s + row * 0.6 * s; x < cw; x += 1.25 * s) { g.moveTo(x, a); g.lineTo(x, a + 0.45 * s); }
+    }
+    g.stroke();
+    g.fillStyle = 'rgba(255,224,170,0.35)'; g.fillRect(0, y0, cw, Math.max(1, 0.025 * s));
+    // the box: iron uprights with brass rivets; a full frame with a ceiling
+    const w = 0.14 * s, top = st.ceiling ? y1 : v.Y(SM.H * 0.42);
+    const iron = (x, y, ww, hh, across) => {
+      const gr = across ? g.createLinearGradient(0, y, 0, y + hh) : g.createLinearGradient(x, 0, x + ww, 0);
+      gr.addColorStop(0, '#6b727f'); gr.addColorStop(0.35, '#3a3f49'); gr.addColorStop(1, '#14161b');
+      g.fillStyle = gr; g.fillRect(x, y, ww, hh);
+    };
+    const rivet = (x, y) => { g.fillStyle = '#c89a4a'; g.beginPath(); g.arc(x, y, Math.max(1, 0.035 * s), 0, 7); g.fill(); };
+    for (const x of [x0 - w, x1]) { iron(x, top, w, y0 - top, false); for (let y = y0 - 0.3 * s; y > top; y -= 0.9 * s) rivet(x + w / 2, y); }
+    if (st.ceiling) { iron(x0 - w, y1 - w, x1 - x0 + 2 * w, w, true); for (let x = x0 + 0.5 * s; x < x1; x += 1.5 * s) rivet(x, y1 - w / 2); }
+    for (const bx of S.bins) { const x = v.X(bx), hh = S.binH * s; iron(x - 0.04 * s, y0 - hh, 0.08 * s, hh, false); rivet(x, y0 - hh); }
+    return back;
+  }
+
+  // The fling preview: the ball, the arc it will take without air, the speed.
+  function preview(ctx, v, st, aim, t) {
+    const k = 3.2, cl = a => Math.max(-30, Math.min(30, a));
+    const vx = cl((aim.x0 - aim.x1) * k), vy = cl((aim.y0 - aim.y1) * k), s = v.s;
+    ctx.strokeStyle = t.accent; ctx.lineWidth = Math.max(1, 0.025 * s); ctx.globalAlpha = 0.6;
+    ctx.beginPath(); ctx.moveTo(v.X(aim.x0), v.Y(aim.y0)); ctx.lineTo(v.X(aim.x1), v.Y(aim.y1)); ctx.stroke();
+    ctx.fillStyle = t.ink;
+    for (let i = 1; i <= 24; i++) {
+      const q = i * 0.05, x = aim.x0 + (vx + 0.5 * st.wind * q) * q, y = aim.y0 + (vy - 0.5 * st.g * q) * q;
+      if (x < 0 || x > SM.W || y < 0) break;
+      ctx.globalAlpha = 0.85 * (1 - i / 26); ctx.beginPath(); ctx.arc(v.X(x), v.Y(y), Math.max(1, 0.045 * s), 0, 7); ctx.fill();
+    }
+    const R = bucket(Math.max(0.05, st.r) * s);
+    ctx.globalAlpha = 0.75; ctx.drawImage(art.ball(R, t.accent), v.X(aim.x0) - R - 1, v.Y(aim.y0) - R - 1);
+    ctx.globalAlpha = 1; ctx.font = `${Math.round(Math.max(11, 0.24 * s))}px ui-monospace, Menlo, monospace`;
+    ctx.fillText(`${Math.hypot(vx, vy).toFixed(1)} m/s`, v.X(aim.x0) + R + 6, v.Y(aim.y0) - R - 4);
+  }
+
+  // The key for data colouring: the colour ramp with its range.
+  const LEGEND = { speed: ['speed', '0', '24 m/s'], height: ['height', '0', `${SM.H} m`], energy: ['energy per mass', '0', '288 J/kg'] };
+  function legend(ctx, v, st, t) {
+    const [name, lo, hi] = LEGEND[st.colorBy], s = v.s, w = 3.2 * s, x = v.X(SM.W / 2) - w / 2, y = v.Y(SM.H) + 0.45 * s;
+    for (let k = 0; k < NC; k++) { ctx.fillStyle = cols[k]; ctx.fillRect(x + w * k / NC, y, w / NC + 1, 0.11 * s); }
+    ctx.fillStyle = t.ink; ctx.globalAlpha = 0.75; ctx.font = `${Math.round(Math.max(10, 0.22 * s))}px ui-monospace, Menlo, monospace`;
+    ctx.textAlign = 'center'; ctx.fillText(name, x + w / 2, y - 0.1 * s);
+    ctx.textAlign = 'right'; ctx.fillText(lo, x - 6, y + 0.13 * s);
+    ctx.textAlign = 'left'; ctx.fillText(hi, x + w + 6, y + 0.13 * s);
+    ctx.globalAlpha = 1;
+  }
+
   function frame(ctx, v, st, S, o) {
     const t = K.themeById(st.theme), cw = o.cw, ch = o.ch, s = v.s, lut = o.lut, aim = o.aim;
     colours(st, lut); colourIndex(st, S, lut);
-    background(ctx, t, cw, ch, st.grid ? v : null, 1);
-    // the box
-    ctx.save();
-    ctx.strokeStyle = t.wall; ctx.globalAlpha = 0.55; ctx.lineWidth = Math.max(1, s * 0.04);
-    ctx.beginPath(); ctx.moveTo(v.X(0), v.Y(st.ceiling ? SM.H : SM.H * 0.15)); ctx.lineTo(v.X(0), v.Y(0)); ctx.lineTo(v.X(SM.W), v.Y(0)); ctx.lineTo(v.X(SM.W), v.Y(st.ceiling ? SM.H : SM.H * 0.15));
-    if (st.ceiling) { ctx.moveTo(v.X(0), v.Y(SM.H)); ctx.lineTo(v.X(SM.W), v.Y(SM.H)); }
-    ctx.stroke(); ctx.restore();
-    ctx.fillStyle = t.dark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)'; ctx.fillRect(v.X(0), v.Y(0), SM.W * s, ch - v.Y(0));
+    ctx.drawImage(backdrop(v, st, S, t, cw, ch), 0, 0);
     if (S.fluid && st.fluid) fluid(ctx, v, st, S.fluid, o.fluidLut);
     // pegs and bumpers
     for (const p of S.pegs) {
@@ -136,17 +198,11 @@ export function makeRenderer(makeCanvas) {
       }
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
-    // bins
-    if (S.bins.length) {
-      ctx.strokeStyle = t.wall; ctx.globalAlpha = 0.6; ctx.lineWidth = Math.max(1, s * 0.05); ctx.beginPath();
-      for (const bx of S.bins) { ctx.moveTo(v.X(bx), v.Y(0)); ctx.lineTo(v.X(bx), v.Y(S.binH)); }
-      ctx.stroke(); ctx.globalAlpha = 1;
-    }
     // cannons
     for (const c of S.cannons) { if (c.hopper) art.hopper(ctx, v, c); else art.cannon(ctx, v, c); }
-    // the fling aim
-    if (aim) { ctx.strokeStyle = t.accent; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(v.X(aim.x0), v.Y(aim.y0)); ctx.lineTo(v.X(aim.x1), v.Y(aim.y1)); ctx.stroke(); ctx.setLineDash([]); }
+    if (lut) legend(ctx, v, st, t);
+    if (aim) preview(ctx, v, st, aim, t);
     if (o.veil > 0) { ctx.fillStyle = t.bg; ctx.globalAlpha = o.veil; ctx.fillRect(0, 0, cw, ch); ctx.globalAlpha = 1; }
   }
-  return { frame, get sprites() { return art.size; } };
+  return { frame, get sprites() { return art.size; }, get backPaints() { return paints; } };
 }

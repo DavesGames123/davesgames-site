@@ -14,12 +14,16 @@
 //  guard          an arc never goes over the box when there is no ceiling
 //  determinism    one seed, one scene, one result
 //  hash           every control round-trips through the share link
+//  theme          200 random scenes from the default state keep the dark
+//                 theme
+//  backdrop       the static layer is painted once while nothing changes
 //  saver plan     shots, no back-to-back repeats, 6-12 s cuts
 //  page           main.js boots under the DOM stub, autoplays, rebuilds on
 //                 a new scene, and runs saver cuts with TeX and no code
 // ============================================================================
 import * as SM from './sim.js';
 import { createFluid } from './fluid.js';
+import { makeRenderer } from './render.js';
 import * as K from '../../widgets/sim-kit/core.js';
 import { installDom, fakeCtx } from '../../widgets/sim-kit/test/stubs.mjs';
 
@@ -110,6 +114,19 @@ function run(st, seed, frames) { const S = SM.createSim(160); SM.buildScene(S, s
   let bad = 0;
   for (let s = 1; s <= 200; s++) { const st = sceneOf(s); const d = K.decodeHash(SCHEMA, K.encodeHash(SCHEMA, st, s)); if (d.seed !== s || JSON.stringify(d.state) !== JSON.stringify(st)) bad++; }
   ok(bad === 0, 'hash: 200 random scenes round-trip through the share link');
+}
+{
+  let other = 0;
+  for (let s = 1; s <= 200; s++) if (sceneOf(s).theme !== 'night') other++;
+  ok(other === 0, 'theme: 200 random scenes from the default state keep theme night', `${other} changed`);
+}
+{
+  const R = makeRenderer((w, h) => { const c = { width: w, height: h }; const g = fakeCtx(w, h); c.getContext = () => g; return c; });
+  const st = sceneOf(9, { pegs: 'galton', colorBy: 'iron' }), S = SM.createSim(160); SM.buildScene(S, st, SM.sceneRng(9));
+  const ctx = fakeCtx(1280, 800), v = { s: 70, ox: 80, oy: 750, X: x => 80 + x * 70, Y: y => 750 - y * 70 };
+  const draw = () => R.frame(ctx, v, st, S, { cw: 1280, ch: 800, veil: 0, aim: { x0: 3, y0: 3, x1: 2, y1: 2 }, lut: null });
+  for (let f = 0; f < 60; f++) { SM.step(S, 1 / 60); draw(); }
+  ok(R.backPaints === 1 && ctx.bad === 0 && S.n > 0, 'backdrop: painted once over 60 frames, finite calls', `${R.backPaints} paints, ${S.n} balls`);
 }
 {
   const plan = K.planShots(Array.from({ length: 7 }, (_, i) => ({ key: 's' + i })), 5, 200);

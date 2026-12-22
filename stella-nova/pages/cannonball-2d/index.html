@@ -11,8 +11,8 @@
   ═══════════════════════════════════════════════════════════════════════════
    CANNONBALL 2D  ·  page shell
   ───────────────────────────────────────────────────────────────────────────
-   Balls fired from a cannon under gravity, bouncing off the walls, pegs
-   and each other. The page starts a random scene on load and keeps it
+   Cannons fire iron balls through a box of moving air. The balls bounce
+   off the walls, pegs and each other and leave wakes in the air. The page starts a random scene on load and keeps it
    running.
 
    CREDIT. The simulation is by Matthias Müller, Ten Minute Physics #01.
@@ -22,11 +22,14 @@
    Video tutorial: https://youtu.be/oPuSvdBGrpE
 
    OUR ADDITIONS (davesgames.io, not upstream): cannons, pegs, many balls,
-   collisions, the renderer, the sim kit GUI and the saver.
+   collisions, the air, the renderer, the sim kit GUI and the saver.
 
    FILES
-     sim.js      simulation, schema, guard (no DOM)
-     main.js     page controller: sim kit GUI, drawing, pointer
+     sim.js      simulation, schema, guard, collision grid (no DOM)
+     fluid.js    the air: grid fluid and ball coupling (no DOM)
+     render.js   the canvas renderer: backdrop, fluid, trails, balls
+     art.js      cannons, iron balls, pegs, hopper (cached sprites)
+     main.js     page controller: sim kit GUI, pointer
      saver.js    screensaver shots (sim kit director)
      tests.mjs   node tests (no browser)
    Shared: ../../widgets/sim-kit/ (GUI, randomizer, saver, page2d frame),
