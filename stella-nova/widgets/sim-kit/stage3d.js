@@ -31,7 +31,8 @@
 //    tick(dt)                   the spring camera (when cam.auto)
 //    grab({ pick(ray) -> { id, point } | null, move(id, point, vel),
 //           drop(id, vel) })    pointer drag and throw on the canvas
-//    shadowBox(r, cx, cz)       key light shadow frustum around the scene
+//    shadowBox(r | { width, height, depth }, cx, cz)
+//                               key light shadow frustum around the scene
 //    dispose()
 //  }
 //
@@ -130,14 +131,25 @@ export function createStage(opts = {}) {
   const rim = new THREE.DirectionalLight(0xffffff, 0.25); rim.position.set(-1, 3, -5);
   scene.add(hemi, key, key.target, fill, rim);
   stage.lights = { hemi, key, fill, rim };
-  function shadowBox(r = 4, cx = 0, cz = 0) {
+  // box: one half-size r, or { width, height, depth } half-extents in the
+  // view of the light: left/right, top/bottom (raise it for a tall scene)
+  // and the reach along the light. height defaults to width, depth to the
+  // larger of the two.
+  function shadowBox(box = 4, cx = 0, cz = 0) {
+    const split = typeof box === 'object';
+    const width = split ? box.width : box;
+    const height = (split && box.height) || width;
+    const depth = (split && box.depth) || Math.max(width, height);
     const sc = key.shadow.camera;
-    sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.near = 0.5; sc.far = 20 + 2 * r;
+    sc.left = -width; sc.right = width; sc.top = height; sc.bottom = -height; sc.near = 0.5; sc.far = 20 + 2 * depth;
     key.target.position.set(cx, 0, cz);
-    key.position.set(cx + 0.55 * 6, 6 + r * 0.5, cz + 0.45 * 6);
+    // A deep box moves the light out along its direction, so that the near
+    // plane stays clear of the scene.
+    const y = 6 + width * 0.5, out = split ? Math.max(1, (depth + 1) / y) : 1;
+    key.position.set(cx + 0.55 * 6 * out, y * out, cz + 0.45 * 6 * out);
     // Both biases are lengths, so they shrink with a box below SHADOW_REF:
     // a fixed bias detaches the shadows of a scene a few cm in size.
-    const k = Math.min(1, r / SHADOW_REF);
+    const k = Math.min(1, Math.max(width, height) / SHADOW_REF);
     key.shadow.bias = -0.0004 * k;
     key.shadow.normalBias = 0.02 * k;
     sc.updateProjectionMatrix && sc.updateProjectionMatrix();

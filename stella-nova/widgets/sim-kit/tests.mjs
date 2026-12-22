@@ -212,5 +212,19 @@ const quietStage = opts => {
   ok(small === 0.00125 && st.lights.key.shadow.normalBias === 0.02, 'shadow: a later shadowBox() call sets the bias again', `${small} then ${st.lights.key.shadow.normalBias}`);
 }
 
+{
+  const st = quietStage({ shadowR: 3 }), key = st.lights.key;
+  const read = () => { const c = key.shadow.camera; return [c.left, c.right, c.top, c.bottom, c.near, c.far, ...key.position.toArray(), ...key.target.position.toArray(), key.shadow.normalBias].join(); };
+  st.shadowBox(4, 1, -2);
+  const square = read();
+  ok(square === [-4, 4, 4, -4, 0.5, 28, 1 + 0.55 * 6, 8, -2 + 0.45 * 6, 1, 0, -2, 0.02].join(), 'shadow box: shadowBox(r, cx, cz) gives the square box', square);
+  st.shadowBox({ width: 4, height: 4, depth: 4 }, 1, -2);
+  ok(read() === square, 'shadow box: three equal extents give the same box as one radius', read());
+  st.shadowBox({ width: 2, height: 9, depth: 12 });
+  const c = key.shadow.camera, p = key.position;
+  ok(c.left === -2 && c.right === 2 && c.top === 9 && c.bottom === -9 && c.far === 44, 'shadow box: width, height and depth are separate', `x ${c.right} y ${c.top} far ${c.far}`);
+  ok(Math.abs(p.y - 13) < 1e-9 && Math.abs(p.x / p.y - 3.3 / 7) < 1e-9 && Math.abs(p.z / p.y - 2.7 / 7) < 1e-9, 'shadow box: a deep box moves the light out along its direction', p.toArray().map(v => v.toFixed(2)).join(' '));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
