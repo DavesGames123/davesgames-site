@@ -14,7 +14,8 @@
 // ============================================================================
 import * as SM from './sim.js';
 import { mount, isPhone, core as K } from '../../widgets/sim-kit/ui.js';
-import { page2d, background, lutColor } from '../../widgets/sim-kit/page2d.js';
+import { page2d, lutColor } from '../../widgets/sim-kit/page2d.js';
+import * as H from '../../widgets/sim-kit/house2d.js';
 import { installSaver } from './saver.js';
 
 TMP.page({ n: '05', title: 'Bead on a Wire', file: '05-bead.html', video: 'qISgdDhdCro', year: 2021, licence: 'MIT' });
@@ -27,67 +28,65 @@ let kit, P, veil = 1, wire = null;
 function rebuild() { SM.buildScene(S, kit.state, SM.sceneRng(kit.seed)); wire = SM.wirePoints(S); veil = 1; }
 const twinsShown = () => kit.state.analytic && S.C.type === 'circle' && Math.abs(kit.state.tilt) < 1e-9;
 
+// The house palette: the accent for the PBD beads, steel for the analytic
+// twins. Other palettes colour by bead.
 function beadColor(b, twin, lut, pal) {
   const st = kit.state;
-  if (st.colorBy === 'speed' && lut && !twin) return lutColor(lut, 0.15 + 0.85 * Math.min(1, Math.hypot(b.vx, b.vy) / 8));
-  if (st.colorBy === 'force' && lut) return lutColor(lut, 0.15 + 0.85 * Math.min(1, b.force / (6 * st.g)));
+  if (st.colorBy === 'speed' && lut && !twin) return lutColor(lut, (4 + Math.round(20 * Math.min(1, Math.hypot(b.vx, b.vy) / 8))) / 24);
+  if (st.colorBy === 'force' && lut) return lutColor(lut, (4 + Math.round(20 * Math.min(1, Math.abs(b.force) / (6 * st.g)))) / 24);
+  if (st.palette === H.HOUSE) return pal[twin ? 1 : 0];
   return twin ? pal[(2 + b.c) % pal.length] : pal[b.c % pal.length];
 }
 
 function arrow(ctx, x, y, dx, dy, col, w) {
   const L = Math.hypot(dx, dy); if (L < 2) return;
-  const ux = dx / L, uy = dy / L, hd = Math.min(12 * w, L * 0.4);
-  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2 * w;
+  const ux = dx / L, uy = dy / L, hd = Math.min(9 * w, L * 0.4);
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.25 * w;
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx - ux * hd, y + dy - uy * hd); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(x + dx, y + dy); ctx.lineTo(x + dx - ux * hd - uy * hd * 0.5, y + dy - uy * hd + ux * hd * 0.5); ctx.lineTo(x + dx - ux * hd + uy * hd * 0.5, y + dy - uy * hd - ux * hd * 0.5); ctx.fill();
 }
 
 function draw(ctx, v) {
   const st = kit.state, t = K.themeById(st.theme), s = v.s, d = P.dpr;
-  background(ctx, t, P.w, P.h, st.grid ? v : null, 0.2);
-  const pal = K.paletteColors(st.palette), lut = st.colorBy === 'palette' ? null : P.lut(st.cmap);
-  // the wire: a soft glow, then the wire itself
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  for (const [wd, a] of [[10, 0.08], [4, 0.2], [1.6, 0.9]]) {
-    ctx.strokeStyle = t.wall; ctx.globalAlpha = a; ctx.lineWidth = wd * d; ctx.beginPath();
-    wire.forEach((p, k) => k ? ctx.lineTo(v.X(p[0]), v.Y(p[1])) : ctx.moveTo(v.X(p[0]), v.Y(p[1]))); ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-  if (!S.C.closed) for (const p of [wire[0], wire[wire.length - 1]]) { ctx.fillStyle = t.wall; ctx.fillRect(v.X(p[0]) - 3 * d, v.Y(p[1]) - 8 * d, 6 * d, 16 * d); }
+  H.backdrop(ctx, t, P.w, P.h, v, st.grid ? 0.2 : 0);
+  const pal = H.houseColors(st.palette, t), lut = st.colorBy === 'palette' ? null : P.lut(st.cmap);
+  H.wire(ctx, v, wire, t, Math.max(1.5 * d, s * 0.006));
+  if (!S.C.closed) for (let k = 0; k < wire.length; k += wire.length - 1) { ctx.fillStyle = t.dim; ctx.fillRect(v.X(wire[k][0]) - 2 * d, v.Y(wire[k][1]) - 6 * d, 4 * d, 12 * d); }
   const twins = twinsShown() ? S.twins : [];
-  // trails
-  for (const [b, tw] of S.beads.map(b => [b, false]).concat(twins.map(a => [a, true]))) {
-    const N = Math.min(b.tN, S.TL); if (N < 2) continue;
-    ctx.strokeStyle = beadColor(b, tw, null, pal); ctx.lineWidth = Math.max(1, s * 0.012);
-    const seg = 16;
-    for (let a = 0; a < N - 1; a += seg) { ctx.globalAlpha = 0.7 * ((a + seg / 2) / N) ** 1.3; ctx.beginPath(); for (let k = a; k <= Math.min(N - 1, a + seg); k++) { const j = (b.tN - N + k) % S.TL; k === a ? ctx.moveTo(v.X(b.tx[j]), v.Y(b.ty[j])) : ctx.lineTo(v.X(b.tx[j]), v.Y(b.ty[j])); } ctx.stroke(); }
-  }
-  ctx.globalAlpha = 1;
-  // beads, twins, force arrows
-  const fScale = s * 0.35 / (3 * st.g);
-  for (const [b, tw] of twins.map(a => [a, true]).concat(S.beads.map(b => [b, false]))) {
-    const X = v.X(b.x), Y = v.Y(b.y), R = Math.max(3, s * 0.06 * (tw ? 0.85 : 1)), col = beadColor(b, tw, lut, pal);
-    if (st.arrows) {
-      // along the wire's push: the last PBD correction, or toward the centre for the analytic twin
-      let ux, uy;
-      if (tw) { const dx = S.C.cx - b.x, dy = S.C.cy - b.y, L = Math.hypot(dx, dy) || 1; ux = dx / L * Math.sign(b.force || 1); uy = dy / L * Math.sign(b.force || 1); }
-      else { ux = b.nx || 0; uy = b.ny || 0; }
+  const R = Math.max(3 * d, s * 0.045), thin = Math.max(d, s * 0.0028);
+  // trails: the first bead, or every bead and twin
+  const nb = st.trailAll ? S.beads.length : Math.min(1, S.beads.length);
+  if (st.trailAll) for (const a of twins) H.trail(ctx, v, a.tx, a.ty, a.tN, S.TL, 1, 0, beadColor(a, true, null, pal), thin);
+  for (let i = 0; i < nb; i++) { const b = S.beads[i]; H.trail(ctx, v, b.tx, b.ty, b.tN, S.TL, 1, 0, beadColor(b, false, null, pal), thin); }
+  // force arrows, then twins, then beads
+  const fScale = s * 0.35 / (3 * st.g), house = st.palette === H.HOUSE && st.colorBy === 'palette';
+  if (st.arrows) {
+    for (const b of S.beads) {
       const f = Math.min(Math.abs(b.force) * fScale, s * 0.6);
-      if (!tw || S.beads.length === 1) arrow(ctx, X, Y, ux * f, -uy * f, col, d * (tw ? 0.7 : 1));
+      arrow(ctx, v.X(b.x), v.Y(b.y), (b.nx || 0) * f, -(b.ny || 0) * f, house ? t.dim : beadColor(b, false, lut, pal), d);
     }
-    if (st.glow) { const g = ctx.createRadialGradient(X, Y, 0, X, Y, R * 3); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 0.3; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y, R * 3, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-    const g = ctx.createRadialGradient(X - R * 0.35, Y - R * 0.4, R * 0.1, X, Y, R);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, col); g.addColorStop(1, col);
-    ctx.globalAlpha = tw ? 0.8 : 1; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
-    if (tw) { ctx.strokeStyle = col; ctx.lineWidth = 1.5 * d; ctx.beginPath(); ctx.arc(X, Y, R * 1.35, 0, 7); ctx.stroke(); }
+    // the analytic arrow points toward the centre; only with one bead
+    if (S.beads.length === 1) for (const a of twins) {
+      const dx = S.C.cx - a.x, dy = S.C.cy - a.y, f = Math.min(Math.abs(a.force) * fScale, s * 0.6) * Math.sign(a.force || 1) / (Math.hypot(dx, dy) || 1);
+      arrow(ctx, v.X(a.x), v.Y(a.y), dx * f, -dy * f, house ? t.dim : beadColor(a, true, lut, pal), d * 0.7);
+    }
+  }
+  for (const a of twins) {
+    const X = v.X(a.x), Y = v.Y(a.y), col = beadColor(a, true, lut, pal);
+    if (st.glow) H.halo(ctx, X, Y, R * 0.85, col);
+    H.ball(ctx, X, Y, R * 0.85, col, false, 0.8);
+    ctx.strokeStyle = col; ctx.globalAlpha = 0.6; ctx.lineWidth = d; ctx.beginPath(); ctx.arc(X, Y, R * 1.35, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  for (const b of S.beads) {
+    const X = v.X(b.x), Y = v.Y(b.y), col = beadColor(b, false, lut, pal);
+    if (st.glow) H.halo(ctx, X, Y, R, col);
+    H.ball(ctx, X, Y, R, col);
   }
   // the upstream readout: constraint force of the PBD bead and the analytic one
   if (!kit.saver && S.beads.length) {
-    ctx.font = `${12 * d}px Inter, system-ui, sans-serif`; ctx.textBaseline = 'middle'; ctx.fillStyle = t.ink; ctx.globalAlpha = 0.85;
-    const x0 = v.rect.x + 8 * d, y0 = v.rect.y + 14 * d;
-    ctx.fillText(`PBD force ${S.beads[0].force.toFixed(2)} N`, x0, y0);
-    if (twins.length) ctx.fillText(`Analytic force ${twins[0].force.toFixed(2)} N`, x0, y0 + 18 * d);
-    ctx.globalAlpha = 1;
+    ctx.font = `${11 * d}px Inter, system-ui, sans-serif`; ctx.textBaseline = 'middle'; ctx.fillStyle = t.dim;
+    const exact = twins.length ? `  ·  analytic ${twins[0].force.toFixed(2)} N` : '';
+    ctx.fillText(`Force: PBD ${S.beads[0].force.toFixed(2)} N${exact}`, v.rect.x + 8 * d, v.rect.y + 14 * d);
   }
   if (veil > 0) { ctx.fillStyle = t.bg; ctx.globalAlpha = veil; ctx.fillRect(0, 0, P.w, P.h); ctx.globalAlpha = 1; }
 }
@@ -115,7 +114,8 @@ kit.on('change', (out, st, why) => {
 });
 kit.on('scene', (seed, st, out, group) => { if (!group || Object.keys(out || {}).some(k => SM.REBUILD.has(k))) rebuild(); else SM.applyParams(S, kit.state); });
 kit.on('reset', rebuild);
-P = page2d({ canvas, kit, world: () => ({ w: SM.W, h: SM.H }), step: h => SM.step(S, h), draw: (ctx, v, dt) => { veil = Math.max(0, veil - dt / 0.45); draw(ctx, v); } });
+// a late frame runs at most 3 steps and drops the rest of its time
+P = page2d({ canvas, kit, maxSteps: 3, world: () => ({ w: SM.W, h: SM.H }), step: h => SM.step(S, h), draw: (ctx, v, dt) => { veil = Math.max(0, veil - dt / 0.45); draw(ctx, v); } });
 if (!kit.fromHash) kit.newScene(); else rebuild();
 bindPointer();
 addEventListener('pagehide', () => { kit.playing = false; });

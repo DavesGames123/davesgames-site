@@ -57,6 +57,18 @@ const base = over => Object.assign(K.defaults(SCHEMA), { shape: 'circle', beads:
   ok(plan.every((p, i) => !i || p.key !== plan[i - 1].key) && plan.every(p => p.sec >= 6 && p.sec <= 12), 'saver plan: 6 shots, no repeats, 6-12 s cuts');
 }
 {
+  const S = make(base({ start: 90 }), 1), bodies = S.beads.concat(S.twins), arrays = bodies.map(b => [b.tx, b.ty]);
+  for (let f = 0; f < 200; f++) SM.step(S, 1 / 60);
+  ok(bodies.length === 2 && bodies.every((b, i) => b.tx === arrays[i][0] && b.ty === arrays[i][1] && b.tN > S.TL), 'trail: each body keeps its two ring arrays over 200 steps', `${bodies[0].tN} samples in ${S.TL} slots`);
+}
+{
+  const d = K.defaults(SCHEMA), bad = [];
+  for (let s = 1; s <= 200; s++) { const st = K.randomize(SCHEMA, s * 977, d, { guard: SM.guard }).state; for (const k of SM.LOOK_KEYS.concat('beads')) if (st[k] !== d[k]) bad.push(`${s}:${k}`); }
+  ok(!bad.length && d.palette === 'house' && d.beads === 1 && !d.glow && !d.grid && !d.trailAll, 'house look: 200 random scenes keep every look key and one bead at the default', bad.slice(0, 3).join(' '));
+  const old = K.decodeHash(SCHEMA, 's=5&palette=neon&trail=400&glow=1&beads=6').state;
+  ok(old.palette === 'neon' && old.trail === 400 && old.glow && old.beads === 6, 'hash: an old link keeps its look');
+}
+{
   installDom({ w: 1280, h: 800 });
   globalThis.TMP = { page() {}, creditLines: () => ['Bead on a Wire by Matthias Müller'] };
   const view = document.createElement('canvas'); view.id = 'view'; view.width = 1280; view.height = 800; document.body.appendChild(view);
@@ -65,6 +77,9 @@ const base = over => Object.assign(K.defaults(SCHEMA), { shape: 'circle', beads:
   const C = window.__bead;
   runRaf(30);
   ok(C.kit.playing && C.S.beads.length > 0 && C.S.t > 0.1, 'page: boots, builds a random scene and autoplays', `${C.S.beads.length} beads, ${C.S.C.type}, seed ${C.kit.seed}`);
+  C.kit.load(K.defaults(SCHEMA), 'input'); C.rebuild(); runRaf(60);
+  const c = view._c; c.strokes = 0; c.fills = 0; runRaf(1);
+  ok(c.strokes + c.fills <= 12, 'house look: at most 12 stroke and fill calls in a frame of the default state', `${c.strokes} strokes, ${c.fills} fills`);
   const seed0 = C.kit.seed; C.kit.newScene(); runRaf(2);
   ok(C.kit.seed !== seed0 && C.S.t < 0.1, 'page: a new scene rebuilds the sim');
   ok(view._c.bad === 0 && view._c.calls > 100, 'page: finite canvas calls while running', `${view._c.calls} calls`);

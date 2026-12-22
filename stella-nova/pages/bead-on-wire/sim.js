@@ -29,37 +29,39 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 //  "function analyticStep", "export function step"
 // ============================================================================
 import * as K from '../../widgets/sim-kit/core.js';
+import { housePalette } from '../../widgets/sim-kit/house2d.js';
 
 export const W = 2.4, H = 2.0;
 
 export function makeSchema(PHONE) {
   return { groups: [
-    { id: 'wire', label: 'Wire', hint: 'Red: PBD. Green: the analytic solution (circle only). Drag a bead to move it along the wire.', controls: [
+    { id: 'wire', label: 'Wire', hint: 'Blue: PBD. Grey: the analytic solution (circle only). Drag a bead to move it along the wire.', controls: [
       { key: 'shape', type: 'choice', label: 'Shape', value: 'circle', seg: false, options: [{ id: 'circle', label: 'Circle (upstream)' }, { id: 'ellipse', label: 'Ellipse' }, { id: 'squircle', label: 'Rounded square' }, { id: 'wave', label: 'Wave track' }, { id: 'heart', label: 'Heart' }], rebuild: true, random: { weights: { circle: 3, ellipse: 2, squircle: 2, wave: 2, heart: 1 } } },
       { key: 'size', type: 'range', label: 'Size', min: 0.4, max: 0.9, step: 0.01, value: 0.8, unit: 'm', rebuild: true, random: { min: 0.55, max: 0.9 } },
       { key: 'aspect', type: 'range', label: 'Aspect', min: 0.4, max: 1.6, step: 0.01, value: 1, rebuild: true, random: { min: 0.55, max: 1.45 } },
     ] },
-    { id: 'beads', label: 'Beads', controls: [
-      { key: 'beads', type: 'range', label: 'Beads', min: 1, max: 8, step: 1, value: 1, rebuild: true, random: { dist: 'int', min: 1, max: 6 } },
+    { id: 'beads', label: 'Beads', open: false, controls: [
+      { key: 'beads', type: 'range', label: 'Beads', min: 1, max: 8, step: 1, value: 1, rebuild: true, random: false },
       { key: 'start', type: 'range', label: 'Start angle', min: 0, max: 180, step: 1, value: 90, unit: '°', rebuild: true, random: { min: 20, max: 175 } },
       { key: 'v0', type: 'range', label: 'Start speed', min: 0, max: 12, step: 0.1, value: 0, unit: 'm/s', rebuild: true, random: { dist: 'normal', mean: 1.5, sd: 2.5, min: 0, max: 9 } },
       { key: 'analytic', type: 'toggle', label: 'Analytic twin', value: true, random: { p: 0.7 } },
       { key: 'friction', type: 'range', label: 'Wire friction', min: 0, max: 0.6, step: 0.01, value: 0, unit: '1/s', random: { min: 0, max: 0.15 } },
     ] },
-    { id: 'world', label: 'World', controls: [
+    { id: 'world', label: 'World', open: false, controls: [
       { key: 'g', type: 'range', label: 'Gravity', min: 1, max: 25, step: 0.1, value: 10, unit: 'm/s²', random: { dist: 'normal', mean: 10, sd: 3, min: 4, max: 20 } },
       { key: 'tilt', type: 'range', label: 'Gravity tilt', min: -30, max: 30, step: 1, value: 0, unit: '°', random: { dist: 'normal', mean: 0, sd: 6, min: -20, max: 20 } },
       { key: 'timeScale', type: 'range', label: 'Time scale', min: 0.2, max: 1.5, step: 0.05, value: 1, random: { min: 0.6, max: 1.2 } },
     ] },
-    { id: 'look', label: 'Look', controls: [
-      { key: 'arrows', type: 'toggle', label: 'Force arrows', value: true, random: { p: 0.7 } },
-      { key: 'trail', type: 'range', label: 'Trail', min: 0, max: 600, step: 10, value: 160, random: { min: 40, max: 500 } },
-      { key: 'colorBy', type: 'choice', label: 'Colour by', value: 'palette', options: [{ id: 'palette', label: 'Palette' }, { id: 'speed', label: 'Speed' }, { id: 'force', label: 'Force' }], random: { weights: { palette: 2, speed: 1, force: 1 } } },
+    { id: 'look', label: 'Look', open: false, random: false, controls: [
+      { key: 'arrows', type: 'toggle', label: 'Force arrows', value: true },
+      { key: 'trail', type: 'range', label: 'Trail', min: 0, max: 600, step: 10, value: 160 },
+      { key: 'trailAll', type: 'toggle', label: 'Trail every bead', value: false },
+      { key: 'colorBy', type: 'choice', label: 'Colour by', value: 'palette', options: [{ id: 'palette', label: 'Palette' }, { id: 'speed', label: 'Speed' }, { id: 'force', label: 'Force' }] },
       { key: 'cmap', type: 'cmap', label: 'Colour map', value: 'plasma' },
-      { key: 'glow', type: 'toggle', label: 'Glow', value: true, random: { p: 0.7 } },
-      { key: 'grid', type: 'toggle', label: 'Grid', value: true, random: { p: 0.4 } },
+      { key: 'glow', type: 'toggle', label: 'Glow', value: false },
+      { key: 'grid', type: 'toggle', label: 'Grid', value: false },
       K.themeControl('night'),
-      K.paletteControl('toybox', { random: { pick: ['toybox', 'neon', 'sunset', 'harbour', 'pastel'], rnd: 0.3 } }),
+      housePalette(),
     ] },
     { id: 'solver', label: 'Solver', open: false, random: false, controls: [
       { key: 'sub', type: 'choice', label: 'Substeps per frame', value: PHONE ? '200' : '1000', phone: '200', options: ['1', '10', '100', '200', '1000'] },
@@ -67,6 +69,8 @@ export function makeSchema(PHONE) {
     ] },
   ] };
 }
+// The art direction: a new scene never draws these keys.
+export const LOOK_KEYS = ['arrows', 'trail', 'trailAll', 'colorBy', 'cmap', 'glow', 'grid', 'theme', 'palette'];
 export const REBUILD = new Set(['shape', 'size', 'aspect', 'beads', 'start', 'v0']);
 
 export function guard(next) {
@@ -167,6 +171,11 @@ function analyticStep(S, a, dt) {
   a.x = S.C.cx + Math.sin(a.angle) * a.R; a.y = S.C.cy - Math.cos(a.angle) * a.R;
 }
 
+// One trail sample for each body, into its typed ring buffer (no allocation).
+function record(S, list) {
+  for (let i = 0; i < list.length; i++) { const b = list[i], k = b.tN % S.TL; b.tx[k] = b.x; b.ty[k] = b.y; b.tN++; }
+}
+
 export function step(S, h) {
   const P = S.P, n = P.sub, T = h * P.timeScale, dt = T / n, gap = Math.max(1, Math.floor(n / 4));
   const twinsOn = P.analytic && S.C.type === 'circle' && Math.abs(P.gx) < 1e-9;
@@ -184,7 +193,7 @@ export function step(S, h) {
       if (!S.C.closed && Math.abs(b.t) >= 1 - 1e-9) { const d = curveDeriv(S.C, b.t, [0, 0]), l = Math.hypot(d[0], d[1]); const vt = (b.vx * d[0] + b.vy * d[1]) / l; if (vt * b.t > 0) { b.vx -= 1.6 * vt * d[0] / l; b.vy -= 1.6 * vt * d[1] / l; } }
     }
     if (twinsOn) for (const a of S.twins) analyticStep(S, a, dt);
-    if (s % gap === 0) for (const b of S.beads.concat(twinsOn ? S.twins : [])) { const k = b.tN % S.TL; b.tx[k] = b.x; b.ty[k] = b.y; b.tN++; }
+    if (s % gap === 0) { record(S, S.beads); if (twinsOn) record(S, S.twins); }
   }
   S.t += T;
 }
