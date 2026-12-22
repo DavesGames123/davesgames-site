@@ -9,7 +9,8 @@
 //  drawImage. Trails are batched: one path per colour and age band.
 //
 //  grep -n targets: "export function makeRenderer", "function sprite",
-//  "function trails", "function frame"
+//  "function trails",
+//  "function fluid", "function frame"
 // ============================================================================
 import * as SM from './sim.js';
 import { core as K } from '../../widgets/sim-kit/ui.js';
@@ -101,6 +102,28 @@ export function makeRenderer(makeCanvas) {
     ctx.globalAlpha = 1;
   }
 
+  // The fluid: paint one pixel per cell, then scale up with smoothing. The
+  // motes are two paths (slow and fast), two strokes.
+  let fc = null, fg = null, img = null;
+  function fluid(ctx, v, st, F, lut) {
+    if (!fc) { fc = makeCanvas(F.nx, F.ny); fg = fc.getContext('2d'); img = fg.createImageData(F.nx, F.ny); }
+    F.paint(img.data, st.dye, lut); fg.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(fc, v.X(0), v.Y(F.ny * F.h), F.W * v.s, F.ny * F.h * v.s);
+    ctx.lineCap = 'round'; ctx.strokeStyle = K.themeById(st.theme).ink;
+    for (let fast = 0; fast < 2; fast++) {
+      ctx.globalAlpha = fast ? 0.42 : 0.16; ctx.lineWidth = Math.max(1, v.s * (fast ? 0.022 : 0.016)); ctx.beginPath();
+      for (let k = 0; k < F.NM; k++) {
+        const x = F.mx[k], y = F.my[k]; F.sample(x, y);
+        const s2 = F.su * F.su + F.sv * F.sv;
+        if (s2 < 0.04 || (s2 > 6) !== !!fast) continue;
+        ctx.moveTo(v.X(x - F.su * 0.06), v.Y(y - F.sv * 0.06)); ctx.lineTo(v.X(x), v.Y(y));
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function frame(ctx, v, st, S, o) {
     const t = K.themeById(st.theme), cw = o.cw, ch = o.ch, s = v.s, lut = o.lut, aim = o.aim;
     colours(st, lut); colourIndex(st, S, lut);
@@ -112,6 +135,7 @@ export function makeRenderer(makeCanvas) {
     if (st.ceiling) { ctx.moveTo(v.X(0), v.Y(SM.H)); ctx.lineTo(v.X(SM.W), v.Y(SM.H)); }
     ctx.stroke(); ctx.restore();
     ctx.fillStyle = t.dark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)'; ctx.fillRect(v.X(0), v.Y(0), SM.W * s, ch - v.Y(0));
+    if (S.fluid && st.fluid) fluid(ctx, v, st, S.fluid, o.fluidLut);
     // pegs and bumpers
     for (const p of S.pegs) {
       const X = v.X(p.x), Y = v.Y(p.y), Rr = bucket(p.r * s);

@@ -5,6 +5,8 @@
 //                 900 frames each: no NaN, nothing leaves the box
 //  grid           the collision grid finds every contact the all-pairs test
 //                 finds, on seeded scenes
+//  fluid          the air stays finite, projection lowers the divergence, a
+//                 moving ball drags the air its way, still air slows a ball
 //  upstream       one ball, e = 1, no drag: the energy error of the
 //                 upstream step stays bounded (below 10 %, no growth)
 //  bounce         e < 1: each bounce apex is about e² of the last
@@ -16,6 +18,7 @@
 //                 a new scene, and runs saver cuts with TeX and no code
 // ============================================================================
 import * as SM from './sim.js';
+import { createFluid } from './fluid.js';
 import * as K from '../../widgets/sim-kit/core.js';
 import { installDom, fakeCtx } from '../../widgets/sim-kit/test/stubs.mjs';
 
@@ -42,6 +45,31 @@ function run(st, seed, frames) { const S = SM.createSim(160); SM.buildScene(S, s
     total += brute.size; for (const k of brute) if (!grid.has(k)) missed++; extra += grid.size - [...grid].filter(k => brute.has(k)).length + dup;
   }
   ok(total > 500 && !missed && !extra, 'grid: the same contacts as the all-pairs test on 60 seeded scenes', `${total} contacts, ${missed} missed, ${extra} extra`);
+}
+{
+  const F = createFluid(SM.W, SM.H, 96), rn = K.rng(5);
+  for (let k = 0; k < F.N; k++) { F.u[k] = 8 * (rn() - 0.5); F.v[k] = 8 * (rn() - 0.5); }
+  F.project(0); const d0 = F.divergence(); F.project(40); const d1 = F.divergence();
+  ok(d1 < 0.1 * d0, 'fluid: projection lowers the divergence', `rms ${d0.toFixed(2)} -> ${d1.toFixed(3)} 1/s`);
+}
+{
+  const bad = [];
+  for (let s = 1; s <= 8; s++) {
+    const st = sceneOf(s * 7919, { rate: 6, visc: s % 2 ? 0.2 : 0 }), S = SM.createSim(160); S.fluid = createFluid(SM.W, SM.H, 64);
+    SM.buildScene(S, st, SM.sceneRng(s)); for (let f = 0; f < 400; f++) SM.step(S, 1 / 60);
+    let mx = 0, nf = 0; for (const a of [S.fluid.u, S.fluid.v, S.fluid.d, S.fluid.heat]) for (const x of a) { if (!Number.isFinite(x)) nf++; else mx = Math.max(mx, Math.abs(x)); }
+    const h = SM.health(S); if (nf || mx > 40 || h.bad || h.out) bad.push(`seed ${s}: nonfinite ${nf} max ${mx.toFixed(1)} bad ${h.bad} out ${h.out}`);
+  }
+  ok(!bad.length, 'fluid: 8 random scenes with coupling x 400 frames stay finite and bounded', bad.join('; '));
+}
+{
+  const F = createFluid(SM.W, SM.H, 96), S = SM.createSim(4);
+  S.keep = 4; S.P = { g: 0, stir: 0, buoy: 0 }; SM.addBall(S, 5, 5, 8, -3, 0.3);
+  F.couple(S, 1 / 60); F.sample(5, 5);
+  ok(F.su > 0.5 && F.sv < -0.1, 'fluid: a moving ball pushes the air its own way', `air (${F.su.toFixed(2)}, ${F.sv.toFixed(2)}) for ball (8, -3)`);
+  F.reset(); S.P.stir = 1; S.vx[0] = 8; S.vy[0] = 0;
+  F.couple(S, 1 / 60);
+  ok(S.vx[0] < 8 && S.vx[0] > 7, 'fluid: still air slows a ball', `vx 8 -> ${S.vx[0].toFixed(3)}`);
 }
 {
   const st = Object.assign(K.defaults(SCHEMA), { rate: 0, e: 1, drag: 0, wind: 0, mu: 0, pegs: 'none', collide: false, sub: 1 });

@@ -23,6 +23,7 @@ import * as SM from './sim.js';
 import { mount, isPhone, core as K } from '../../widgets/sim-kit/ui.js';
 import { page2d } from '../../widgets/sim-kit/page2d.js';
 import { makeRenderer } from './render.js';
+import { createFluid } from './fluid.js';
 import { installSaver } from './saver.js';
 
 TMP.page({ n: '01', title: 'Cannonball 2D', file: '01-cannonball2d.html', video: 'oPuSvdBGrpE', year: 2021, licence: 'MIT' });
@@ -32,12 +33,14 @@ const SCHEMA = SM.makeSchema(PHONE);
 const canvas = document.getElementById('view');
 const S = SM.createSim(PHONE ? 80 : 160);
 const R = makeRenderer((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
+// a phone gets a coarser grid, fewer motes and fewer pressure iterations
+S.fluid = createFluid(SM.W, SM.H, PHONE ? 64 : 96, PHONE ? { iters: 8, motes: 200, budget: 3 } : { iters: 12, motes: 420, budget: 4 });
 let kit, P, veil = 1, aim = null;
 
 function rebuild() { SM.buildScene(S, kit.state, SM.sceneRng(kit.seed)); veil = 1; for (let k = 0; k < 2; k++) SM.fire(S); }
 
 function draw(ctx, v) {
-  R.frame(ctx, v, kit.state, S, { cw: P.w, ch: P.h, veil, aim, lut: kit.state.colorBy === 'palette' ? null : P.lut(kit.state.cmap) });
+  R.frame(ctx, v, kit.state, S, { cw: P.w, ch: P.h, veil, aim, lut: kit.state.colorBy === 'palette' ? null : P.lut(kit.state.cmap), fluidLut: kit.state.dye === 'speed' ? P.lut(kit.state.cmap) : null });
 }
 
 function bindPointer() {
@@ -68,9 +71,9 @@ function bindPointer() {
 }
 
 kit = mount({
-  schema: SCHEMA, title: 'Cannonball 2D', sub: 'Gravity and one explicit Euler step per frame', panelTitle: 'Scene', guard: SM.guard,
+  schema: SCHEMA, title: 'Cannonball 2D', sub: 'Cannonballs fired through a box of moving air', panelTitle: 'Scene', guard: SM.guard,
   footer: 'Upstream demo: Ten Minute Physics #01 by Matthias Müller (MIT). Cannons, pegs, many balls, look and GUI: davesgames.io.',
-  actions: { fire(n) { for (let k = 0; k < +n; k++) SM.fire(S); }, clear() { S.n = 0; S.head = 0; } },
+  actions: { fire(n) { for (let k = 0; k < +n; k++) SM.fire(S); }, clear() { S.n = 0; S.head = 0; S.fluid.reset(S.pegs); } },
 });
 kit.on('change', (out, st, why) => {
   if (why === 'scene' || why === 'group' || why === 'saver') return;

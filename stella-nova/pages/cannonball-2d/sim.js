@@ -17,7 +17,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 //
 //  OUR ADDITIONS (davesgames.io, not upstream): many balls fired from a
 //  cannon, restitution, drag, wind, a ceiling, pegs (scatter, Galton board,
-//  ring), ball-ball collisions, the schema and random rules for the sim
+//  ring), ball-ball collisions, the coupling to the air (fluid.js), the schema and random rules for the sim
 //  kit, and a stability guard. No DOM: main.js and tests.mjs share it.
 //
 //  World: a box W x H metres, y up, floor at y = 0.
@@ -61,6 +61,13 @@ export function makeSchema(PHONE) {
       { key: 'rVar', type: 'range', label: 'Size spread', min: 0, max: 0.8, step: 0.01, value: 0, random: { min: 0, max: 0.6 } },
       { key: 'collide', type: 'toggle', label: 'Balls collide', value: false, random: { p: 0.6 } },
     ] },
+    { id: 'air', label: 'Fluid', hint: 'The balls push the air in the box, and the air drags the balls.', controls: [
+      { key: 'fluid', type: 'toggle', label: 'Fluid', value: true, random: false },
+      { key: 'dye', type: 'choice', label: 'Fluid look', value: 'smoke', options: [{ id: 'smoke', label: 'Smoke' }, { id: 'vortex', label: 'Vortices' }, { id: 'speed', label: 'Speed' }], random: { weights: { smoke: 3, vortex: 2, speed: 1 } } },
+      { key: 'stir', type: 'range', label: 'Fluid drag on balls', min: 0, max: 2, step: 0.05, value: 0.25, random: { min: 0.05, max: 0.6 } },
+      { key: 'visc', type: 'range', label: 'Viscosity', min: 0, max: 0.2, step: 0.005, value: 0, unit: 'm²/s', random: { min: 0, max: 0.04 } },
+      { key: 'buoy', type: 'range', label: 'Buoyancy', min: 0, max: 0.8, step: 0.01, value: 0, random: false },
+    ] },
     { id: 'look', label: 'Look', controls: [
       { key: 'colorBy', type: 'choice', label: 'Colour by', value: 'palette', seg: false, options: [{ id: 'palette', label: 'Palette' }, { id: 'speed', label: 'Speed' }, { id: 'height', label: 'Height' }, { id: 'energy', label: 'Energy' }], random: { weights: { palette: 3, speed: 2, height: 1, energy: 1 } } },
       { key: 'cmap', type: 'cmap', label: 'Colour map', value: 'plasma' },
@@ -99,13 +106,15 @@ export function createSim(cap = 160) {
     cap, n: 0, head: 0, x: new Float64Array(cap), y: new Float64Array(cap), vx: new Float64Array(cap), vy: new Float64Array(cap),
     r: new Float64Array(cap), c: new Uint8Array(cap), age: new Float64Array(cap),
     tx: null, ty: null, tlen: 0, tN: 0,
-    pegs: [], cannons: [], bins: [], binH: 0, t: 0, fireAcc: 0, shots: 0, P: {}, grab: -1, rng: K.rng(1), bumps: 0,
+    pegs: [], fluid: null, cannons: [], bins: [], binH: 0, t: 0, fireAcc: 0, shots: 0, P: {}, grab: -1, rng: K.rng(1), bumps: 0,
   };
 }
 
 export function applyParams(S, st) {
   Object.assign(S.P, { g: st.g, wind: st.wind, drag: st.drag, e: st.e, mu: st.mu, ceiling: st.ceiling, kick: st.kick, collide: st.collide,
-    r: st.r, rVar: st.rVar, angle: st.angle, speed: st.speed, spread: st.spread, rate: st.rate, sub: st.sub, trail: st.trail });
+    r: st.r, rVar: st.rVar, angle: st.angle, speed: st.speed, spread: st.spread, rate: st.rate, sub: st.sub, trail: st.trail,
+    fluid: st.fluid, stir: st.stir, buoy: st.buoy });
+  if (S.fluid) S.fluid.visc = st.visc;
   const tl = Math.max(2, st.trail | 0);
   if (S.tlen !== tl || !S.tx) { S.tlen = tl; S.tx = new Float32Array(S.cap * tl).fill(NaN); S.ty = new Float32Array(S.cap * tl).fill(NaN); S.tN = 0; }
 }
@@ -138,6 +147,7 @@ export function buildScene(S, st, r) {
   S.keep = Math.min(S.cap, st.count | 0);
   if (S.tx) { S.tx.fill(NaN); S.ty.fill(NaN); S.tN = 0; }
   S.pegs = makePegs(st, r);
+  if (S.fluid) S.fluid.reset(S.pegs);
   S.cannons = [];
   S.bins = [];
   if (st.pegs === 'galton') {
@@ -172,7 +182,9 @@ export function fire(S, which) {
     const a = (P.angle + (r() - 0.5) * 2 * P.spread) * Math.PI / 180;
     const v = P.speed * (0.94 + 0.12 * r());
     const rad = Math.max(0.05, P.r * (1 + (r() - 0.5) * 2 * P.rVar));
-    addBall(S, c.x + c.dir * 0.6 * Math.cos(a), c.y + 0.6 * Math.sin(a), c.dir * v * Math.cos(a), v * Math.sin(a), rad);
+    const mx = c.x + c.dir * 0.6 * Math.cos(a), my = c.y + 0.6 * Math.sin(a);
+    addBall(S, mx, my, c.dir * v * Math.cos(a), v * Math.sin(a), rad);
+    if (S.fluid && P.fluid) S.fluid.blast(mx, my, c.dir * Math.cos(a), Math.sin(a), v);
     c.recoil = 1;
   }
 }
@@ -267,6 +279,7 @@ export function step(S, h) {
     for (let i = 0; i < S.n; i++) ballStep(S, i, dt);
     if (P.collide) { forPairs(S, resolvePair); for (let i = 0; i < S.n; i++) clampBox(S, i); }
   }
+  if (S.fluid && P.fluid) { S.fluid.couple(S, h); S.fluid.step(h); }
   // a speed cap (a safety net only; random scenes stay far below it)
   for (let i = 0; i < S.n; i++) { const v2 = S.vx[i] * S.vx[i] + S.vy[i] * S.vy[i]; if (v2 > 3600) { const v = Math.sqrt(v2); S.vx[i] *= 60 / v; S.vy[i] *= 60 / v; } S.age[i] += h; }
   for (const c of S.cannons) c.recoil = Math.max(0, c.recoil - h * 4);
