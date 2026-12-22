@@ -108,7 +108,7 @@ function segmentParts(B, seg, frame) {
     const g = new THREE.ExtrudeGeometry(sh, { depth: w1 - w0, bevelEnabled: false }); g.translate(0, 0, w0); g.applyMatrix4(basis); return g;
   };
   const phis = KEYS.map(k => k.phi).sort((a, b) => a - b), gap = 1.3 / L, end = 84 * D;
-  const geos = [sector(L - 12, L - 8.6, -end, end, H - 8, H - 3)];
+  const geos = [sector(L + 3.8, L + 7.2, -end, end, H - 8, H - 3)];   // the outer rail: the heel arms swing on the inner side
   const edges = [-end, ...phis.flatMap(p => [p - gap, p + gap]), end];
   for (let i = 0; i < edges.length; i += 2) geos.push(sector(L - 8.8, L + 4, edges[i], edges[i + 1], H - 6, H + 3));
   B.add(seg, B.merged(geos), cast, 'segment');
@@ -117,7 +117,8 @@ function segmentParts(B, seg, frame) {
     return B.add(parent, g, m, part);
   };
   arc(seg, L, H, 0.55, end, wire, 'segment');
-  arc(frame, L, H - GEO.LINK, 0.8, 85 * D, wire, 'crank');
+  const cranks = GEO.TIER_LINK.map(d => H - GEO.LINK - d);         // one sublever wire per tier
+  cranks.forEach((w, i) => arc(frame, L, w, 0.8, (85 - 3 * i) * D, wire, 'crank'));
   // the pad that the bars rest on: a felt arc for the 75 degree bars, a tongue for the lower-stepped ones
   const l = 58, spot = th => [L - l * Math.cos(th), H + l * Math.sin(th)];
   const [r0, w0] = spot(GEO.TH_REST[0]), [r1, w1] = spot(GEO.TH_REST[1]);
@@ -133,9 +134,10 @@ function segmentParts(B, seg, frame) {
     B.cyl(seg, 3, 5, B.mat('brass'), 'segment', lug.x, lug.y, lug.z, 'x');
     setRod(B.rod(frame, 2.4, cast, 'segment'), V(sx * 162, -46, -24), V(sx * 130, -10, -12));
     B.box(frame, 5, 26, 9, cast, 'segment', sx * 130, -10, -12);
-    // the posts that hold the sublever wire
-    const c = VA(at(L, H - GEO.LINK, sx * 85 * D));
-    setRod(B.rod(frame, 2.4, cast, 'crank'), c, V(c.x + sx * 4, -196, c.z - 6));
+    // the post that holds the upper sublever wire, and a strut from it to the lower wire
+    const [c, c2] = cranks.map((w, i) => VA(at(L, w, sx * (85 - 3 * i) * D)));
+    setRod(B.rod(frame, 2.4, cast, 'crank'), c, V(c.x + sx * 4, -196, c.z + 10));
+    setRod(B.rod(frame, 1.7, cast, 'crank'), c2, c);
   }
 }
 
@@ -147,7 +149,7 @@ function typebarGeo(B, k) {
   const p = bar.attributes.position;
   for (let i = 0; i < p.count; i++) { const f = p.getX(i) / L; p.setZ(i, p.getZ(i) * (1.6 - 0.7 * f)); p.setY(i, p.getY(i) * (1 - 0.3 * f)); }
   bar.computeVertexNormals();
-  const heel = new THREE.BoxGeometry(H, 2.4, 1.3); heel.translate(H / 2, 0, 0); heel.rotateZ(Math.atan2(-Math.sin(G), -Math.cos(G)));
+  const heel = new THREE.BoxGeometry(H, 2.4, 1.85); heel.translate(H / 2, 0, 0); heel.rotateZ(Math.atan2(-Math.sin(G), -Math.cos(G)));
   const hub = new THREE.CylinderGeometry(2.2, 2.2, 2.1, 14); hub.rotateX(Math.PI / 2);
   // the type head stands upright at the strike whatever the basket angle
   const turn = g => { g.rotateY(k.phi); g.translate(L, 0, 0); return g; };

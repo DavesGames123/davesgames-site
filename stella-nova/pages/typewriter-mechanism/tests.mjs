@@ -42,7 +42,7 @@ ok(KEYS.every(k => typeof k.lo === 'string' && k.lo.length === 1 && k.hi.length 
 ok(KEYS.every(k => k.hi !== k.lo), 'upper differs from lower');
 const phis = KEYS.slice().sort((a, b) => a.idx - b.idx).map(k => k.phi);
 ok(phis.every((p, i) => i === 0 || p > phis[i - 1]), 'typebars fan out in order across the basket');
-ok(Math.abs(phis[0] + phis[42]) < 1e-9 && phis[42] > 1.3, 'basket spans about 160 degrees, symmetric');
+ok(Math.abs(phis[0] + phis[42]) < 1e-9 && phis[42] > 1.3, 'basket spans about 150 degrees, symmetric');
 for (const c of ['KeyA', 'Digit1', 'Semicolon', 'Quote', 'Slash', 'Comma', 'Period', 'Minus', 'Equal']) ok(!!KEY_BY_CODE[c], 'mapped ' + c);
 for (const c of ['Space', 'ShiftLeft', 'ShiftRight', 'Backspace', 'Enter']) ok(!!EXTRA[c], 'extra key ' + c);
 // shift gives the upper character
@@ -71,7 +71,7 @@ eq(KIND('KeyA'), 'char', 'kind char'); eq(KIND('Space'), 'space', 'kind space');
       let prev = -1e9;
       for (let i = 0; i <= 40; i++) {
         const p = i / 40, J = solveLinkage(k, p, shift);
-        link = Math.max(link, Math.abs(dist(J.heel, J.pin2) - GEO.LINK));
+        link = Math.max(link, Math.abs(dist(J.heel, J.pin2) - K.link));
         rod = Math.max(rod, Math.abs(dist(J.pin1, J.att) - K.rodLen));
         crankArm = Math.max(crankArm, Math.abs(dist(J.crank, J.pin1) - K.a1), Math.abs(dist(J.crank, J.pin2) - GEO.HEEL), Math.abs(dist(J.pivot, J.heel) - GEO.HEEL));
         offPlane = Math.max(offPlane, Math.abs(dot(sub(J.pin1, K.C), K.B.q)));
@@ -224,6 +224,27 @@ eq(KIND('KeyA'), 'char', 'kind char'); eq(KIND('Space'), 'space', 'kind space');
   tap(m, 'Backspace'); eq(m.col, MAXCOL - 1, 'backspace works at the margin');
   tap(m, 'Enter', 0.1); run(m, 1.2);
   tap(m, 'KeyM', 0.2); eq(m.col, 1, 'after the return the machine types again');
+}
+
+// ── clearance: no heel link or pull rod of one train comes near another train's,
+//    at rest and with either of the two keys at any point of its stroke
+{
+  const { sub, dot } = vec, cl = x => x < 0 ? 0 : x > 1 ? 1 : x;
+  const segDist = (p1, q1, p2, q2) => {
+    const d1 = sub(q1, p1), d2 = sub(q2, p2), r = sub(p1, p2), a = dot(d1, d1), e = dot(d2, d2), f = dot(d2, r), c = dot(d1, r), b = dot(d1, d2), den = a * e - b * b;
+    let s = den > 1e-9 ? cl((b * f - c * e) / den) : 0, t = (b * s + f) / e;
+    if (t < 0) { t = 0; s = cl(-c / a); } else if (t > 1) { t = 1; s = cl((b - c) / a); }
+    return Math.hypot(r[0] + d1[0] * s - d2[0] * t, r[1] + d1[1] * s - d2[1] * t, r[2] + d1[2] * s - d2[2] * t);
+  };
+  const pose = KEYS.map(k => Array.from({ length: 21 }, (_, i) => { const J = solveLinkage(k, i / 20); return [[J.heel, J.pin2], [J.pin1, J.att]]; }));
+  let min = 99, who = '';
+  for (let i = 0; i < KEYS.length; i++) for (let j = i + 1; j < KEYS.length; j++) for (let p = 0; p < 21; p++)
+    for (const [A, B] of [[pose[i][p], pose[j][0]], [pose[i][0], pose[j][p]]]) for (const a of A) for (const b of B) {
+      const d = segDist(a[0], a[1], b[0], b[1]);
+      if (d < min) { min = d; who = KEYS[i].code + '/' + KEYS[j].code; }
+    }
+  ok(min >= 1.8, `every key train keeps its own lane: nearest rods ${min.toFixed(3)} mm between centres (${who})`);
+  console.log(`clearance: ${min.toFixed(3)} mm (${who})`);
 }
 
 // ── jam rule

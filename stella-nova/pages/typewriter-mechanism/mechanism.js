@@ -25,6 +25,9 @@
 //    arm drives, through a link, a sublever (bell crank) of the same arm
 //    length. The other sublever arm pulls a rod down to the key lever. The
 //    sublever angle and the lever angle are solved from the fixed lengths.
+//    The heel arm points in toward the basket axis, so every heel link is
+//    inside all the pull rods. Alternate trains (even, odd bar) are staggered:
+//    TIER_LINK and TIER_ATT keep neighbouring rods apart.
 //
 //  GREP MAP
 //    export const KEYS ............ the 43 character keys
@@ -62,14 +65,15 @@ export const ROW_Z = [122, 141, 160, 179];       // key button z per row (front 
 export const ROW_Y = [-100, -110, -120, -130];   // key top height per row (back row highest)
 export const SPACE_Z = 200;
 
-// the typebars sit in the basket in order of the key x position, left to right
+// the typebars sit in the basket in order of the key x position, left to right.
+// The half angle is 75 deg: beyond 75.6 an end heel link enters the platen.
 export const KEYS = [];
 ROWS.forEach((R, r) => R.codes.forEach((code, c) => {
   KEYS.push({ code, lo: R.lo[c], hi: R.hi[c], row: r, x: (c + R.off - 5.5) * KEY_PITCH, y: ROW_Y[r], z: ROW_Z[r], idx: 0, phi: 0 });
 }));
 {
   const order = KEYS.slice().sort((a, b) => a.x - b.x || a.row - b.row);
-  order.forEach((k, i) => { k.idx = i; k.phi = (-80 + 160 * i / (order.length - 1)) * Math.PI / 180; });
+  order.forEach((k, i) => { k.idx = i; k.phi = (-75 + 150 * i / (order.length - 1)) * Math.PI / 180; });
 }
 export const KEY_BY_CODE = Object.fromEntries(KEYS.map(k => [k.code, k]));
 export const NBARS = KEYS.length;
@@ -121,14 +125,16 @@ export const GEO = {
   CAP: 4.5,                   // upper-case face above the lower-case face on the slug
   SHIFT: 4.5,                 // the segment drops this far when shifted (= CAP)
   HEEL: 13,                   // heel arm, and the matching sublever arm
-  GAM: 40 * D,                // heel arm angle: GAM - bar angle
+  GAM: 220 * D,               // heel arm angle: GAM - bar angle (the arm points in, toward the basket axis)
   LINK: 36,                   // heel link length (= pivot to sublever pivot)
   PLATEN_R: 24,               // rubber radius; the print point is PAPER_T outside it
   PAPER_T: 0.6,
   KEY_DIP: 13,                // every character key drops this far
   LEVER_Y: -172, FUL_Z: -150, // key lever height at rest, fulcrum rod
-  LANE: 0.4,                    // lever lane: 0 = under the sublever, 1 = straight back from the key
-  ATT_Z: -55,                 // z where the sublever rod meets the lever
+  LANE: 0,                      // lever lane: 0 = under the sublever, 1 = straight back from the key
+  ATT_Z: -60,                 // z where the sublever rod meets the lever
+  TIER_ATT: [0, -20],         // alternate levers: the rod meets them this much further back (even, odd bar)
+  TIER_LINK: [0, 6],          // alternate sublevers: this much deeper, so the heel link is this much longer
   UNI_Z: -80,                 // universal bar under the levers
 };
 const PR = GEO.PLATEN_R + GEO.PAPER_T;
@@ -167,13 +173,14 @@ const LINKS = new Map();
 export function linkFor(k) {
   let K = LINKS.get(k.code);
   if (K) return K;
-  const B = planeBasis(k.phi), { L, H0, LINK, HEEL, GAM } = GEO;
+  const B = planeBasis(k.phi), { L, H0, HEEL, GAM } = GEO;
+  const LINK = GEO.LINK + GEO.TIER_LINK[k.idx % 2], attZ = GEO.ATT_Z + GEO.TIER_ATT[k.idx % 2];
   const rest = restAngle(k), beta0 = GAM - rest, beta1 = GAM;
   const C = B.at(L, H0 - LINK);
   // the key arm points so that its pin moves as nearly straight down as this plane allows
   const kap = Math.atan2(-AX[1], -DN[1] * Math.cos(k.phi));
   const alpha0 = kap - Math.PI / 2 - (beta1 - beta0) / 2;
-  const att = GEO.ATT_Z - GEO.FUL_Z, keyUp = k.y - GEO.LEVER_Y;
+  const att = attZ - GEO.FUL_Z, keyUp = k.y - GEO.LEVER_Y;
   const dmax = leverAngleForDip(GEO.KEY_DIP, keyUp, k.z);
   const pinAt = (a1, beta) => { const al = alpha0 + (beta - beta0); return add(C, mul(B.r, a1 * Math.cos(al)), mul(AX, a1 * Math.sin(al))); };
   // The lever runs in its own lane under its sublever, so that the rods do not
@@ -193,14 +200,14 @@ export function linkFor(k) {
     a1 = (lo + hi) / 2;
     if (pass < 2) lane = GEO.LANE * k.x + (1 - GEO.LANE) * pinAt(a1, (beta0 + beta1) / 2)[0];
   }
-  K = { k, B, C, lane, rest, beta0, a1, alpha0, rodLen: dist(attAt(0), pinAt(a1, beta0)), dmax, pinAt, attAt, angleAt };
+  K = { k, B, C, lane, link: LINK, attZ, rest, beta0, a1, alpha0, rodLen: dist(attAt(0), pinAt(a1, beta0)), dmax, pinAt, attAt, angleAt };
   LINKS.set(k.code, K);
   return K;
 }
 
 // every joint of one key's linkage at bar progress p (0 rest .. 1 strike) and shift (0..1)
 export function solveLinkage(k, p = 0, shift = 0) {
-  const K = linkFor(k), B = K.B, { L, H0, LINK, HEEL, GAM } = GEO;
+  const K = linkFor(k), B = K.B, LINK = K.link, { L, H0, HEEL, GAM } = GEO;
   const th = typebarAngle(p, K.rest), S = mul(DN, shift * GEO.SHIFT);
   const P = add(B.at(L, H0), S);
   const heel = add(P, mul(B.r, HEEL * Math.cos(GAM - th)), mul(AX, HEEL * Math.sin(GAM - th)));
