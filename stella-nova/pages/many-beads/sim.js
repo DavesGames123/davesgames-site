@@ -28,6 +28,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 //  "export function buildScene", "function collide", "export function step"
 // ============================================================================
 import * as K from '../../widgets/sim-kit/core.js';
+import { housePalette } from '../../widgets/sim-kit/house2d.js';
 
 export const W = 2.4, H = 2.0;
 const CX = W / 2, CY = H / 2, R0 = 0.82;
@@ -35,29 +36,30 @@ const CX = W / 2, CY = H / 2, R0 = 0.82;
 export function makeSchema(PHONE) {
   return { groups: [
     { id: 'beads', label: 'Beads', hint: 'Drag a bead along its wire. Tap the wire to add a bead.', controls: [
-      { key: 'rings', type: 'range', label: 'Wires', min: 1, max: 3, step: 1, value: 1, rebuild: true, random: { dist: 'int', min: 1, max: 3 } },
-      { key: 'count', type: 'range', label: 'Beads per wire', min: 2, max: PHONE ? 30 : 48, step: 1, value: 5, rebuild: true, random: { dist: 'int', min: 3, max: PHONE ? 20 : 32 } },
+      { key: 'rings', type: 'range', label: 'Wires', min: 1, max: 3, step: 1, value: 1, rebuild: true, random: false },
+      { key: 'count', type: 'range', label: 'Beads per wire', min: 2, max: PHONE ? 30 : 48, step: 1, value: 5, rebuild: true, random: { dist: 'int', min: 4, max: 10 } },
       { key: 'rMin', type: 'range', label: 'Smallest bead', min: 0.02, max: 0.12, step: 0.005, value: 0.05, unit: 'm', rebuild: true, random: { min: 0.03, max: 0.08 } },
       { key: 'rMax', type: 'range', label: 'Largest bead', min: 0.03, max: 0.2, step: 0.005, value: 0.15, unit: 'm', rebuild: true, random: { min: 0.06, max: 0.16 } },
       { key: 'massRule', type: 'choice', label: 'Mass', value: 'area', options: [{ id: 'area', label: 'By area (upstream)' }, { id: 'equal', label: 'Equal' }, { id: 'inverse', label: 'Small is heavy' }], rebuild: true, random: { weights: { area: 3, equal: 1, inverse: 1 } } },
       { key: 'start', type: 'choice', label: 'Start', value: 'upstream', seg: false, options: [{ id: 'upstream', label: 'Half circle (upstream)' }, { id: 'cradle', label: "Newton's cradle" }, { id: 'random', label: 'Random' }, { id: 'cluster', label: 'One cluster' }, { id: 'spin', label: 'Spinning' }], rebuild: true, random: { weights: { upstream: 2, cradle: 2, random: 3, cluster: 2, spin: 2 } } },
       { type: 'buttons', key: 'act', label: 'Do', action: 'act', items: [{ id: 'shake', label: 'Shake' }, { id: 'add', label: 'Add a bead' }, { id: 'kick', label: 'Kick one' }] },
     ] },
-    { id: 'physics', label: 'Physics', controls: [
+    { id: 'physics', label: 'Physics', open: false, controls: [
       { key: 'e', type: 'range', label: 'Restitution', min: 0, max: 1, step: 0.01, value: 1, random: { min: 0.6, max: 1 } },
       { key: 'friction', type: 'range', label: 'Wire friction', min: 0, max: 0.5, step: 0.005, value: 0, unit: '1/s', random: { min: 0, max: 0.06 } },
       { key: 'g', type: 'range', label: 'Gravity', min: 1, max: 25, step: 0.1, value: 10, unit: 'm/s²', random: { dist: 'normal', mean: 10, sd: 3, min: 4, max: 20 } },
       { key: 'tilt', type: 'range', label: 'Gravity tilt', min: -45, max: 45, step: 1, value: 0, unit: '°', random: { dist: 'normal', mean: 0, sd: 8, min: -30, max: 30 } },
       { key: 'turn', type: 'range', label: 'Turn gravity', min: -60, max: 60, step: 1, value: 0, unit: '°/s', random: { dist: 'normal', mean: 0, sd: 8, min: -30, max: 30 } },
     ] },
-    { id: 'look', label: 'Look', controls: [
-      { key: 'colorBy', type: 'choice', label: 'Colour by', value: 'palette', seg: false, options: [{ id: 'palette', label: 'Palette' }, { id: 'speed', label: 'Speed' }, { id: 'mass', label: 'Mass' }, { id: 'wire', label: 'Wire' }], random: { weights: { palette: 3, speed: 2, mass: 1, wire: 1 } } },
+    { id: 'look', label: 'Look', open: false, random: false, controls: [
+      { key: 'colorBy', type: 'choice', label: 'Colour by', value: 'palette', seg: false, options: [{ id: 'palette', label: 'Palette' }, { id: 'speed', label: 'Speed' }, { id: 'mass', label: 'Mass' }, { id: 'wire', label: 'Wire' }] },
       { key: 'cmap', type: 'cmap', label: 'Colour map', value: 'viridis' },
-      { key: 'trail', type: 'range', label: 'Trail', min: 0, max: 120, step: 1, value: 30, random: { min: 0, max: 90 } },
-      { key: 'flash', type: 'toggle', label: 'Flash on impact', value: true, random: { p: 0.75 } },
-      { key: 'glow', type: 'toggle', label: 'Glow', value: true, random: { p: 0.6 } },
+      { key: 'trail', type: 'range', label: 'Trail', min: 0, max: 120, step: 1, value: 60 },
+      { key: 'trailAll', type: 'toggle', label: 'Trail every bead', value: false },
+      { key: 'flash', type: 'toggle', label: 'Flash on impact', value: false },
+      { key: 'glow', type: 'toggle', label: 'Glow', value: false },
       K.themeControl('night'),
-      K.paletteControl('toybox', { random: { pick: ['toybox', 'neon', 'sunset', 'harbour', 'pastel'], rnd: 0.3 } }),
+      housePalette(),
     ] },
     { id: 'solver', label: 'Solver', open: false, random: false, controls: [
       { key: 'sub', type: 'range', label: 'Substeps per frame', min: 1, max: 200, step: 1, value: PHONE ? 50 : 100, phone: 50 },
@@ -65,6 +67,8 @@ export function makeSchema(PHONE) {
     ] },
   ] };
 }
+// The art direction: a new scene never draws these keys.
+export const LOOK_KEYS = ['colorBy', 'cmap', 'trail', 'trailAll', 'flash', 'glow', 'theme', 'palette'];
 export const REBUILD = new Set(['rings', 'count', 'rMin', 'rMax', 'massRule', 'start']);
 
 // The beads of one wire must fit on it with room to move.

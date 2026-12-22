@@ -14,7 +14,8 @@
 // ============================================================================
 import * as SM from './sim.js';
 import { mount, isPhone, core as K } from '../../widgets/sim-kit/ui.js';
-import { page2d, background, lutColor } from '../../widgets/sim-kit/page2d.js';
+import { page2d, lutColor } from '../../widgets/sim-kit/page2d.js';
+import * as H from '../../widgets/sim-kit/house2d.js';
 import { installSaver } from './saver.js';
 
 TMP.page({ n: '05', title: 'Many Beads', file: '05-manyBeads.html', video: 'qISgdDhdCro', year: 2021, licence: 'MIT' });
@@ -27,37 +28,38 @@ let kit, P, veil = 1;
 
 function rebuild() { SM.buildScene(S, kit.state, SM.sceneRng(kit.seed)); veil = 1; }
 
+// The house palette: the accent on the first bead (the trailed one), steel
+// for the rest. Other palettes colour by bead or by wire.
+const step24 = u => (4 + Math.round(20 * u)) / 24;
 function colorOf(b, lut, pal) {
   const st = kit.state;
-  if (st.colorBy === 'speed' && lut) return lutColor(lut, 0.15 + 0.85 * Math.min(1, Math.hypot(b.vx, b.vy) / 6));
-  if (st.colorBy === 'mass' && lut) { const ms = S.b.map(x => x.m), lo = Math.min(...ms), hi = Math.max(...ms); return lutColor(lut, 0.15 + 0.85 * (hi > lo ? (b.m - lo) / (hi - lo) : 0.5)); }
+  if (st.colorBy === 'speed' && lut) return lutColor(lut, step24(Math.min(1, Math.hypot(b.vx, b.vy) / 6)));
+  if (st.colorBy === 'mass' && lut) { let lo = Infinity, hi = -Infinity; for (const x of S.b) { lo = Math.min(lo, x.m); hi = Math.max(hi, x.m); } return lutColor(lut, step24(hi > lo ? (b.m - lo) / (hi - lo) : 0.5)); }
   if (st.colorBy === 'wire') return pal[b.w % pal.length];
+  if (st.palette === H.HOUSE) return pal[b.c === 0 ? 0 : 1];
   return pal[b.c % pal.length];
 }
 
 function draw(ctx, v) {
   const st = kit.state, t = K.themeById(st.theme), s = v.s, d = P.dpr;
-  background(ctx, t, P.w, P.h, null);
-  const pal = K.paletteColors(st.palette), lut = st.colorBy === 'palette' || st.colorBy === 'wire' ? null : P.lut(st.cmap);
-  for (const R of S.wires) for (const [wd, a] of [[9, 0.07], [3.5, 0.18], [1.4, 0.85]]) { ctx.strokeStyle = t.wall; ctx.globalAlpha = a; ctx.lineWidth = wd * d; ctx.beginPath(); ctx.arc(v.X(CX), v.Y(CY), R * s, 0, 7); ctx.stroke(); }
-  ctx.globalAlpha = 1;
-  // gravity arrow at the centre
-  const ga = st.tilt * Math.PI / 180 + S.gang, gl = 0.18 * s;
-  ctx.strokeStyle = t.dim; ctx.globalAlpha = 0.5; ctx.lineWidth = 2 * d; ctx.beginPath(); ctx.moveTo(v.X(CX), v.Y(CY)); ctx.lineTo(v.X(CX) + gl * Math.sin(ga), v.Y(CY) + gl * Math.cos(ga)); ctx.stroke(); ctx.globalAlpha = 1;
-  // trails
-  if (st.trail > 1) for (const b of S.b) {
-    const N = Math.min(b.tN, S.TL); if (N < 2) continue;
-    ctx.strokeStyle = colorOf(b, lut, pal); ctx.lineCap = 'round';
-    for (let k = 1; k < N; k++) { const j0 = (b.tN - N + k - 1) % S.TL, j1 = (b.tN - N + k) % S.TL; ctx.globalAlpha = 0.45 * k / N; ctx.lineWidth = Math.max(1, b.r * s * 1.2 * k / N); ctx.beginPath(); ctx.moveTo(v.X(b.tx[j0]), v.Y(b.ty[j0])); ctx.lineTo(v.X(b.tx[j1]), v.Y(b.ty[j1])); ctx.stroke(); }
+  H.backdrop(ctx, t, P.w, P.h, v);
+  const pal = H.houseColors(st.palette, t), lut = st.colorBy === 'palette' || st.colorBy === 'wire' ? null : P.lut(st.cmap);
+  for (const R of S.wires) H.ring(ctx, v.X(CX), v.Y(CY), R * s, t, Math.max(1.5 * d, s * 0.005));
+  // gravity arrow at the centre, only when gravity is tilted or turns
+  if (S.P.tilt || S.P.turn || S.gang) {
+    const ga = S.P.tilt + S.gang, gl = 0.18 * s, X = v.X(CX), Y = v.Y(CY);
+    ctx.strokeStyle = t.dim; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5 * d; ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(X + gl * Math.sin(ga), Y + gl * Math.cos(ga)); ctx.stroke(); ctx.globalAlpha = 1;
   }
-  ctx.globalAlpha = 1;
+  // trails: the first bead, or every bead
+  if (st.trail > 1) {
+    const n = st.trailAll ? S.b.length : Math.min(1, S.b.length), thin = Math.max(d, s * 0.0028);
+    for (let i = 0; i < n; i++) { const b = S.b[i]; H.trail(ctx, v, b.tx, b.ty, b.tN, S.TL, 1, 0, colorOf(b, lut, pal), thin); }
+  }
   for (const b of S.b) {
     const X = v.X(b.x), Y = v.Y(b.y), R = Math.max(2, b.r * s), col = colorOf(b, lut, pal);
-    if (st.glow) { const g = ctx.createRadialGradient(X, Y, 0, X, Y, R * 2.4); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 0.28; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y, R * 2.4, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-    if (st.flash && b.hit > 0) { ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.5 * b.hit; ctx.beginPath(); ctx.arc(X, Y, R * (1.2 + 0.6 * b.hit), 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-    const g = ctx.createRadialGradient(X - R * 0.35, Y - R * 0.4, R * 0.1, X, Y, R);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, col); g.addColorStop(1, col);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.fill();
+    if (st.glow) H.halo(ctx, X, Y, R, col);
+    if (st.flash && b.hit > 0) { ctx.fillStyle = t.ink; ctx.globalAlpha = 0.35 * b.hit; ctx.beginPath(); ctx.arc(X, Y, R * (1.2 + 0.6 * b.hit), 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+    H.ball(ctx, X, Y, R, col);
   }
   if (veil > 0) { ctx.fillStyle = t.bg; ctx.globalAlpha = veil; ctx.fillRect(0, 0, P.w, P.h); ctx.globalAlpha = 1; }
 }
@@ -85,7 +87,8 @@ kit.on('change', (out, st, why) => {
 });
 kit.on('scene', (seed, st, out, group) => { if (!group || Object.keys(out || {}).some(k => SM.REBUILD.has(k))) rebuild(); else SM.applyParams(S, kit.state); });
 kit.on('reset', rebuild);
-P = page2d({ canvas, kit, world: () => ({ w: SM.W, h: SM.H }), step: h => SM.step(S, h), draw: (ctx, v, dt) => { veil = Math.max(0, veil - dt / 0.45); draw(ctx, v); } });
+// a late frame runs at most 3 steps and drops the rest of its time
+P = page2d({ canvas, kit, maxSteps: 3, world: () => ({ w: SM.W, h: SM.H }), step: h => SM.step(S, h), draw: (ctx, v, dt) => { veil = Math.max(0, veil - dt / 0.45); draw(ctx, v); } });
 if (!kit.fromHash) kit.newScene(); else rebuild();
 bindPointer();
 addEventListener('pagehide', () => { kit.playing = false; });
