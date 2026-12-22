@@ -17,19 +17,35 @@
 //  The clock is machine time. main.js advances it by dt * speed, so slow
 //  motion only changes the speed and every ordering stays the same.
 //
+//  THE LINKAGE (rigid: no part changes length)
+//    All 43 bar planes contain one axis: the platen normal at the printing
+//    point (AX). At the strike every bar lies in the plane tangent to the
+//    platen, so every slug meets the paper flat. The bar pivots sit on a half
+//    circle of radius L in that plane (the segment). Behind each pivot a heel
+//    arm drives, through a link, a sublever (bell crank) of the same arm
+//    length. The other sublever arm pulls a rod down to the key lever. The
+//    sublever angle and the lever angle are solved from the fixed lengths.
+//
 //  GREP MAP
 //    export const KEYS ............ the 43 character keys
 //    export const GEO ............. linkage geometry numbers (mm, rad)
 //    export const T ............... stroke timing (s)
 //    export function typebarAngle . bar angle from progress p (0..1)
+//    export function linkFor ...... fixed data of one key's linkage
+//    export function solveLinkage . every joint position at p and shift
+//    export function slugFace ..... where a slug face is (world mm)
+//    export function shiftLink .... shift lever, rod and segment lug
+//    export const ESC ............. escapement rack and dog geometry
+//    export function rockAt ....... rocker state of one stroke
 //    export function strokeAt ..... lever / bar / ribbon values at a time
 //    export class Machine ......... press, release, step, snapshot, drain
 //    Machine.keyDown .............. new stroke, jam rule, block rule
 //    Machine.step ................. print, escapement, return, bell events
+//    Machine.snapshot ............. the values scene.js poses from
 //    export function keyFromEvent . event.code / event.key -> key code
 // ============================================================================
 
-export const PITCH = 3.2;       // one escapement step (mm), exaggerated
+export const PITCH = 3.2;       // one escapement step (mm)
 export const MAXCOL = 60;       // the right margin stop: columns 0..59 print
 export const BELL_COL = 54;     // the bell rings when the carriage reaches this column
 export const LINE = 8;          // line space (mm)
@@ -42,13 +58,14 @@ const ROWS = [
   { off: 1.25, lo: 'zxcvbnm,./',   hi: 'ZXCVBNM<>?',   codes: ['KeyZ','KeyX','KeyC','KeyV','KeyB','KeyN','KeyM','Comma','Period','Slash'] },
 ];
 export const KEY_PITCH = 19;
-export const ROW_Z = [228, 248, 268, 288];   // button z per row (front is +z)
-export const SPACE_Z = 312;
+export const ROW_Z = [122, 141, 160, 179];       // key button z per row (front is +z)
+export const ROW_Y = [-100, -110, -120, -130];   // key top height per row (back row highest)
+export const SPACE_Z = 200;
 
 // the typebars sit in the basket in order of the key x position, left to right
 export const KEYS = [];
 ROWS.forEach((R, r) => R.codes.forEach((code, c) => {
-  KEYS.push({ code, lo: R.lo[c], hi: R.hi[c], row: r, x: (c + R.off - 5.5) * KEY_PITCH, z: ROW_Z[r], idx: 0, phi: 0 });
+  KEYS.push({ code, lo: R.lo[c], hi: R.hi[c], row: r, x: (c + R.off - 5.5) * KEY_PITCH, y: ROW_Y[r], z: ROW_Z[r], idx: 0, phi: 0 });
 }));
 {
   const order = KEYS.slice().sort((a, b) => a.x - b.x || a.row - b.row);
@@ -59,11 +76,11 @@ export const NBARS = KEYS.length;
 
 // keys that are not character keys
 export const EXTRA = {
-  Space:      { code: 'Space',      kind: 'space', x: 2.4,   z: SPACE_Z, label: 'space' },
-  ShiftLeft:  { code: 'ShiftLeft',  kind: 'shift', x: -123, z: ROW_Z[3], label: 'shift' },
-  ShiftRight: { code: 'ShiftRight', kind: 'shift', x: 128,  z: ROW_Z[3], label: 'shift' },
-  Backspace:  { code: 'Backspace',  kind: 'back',  x: 136,  z: ROW_Z[0], label: 'back' },
-  Enter:      { code: 'Enter',      kind: 'enter', x: 144,  z: ROW_Z[2], label: 'return' },
+  Space:      { code: 'Space',      kind: 'space', x: 2.4,   y: -138, z: SPACE_Z, label: 'space' },
+  ShiftLeft:  { code: 'ShiftLeft',  kind: 'shift', x: -123, y: ROW_Y[3], z: ROW_Z[3], label: 'shift' },
+  ShiftRight: { code: 'ShiftRight', kind: 'shift', x: 128,  y: ROW_Y[3], z: ROW_Z[3], label: 'shift' },
+  Backspace:  { code: 'Backspace',  kind: 'back',  x: 136,  y: ROW_Y[0], z: ROW_Z[0], label: 'back' },
+  Enter:      { code: 'Enter',      kind: 'enter', x: 144,  y: ROW_Y[2], z: ROW_Z[2], label: 'return' },
 };
 export const KIND = code => KEY_BY_CODE[code] ? 'char' : EXTRA[code] ? EXTRA[code].kind : null;
 
@@ -92,30 +109,152 @@ export function keyFromEvent(e) {
 // keys whose default action would scroll the page, open quick find or go back
 export const PREVENT_DEFAULT = new Set(['Space', 'Backspace', 'Quote', 'Slash', 'Enter', 'Tab']);
 
-// ── linkage geometry (mm). The typebar plane of key i is a vertical plane
-//    through the printing point; u is the distance out along it, y is up.
+// ── linkage geometry (mm)
 const D = Math.PI / 180;
-const L = 165;                      // typebar length, pivot to slug tip
-const TH_F = 194 * D;               // bar angle at the platen
-const U_REST = 35;                  // slug tip distance from the axis at rest
+export const PSI = -15 * D;                             // the printing point is 15 deg below the platen axis
+export const AX = [0, Math.sin(PSI), Math.cos(PSI)];    // platen normal at the print point, out toward the typist
+export const DN = [0, -Math.cos(PSI), Math.sin(PSI)];   // down the tangent plane (at right angles to AX)
 export const GEO = {
-  L, TH_F,
-  PIV: [-L * Math.cos(TH_F), -L * Math.sin(TH_F)],             // typebar pivot (u, y): 160.1, 39.9
-  TH_R: 2 * Math.PI - Math.acos((U_REST - (-L * Math.cos(TH_F))) / L),   // bar angle at rest
-  HEEL: 11,                         // heel hook distance behind the pivot
-  CRANK: [160, -35],                // bell crank pivot (u, y)
-  A2: 22, A2_ANG: 110 * D,          // crank arm to the heel link
-  A1: 22, A1_ANG: 200 * D,          // crank arm to the key link
-  CRANK_SWING: 0, // set below
-  PRINT_Y: 0,
-  SEG_R: 160, SEG_Y: 40,
-  PLATEN_R: 28, PLATEN_Z: -11.9, PLATEN_Y: 25.8,   // platen axis; the printing point is (0, 0, 0)
-  LEVER_PIV: [-70, 200],            // key lever pivot (y, z)
-  LEVER_TRAVEL: 12,                 // key button travel (mm)
-  SHIFT_DY: 10,                     // the segment rises this far when shifted
+  L: 110,                     // typebar: pivot to slug, and the segment radius
+  H0: 4.5,                    // bar centre line stands this far off the paper at the strike
+  TH_REST: [75 * D, 68 * D],  // bar angle from the strike position at rest (even, odd bar: a stepped rest)
+  CAP: 4.5,                   // upper-case face above the lower-case face on the slug
+  SHIFT: 4.5,                 // the segment drops this far when shifted (= CAP)
+  HEEL: 13,                   // heel arm, and the matching sublever arm
+  GAM: 40 * D,                // heel arm angle: GAM - bar angle
+  LINK: 36,                   // heel link length (= pivot to sublever pivot)
+  PLATEN_R: 24,               // rubber radius; the print point is PAPER_T outside it
+  PAPER_T: 0.6,
+  KEY_DIP: 13,                // every character key drops this far
+  LEVER_Y: -172, FUL_Z: -150, // key lever height at rest, fulcrum rod
+  LANE: 0.4,                    // lever lane: 0 = under the sublever, 1 = straight back from the key
+  ATT_Z: -55,                 // z where the sublever rod meets the lever
+  UNI_Z: -80,                 // universal bar under the levers
 };
-GEO.CRANK_SWING = GEO.TH_R - GEO.TH_F;   // crank turns by 0.5 of the bar swing, see tune notes in scene.js
-export const typebarAngle = p => GEO.TH_R + (GEO.TH_F - GEO.TH_R) * p;
+const PR = GEO.PLATEN_R + GEO.PAPER_T;
+export const PLATEN_AXIS = [0, -PR * AX[1], -PR * AX[2]];   // [x, y, z] of the platen axis
+
+const add = (...v) => v.reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
+const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+export const vec = { add, mul, sub, dot };
+
+// solve a cos(x) + b sin(x) = c, the root nearest to guess
+function solveTrig(a, b, c, guess) {
+  const r = Math.hypot(a, b), base = Math.atan2(b, a), d = Math.acos(Math.max(-1, Math.min(1, c / r)));
+  const wrap = x => guess + Math.atan2(Math.sin(x - guess), Math.cos(x - guess));
+  const u = wrap(base + d), v = wrap(base - d);
+  return Math.abs(u - guess) < Math.abs(v - guess) ? u : v;
+}
+
+export const typebarAngle = (p, rest = GEO.TH_REST[0]) => rest * (1 - p);
+export const restAngle = k => GEO.TH_REST[k.idx % 2];
+
+// the point at (r: out from the axis, w: along AX, q: sideways) in the bar plane at phi
+export function planeBasis(phi) {
+  const s = Math.sin(phi), c = Math.cos(phi);
+  const r = add([s, 0, 0], mul(DN, c)), q = add([c, 0, 0], mul(DN, -s));
+  return { r, w: AX, q, at: (u, w, t = 0) => add(mul(r, u), mul(AX, w), mul(q, t)) };
+}
+export const leverY = (delta, z, y = 0) => [GEO.LEVER_Y + y * Math.cos(delta) - (z - GEO.FUL_Z) * Math.sin(delta),
+  GEO.FUL_Z + y * Math.sin(delta) + (z - GEO.FUL_Z) * Math.cos(delta)];   // [y, z] of a lever point
+// lever angle (positive = front goes down) that drops the lever surface at (y above the lever, z) by dip
+export const leverAngleForDip = (dip, y, z) => { const dz = z - GEO.FUL_Z; return solveTrig(y, -dz, y - dip, 0); };
+
+const LINKS = new Map();
+export function linkFor(k) {
+  let K = LINKS.get(k.code);
+  if (K) return K;
+  const B = planeBasis(k.phi), { L, H0, LINK, HEEL, GAM } = GEO;
+  const rest = restAngle(k), beta0 = GAM - rest, beta1 = GAM;
+  const C = B.at(L, H0 - LINK);
+  // the key arm points so that its pin moves as nearly straight down as this plane allows
+  const kap = Math.atan2(-AX[1], -DN[1] * Math.cos(k.phi));
+  const alpha0 = kap - Math.PI / 2 - (beta1 - beta0) / 2;
+  const att = GEO.ATT_Z - GEO.FUL_Z, keyUp = k.y - GEO.LEVER_Y;
+  const dmax = leverAngleForDip(GEO.KEY_DIP, keyUp, k.z);
+  const pinAt = (a1, beta) => { const al = alpha0 + (beta - beta0); return add(C, mul(B.r, a1 * Math.cos(al)), mul(AX, a1 * Math.sin(al))); };
+  // The lever runs in its own lane under its sublever, so that the rods do not
+  // cross. A bent stem at the front takes the lane to the key.
+  let lane = C[0], a1 = 6, attAt, angleAt;
+  for (let pass = 0; pass < 3; pass++) {
+    const F = [lane, GEO.LEVER_Y, GEO.FUL_Z];
+    attAt = d => [F[0], GEO.LEVER_Y - att * Math.sin(d), GEO.FUL_Z + att * Math.cos(d)];
+    angleAt = (pin, len) => { const E = sub(F, pin); return solveTrig(E[2] * att, -E[1] * att, (len * len - dot(E, E) - att * att) / 2, 0); };
+    // the key arm length that gives every key the same dip
+    let lo = 1, hi = 40;
+    for (let i = 0; i < 50; i++) {
+      a1 = (lo + hi) / 2;
+      const len = dist(attAt(0), pinAt(a1, beta0)), d = angleAt(pinAt(a1, beta1), len);
+      if (d > dmax) hi = a1; else lo = a1;
+    }
+    a1 = (lo + hi) / 2;
+    if (pass < 2) lane = GEO.LANE * k.x + (1 - GEO.LANE) * pinAt(a1, (beta0 + beta1) / 2)[0];
+  }
+  K = { k, B, C, lane, rest, beta0, a1, alpha0, rodLen: dist(attAt(0), pinAt(a1, beta0)), dmax, pinAt, attAt, angleAt };
+  LINKS.set(k.code, K);
+  return K;
+}
+
+// every joint of one key's linkage at bar progress p (0 rest .. 1 strike) and shift (0..1)
+export function solveLinkage(k, p = 0, shift = 0) {
+  const K = linkFor(k), B = K.B, { L, H0, LINK, HEEL, GAM } = GEO;
+  const th = typebarAngle(p, K.rest), S = mul(DN, shift * GEO.SHIFT);
+  const P = add(B.at(L, H0), S);
+  const heel = add(P, mul(B.r, HEEL * Math.cos(GAM - th)), mul(AX, HEEL * Math.sin(GAM - th)));
+  const E = sub(K.C, heel);
+  const beta = solveTrig(dot(E, B.r), dot(E, AX), (LINK * LINK - dot(E, E) - HEEL * HEEL) / (2 * HEEL), GAM - th);
+  const pin2 = add(K.C, mul(B.r, HEEL * Math.cos(beta)), mul(AX, HEEL * Math.sin(beta)));
+  const pin1 = K.pinAt(K.a1, beta);
+  const delta = K.angleAt(pin1, K.rodLen);
+  return { th, beta, pivot: P, heel, pin2, pin1, crank: K.C, delta, att: K.attAt(delta) };
+}
+
+// world position of a slug face: upper false = lower-case, true = the face CAP above it
+export function slugFace(k, p, shift = 0, upper = false) {
+  const B = planeBasis(k.phi), { L, H0, CAP } = GEO, th = typebarAngle(p, restAngle(k));
+  const c = Math.cos(th), s = Math.sin(th);
+  const eL = add(mul(B.r, -c), mul(AX, s)), eN = add(mul(B.r, -s), mul(AX, -c));
+  let q = add(B.at(L, H0), mul(DN, shift * GEO.SHIFT), mul(eL, L), mul(eN, H0));
+  if (upper) q = add(q, mul(eL, CAP * Math.cos(k.phi)), mul(B.q, CAP * Math.sin(k.phi)));
+  return q;
+}
+
+// ── shift: each shift key lever is joined to the segment by a rod of fixed
+//    length, so the lever angle follows the segment height
+export const SHIFT_LUG = { ShiftLeft: -1, ShiftRight: 1 };
+const SHIFTS = new Map();
+export function shiftLink(code) {
+  let K = SHIFTS.get(code);
+  if (K) return K;
+  const e = EXTRA[code], side = SHIFT_LUG[code];
+  const lug0 = [side * 122, -8, 2];                     // the lug on the end of the segment
+  const lugAt = s => add(lug0, mul(DN, s * GEO.SHIFT));
+  const dmax = leverAngleForDip(GEO.KEY_DIP, e.y - GEO.LEVER_Y, e.z);
+  const F = [e.x, GEO.LEVER_Y, GEO.FUL_Z];
+  const attAt = (att, d) => [F[0], F[1] - att * Math.sin(d), F[2] + att * Math.cos(d)];
+  const angleAt = (att, s, len) => { const E = sub(F, lugAt(s)); return solveTrig(E[2] * att, -E[1] * att, (len * len - dot(E, E) - att * att) / 2, 0); };
+  let lo = 40, hi = 260;
+  for (let i = 0; i < 50; i++) { const att = (lo + hi) / 2, len = dist(attAt(att, 0), lug0); if (angleAt(att, 1, len) > dmax) lo = att; else hi = att; }
+  const att = (lo + hi) / 2, len = dist(attAt(att, 0), lug0);
+  K = { att, len, solve: s => { const delta = angleAt(att, s, len); return { delta, lug: lugAt(s), att: attAt(att, delta) }; } };
+  SHIFTS.set(code, K);
+  return K;
+}
+
+// ── escapement: the rack hangs from the carriage, two dogs rock on the frame.
+//    Dog A stops a tooth on whole columns, dog B on half columns. Rack tooth n
+//    is at world x = (n - carriage columns) * PITCH.
+export const ESC = { TOOTH_W: 0.8, DOG_W: 0.6 };
+ESC.A_X = -(ESC.TOOTH_W + ESC.DOG_W) / 2;
+ESC.B_X = ESC.A_X + 2.5 * PITCH;
+// rocker state of a stroke s seconds old: 0 = dog A in the rack, 1 = dog B in the rack
+export function rockAt(kind, s) {
+  const W = kind === 'space' ? [0.025, 0.04, 0.078, 0.09] : [0.070, 0.085, 0.118, 0.130];
+  return smooth((s - W[0]) / (W[1] - W[0])) * (1 - smooth((s - W[2]) / (W[3] - W[2])));
+}
 
 // carriage x (mm) for a column position; the print point stays at world x = 0
 export const X0 = 95.2;
@@ -326,7 +465,6 @@ export class Machine {
     let uni = 0;
     for (const s of strokes) uni = Math.max(uni, s.lev);
     const cpos = this.pos(mt);
-    const f = cpos - Math.floor(cpos + 1e-9);
     let ret = 0, leverSwing = 0;
     for (const r of this.returns) {
       if (mt < r.tc0) leverSwing = Math.max(leverSwing, smooth((mt - r.t0) / T.RET_LEVER));
@@ -334,15 +472,18 @@ export class Machine {
       else leverSwing = Math.max(leverSwing, 1 - smooth((mt - r.tc1) / T.RET_TAIL));
       if (mt >= r.t0 && mt < r.tc1) ret = 1;
     }
-    // escapement: dog A holds on whole columns, dog B on half columns
-    const near = (x, c, w) => 1 - smooth((Math.abs(x - c) - w) / w);
-    const fr = ((f % 1) + 1) % 1;
-    let eA = Math.max(near(fr, 0, 0.04), near(fr, 1, 0.04)), eB = near(fr, 0.5, 0.04);
-    if (ret) { eA = 0; eB = 0; }
+    // escapement: the universal bar trips the rocker at the end of a stroke
+    let rock = 0, release = ret;
+    for (const st of this.strokes) {
+      const s = mt - st.t0;
+      if (st.state !== 'run') continue;
+      if (st.kind === 'char' || st.kind === 'space') rock = Math.max(rock, rockAt(st.kind, s));
+      if (st.kind === 'back') release = Math.max(release, smooth((s - 0.025) / 0.012) * (1 - smooth((s - 0.125) / 0.02)));
+    }
     // bell hammer: damped swing after the last bell
     return {
       mt, cpos, carriageX: carriageX(cpos), shift: this.shiftPos, shifted: this.isShifted(), latch: this.latch,
-      strokes, uni, eA, eB, feed: this.feedPos(mt), leverSwing, returning: !!ret,
+      strokes, uni, rock, release, feed: this.feedPos(mt), leverSwing, returning: !!ret,
       jammed: this.strokes.some(s => s.state === 'jam'), col: this.col, line: this.line,
     };
   }

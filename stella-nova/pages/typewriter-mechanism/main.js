@@ -18,7 +18,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createBuild } from './kit.js';
-import { build, COL } from './scene.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { build } from './scene.js';
 import './saver.js';   // sets window.snSaver; it reads window.twApp below
 import { Machine, keyFromEvent, PREVENT_DEFAULT, EXTRA, KEY_BY_CODE, BELL_COL, MAXCOL, T } from './mechanism.js';
 
@@ -26,16 +27,25 @@ const $ = id => document.getElementById(id);
 const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+// phones: no shadow map and a lower pixel ratio
+const coarse = matchMedia('(pointer:coarse)').matches;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = !coarse; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.add(new THREE.HemisphereLight(0xdde6ff, 0x2a2018, 1.1));
-const key = new THREE.DirectionalLight(0xfff3e0, 2.2); key.position.set(200, 500, 500); scene.add(key);
-const fill = new THREE.DirectionalLight(0x8fb0ff, 0.9); fill.position.set(-400, 200, -200); scene.add(fill);
+// the room gives the metals and the enamel something to reflect
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture; pmrem.dispose();
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a2a1c, 0.35));
+const key = new THREE.DirectionalLight(0xffedd6, 2.1); key.position.set(260, 520, 330); scene.add(key);
+key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.8; key.shadow.radius = 4;
+Object.assign(key.shadow.camera, { left: -320, right: 320, top: 320, bottom: -320, near: 100, far: 1200 });
+const rim = new THREE.DirectionalLight(0x9fbcff, 1.1); rim.position.set(-420, 240, -300); scene.add(rim);
 const camera = new THREE.PerspectiveCamera(32, 1, 10, 6000);
 const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true; controls.target.set(0, 10, 90); controls.minDistance = 150; controls.maxDistance = 1800;
+controls.enableDamping = true; controls.target.set(0, -55, 30); controls.minDistance = 150; controls.maxDistance = 1800;
 const PRESETS = {
-  front: { az: 8, el: 30, r: 900, t: [0, 20, 80] }, side: { az: 88, el: 12, r: 780, t: [0, 10, 100] },
-  top: { az: 0, el: 72, r: 900, t: [0, 0, 100] }, close: { az: 22, el: 20, r: 330, t: [0, 10, 40] },
+  front: { az: 14, el: 36, r: 850, t: [0, -68, 30] }, side: { az: 88, el: 10, r: 780, t: [0, -60, 20] },
+  top: { az: 0, el: 74, r: 850, t: [0, -60, 30] }, close: { az: 38, el: 22, r: 340, t: [0, -34, 10] },
 };
 function setView(name) {
   const p = PRESETS[name], a = p.az * Math.PI / 180, e = p.el * Math.PI / 180;
@@ -52,7 +62,7 @@ let speed = 1, iso = false, mute = false, labelsOn = !matchMedia('(max-width:700
 let audio = null, bellT = -9, lastCode = 'KeyT', saverOn = false;
 function fit() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, coarse ? 1.5 : 2));
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 new ResizeObserver(fit).observe(canvas); fit();

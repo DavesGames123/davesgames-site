@@ -40,8 +40,8 @@ root.updateMatrixWorld(true);
 const SS = 2, W = 640 * SS, H = 400 * SS;
 const cam = new THREE.PerspectiveCamera(32, W / H, 10, 6000);
 const E = k => +(process.env[k] ?? NaN), d = (k, v) => Number.isNaN(E(k)) ? v : E(k);
-const az = d('AZ', 16) * Math.PI / 180, el = d('EL', 34) * Math.PI / 180, r = d('R', 1060);
-const ctr = new THREE.Vector3(d('TX', -5), d('TY', -25), d('TZ', 80));
+const az = d('AZ', 16) * Math.PI / 180, el = d('EL', 36) * Math.PI / 180, r = d('R', 900);
+const ctr = new THREE.Vector3(d('TX', 0), d('TY', -62), d('TZ', 25));
 cam.position.set(ctr.x + r * Math.sin(az) * Math.cos(el), ctr.y + r * Math.sin(el), ctr.z + r * Math.cos(az) * Math.cos(el)); cam.up.set(0, 1, 0); cam.lookAt(ctr); cam.updateMatrixWorld(true);
 const vp = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
 const col = new Float32Array(W * H * 3), zb = new Float32Array(W * H).fill(Infinity);
@@ -87,7 +87,7 @@ function tri(a, b, c, rgb) {
 let tris = 0;
 const pa = new THREE.Vector3(), pb = new THREE.Vector3(), pc = new THREE.Vector3();
 root.traverse(o => {
-  if (!o.isMesh || !o.visible) return;
+  if (!o.isMesh || !o.visible || (o.userData.part === 'desk' && process.env.NODESK)) return;
   const mat = Array.isArray(o.material) ? o.material[0] : o.material;
   if (!mat || mat.visible === false || (mat.transparent && mat.opacity < 0.3)) return;
   const g = o.geometry, pos = g.attributes.position, idx = g.index;

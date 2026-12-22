@@ -160,12 +160,12 @@ const lerp = (a, b, t) => a + (b - a) * t;
 export function aimOf(kind, live = {}) {
   const carX = live.carX ?? 95, kx = live.keyX ?? 0, u = live.u ?? 0.5;
   switch (kind) {
-    case 'basket': return { c: { x: kx * 0.25, y: 5, z: 45 }, r: 190 };
-    case 'bar': { const e = sm(u); return { c: { x: kx * 0.4, y: lerp(-40, 0, e), z: lerp(205, 25, e) }, r: 150 }; }
-    case 'escape': return { c: { x: 0, y: 22, z: -50 }, r: 125 };
-    case 'return': return { c: { x: carX * 0.4 - 30, y: 45, z: 10 }, r: 260 };
-    case 'body': return { c: { x: 0, y: 15, z: 100 }, r: 345 };
-    default: return { c: { x: 0, y: 20, z: 105 }, r: 335 };   // wide
+    case 'basket': return { c: { x: kx * 0.25, y: -40, z: 20 }, r: 150 };
+    case 'bar': { const e = sm(u); return { c: { x: kx * 0.4, y: lerp(-110, -30, e), z: lerp(130, 0, e) }, r: 130 }; }
+    case 'escape': return { c: { x: 0, y: -28, z: -70 }, r: 95 };
+    case 'return': return { c: { x: carX * 0.4 - 30, y: 10, z: -20 }, r: 240 };
+    case 'body': return { c: { x: 0, y: -75, z: 30 }, r: 300 };
+    default: return { c: { x: 0, y: -70, z: 35 }, r: 295 };   // wide
   }
 }
 // camera distance so a sphere of radius r fits the clear band (px) and the width.

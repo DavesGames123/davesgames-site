@@ -11,6 +11,8 @@
 //
 //  GREP MAP
 //    keymap ....... "key map"
+//    linkage ...... "linkage"
+//    escapement ... "escapement"
 //    order ........ "stroke order"
 //    carriage ..... "carriage column"
 //    bell ......... "margin bell"
@@ -18,7 +20,8 @@
 //    saver ........ "saver"
 // ============================================================================
 import { KEYS, KEY_BY_CODE, EXTRA, NBARS, Machine, T, MAXCOL, BELL_COL, PITCH, charFor, keyFromEvent, strokeAt,
-  carriageX, GEO, typebarAngle, timeToP, KIND } from './mechanism.js';
+  carriageX, GEO, KIND,
+  linkFor, solveLinkage, shiftLink, slugFace, leverY, dist, vec, ESC, PLATEN_AXIS } from './mechanism.js';
 
 let fails = 0, n = 0;
 const ok = (c, msg) => { n++; if (!c) { fails++; console.log('FAIL ' + msg); } };
@@ -57,12 +60,72 @@ eq(keyFromEvent({ code: 'NumpadEnter', key: 'Enter' }), 'Enter', 'numpad enter')
 eq(keyFromEvent({ code: 'F5', key: 'F5' }), null, 'F5 is not ours');
 eq(KIND('KeyA'), 'char', 'kind char'); eq(KIND('Space'), 'space', 'kind space'); eq(KIND('F1'), null, 'kind none');
 
-// linkage geometry: the slug tip meets the printing point at p = 1
+// ── linkage: the faults a viewer can see, as numbers
 {
-  const th = typebarAngle(1), tip = [GEO.PIV[0] + GEO.L * Math.cos(th), GEO.PIV[1] + GEO.L * Math.sin(th)];
-  ok(Math.hypot(tip[0], tip[1]) < 1e-6, 'the slug tip reaches the printing point at p = 1');
-  const r = typebarAngle(0), tr = GEO.PIV[0] + GEO.L * Math.cos(r);
-  ok(Math.abs(tr - 35) < 1e-6, 'at rest the slug tip waits 35 mm out from the guide');
+  const { sub, dot } = vec;
+  let link = 0, rod = 0, crankArm = 0, face = 0, faceUp = 0, mono = true, dipLo = 1e9, dipHi = 0, shiftLever = 0, offPlane = 0, pen = 1e9, a1Lo = 99, a1Hi = 0;
+  const radial = q => { const d = sub(q, PLATEN_AXIS); return Math.hypot(d[1], d[2]); };
+  for (const k of KEYS) {
+    const K = linkFor(k); a1Lo = Math.min(a1Lo, K.a1); a1Hi = Math.max(a1Hi, K.a1);
+    for (const shift of [0, 0.5, 1]) {
+      let prev = -1e9;
+      for (let i = 0; i <= 40; i++) {
+        const p = i / 40, J = solveLinkage(k, p, shift);
+        link = Math.max(link, Math.abs(dist(J.heel, J.pin2) - GEO.LINK));
+        rod = Math.max(rod, Math.abs(dist(J.pin1, J.att) - K.rodLen));
+        crankArm = Math.max(crankArm, Math.abs(dist(J.crank, J.pin1) - K.a1), Math.abs(dist(J.crank, J.pin2) - GEO.HEEL), Math.abs(dist(J.pivot, J.heel) - GEO.HEEL));
+        offPlane = Math.max(offPlane, Math.abs(dot(sub(J.pin1, K.C), K.B.q)));
+        if (J.delta < prev - 1e-9) mono = false; prev = J.delta;
+        shiftLever = Math.max(shiftLever, Math.abs(J.delta - solveLinkage(k, p, 0).delta) * (k.z - GEO.FUL_Z));
+        // the slug face and the bar tip stay outside the rubber and the paper
+        pen = Math.min(pen, radial(slugFace(k, p, shift)) - (GEO.PLATEN_R + GEO.PAPER_T), radial(slugFace(k, p, shift, true)) - (GEO.PLATEN_R + GEO.PAPER_T));
+      }
+    }
+    face = Math.max(face, Math.hypot(...slugFace(k, 1, 0)));
+    faceUp = Math.max(faceUp, Math.hypot(...slugFace(k, 1, 1, true)));
+    const a = leverY(solveLinkage(k, 0).delta, k.z, k.y - GEO.LEVER_Y)[0], b = leverY(solveLinkage(k, 1).delta, k.z, k.y - GEO.LEVER_Y)[0];
+    dipLo = Math.min(dipLo, a - b); dipHi = Math.max(dipHi, a - b);
+  }
+  console.log(`linkage: heel link error ${link.toExponential(1)} mm, key rod error ${rod.toExponential(1)} mm, slug face to print point ${face.toExponential(1)} mm (upper, shifted ${faceUp.toExponential(1)}), key dip ${dipLo.toFixed(2)}..${dipHi.toFixed(2)} mm, sublever arm ${a1Lo.toFixed(1)}..${a1Hi.toFixed(1)} mm, shift moves a key by ${shiftLever.toFixed(2)} mm at most, platen clearance ${pen.toFixed(2)} mm`);
+  ok(link < 1e-6, 'the heel link keeps its length through every stroke, shifted or not');
+  ok(rod < 1e-6, 'the key rod keeps its length through every stroke');
+  ok(crankArm < 1e-6, 'every pin stays at its arm length from its pivot');
+  ok(offPlane < 1e-9, 'each sublever turns in its own bar plane');
+  ok(face < 1e-6, 'every lower-case slug face lands on the printing point');
+  ok(faceUp < 1e-6, 'shifted, every upper-case face lands on the printing point');
+  ok(mono, 'each key lever moves one way through the stroke');
+  ok(dipHi - dipLo < 0.05 && Math.abs(dipHi - GEO.KEY_DIP) < 0.05, 'every key has the same dip');
+  ok(a1Lo > 2 && a1Hi < 30, 'sublever arms have a buildable length');
+  ok(shiftLever < 1.0, 'shift hardly moves the keys');
+  ok(pen > -1e-6, 'no slug passes into the platen');
+}
+
+{
+  for (const code of ['ShiftLeft', 'ShiftRight']) {
+    const K = shiftLink(code), e = EXTRA[code];
+    let err = 0;
+    for (let i = 0; i <= 20; i++) { const J = K.solve(i / 20); err = Math.max(err, Math.abs(dist(J.lug, J.att) - K.len)); }
+    const dip = leverY(K.solve(0).delta, e.z, e.y - GEO.LEVER_Y)[0] - leverY(K.solve(1).delta, e.z, e.y - GEO.LEVER_Y)[0];
+    ok(err < 1e-6 && Math.abs(dip - GEO.KEY_DIP) < 0.05, `${code}: a rigid rod joins the lever to the segment, dip ${dip.toFixed(2)} mm`);
+  }
+}
+
+// ── escapement: the dogs never pass through a rack tooth, and hold the carriage
+{
+  const overlap = (dogX, cpos) => { let m = 0; for (let n = -5; n < 80; n++) { const x = (n - cpos) * PITCH; m = Math.max(m, (ESC.TOOTH_W + ESC.DOG_W) / 2 - Math.abs(x - dogX)); } return m; };
+  for (const code of ['KeyG', 'Space']) {
+    const mc = new Machine(); mc.keyDown(code, 0);
+    let worst = 0;
+    for (let t = 0.0005; t < 0.25; t += 0.0005) {
+      mc.step(t); const S = mc.snapshot(t);
+      if (S.rock < 0.45) worst = Math.max(worst, overlap(ESC.A_X, S.cpos));
+      if (S.rock > 0.55) worst = Math.max(worst, overlap(ESC.B_X, S.cpos));
+    }
+    ok(worst < 1e-6, `${code}: the engaged dog never overlaps a rack tooth (worst ${worst.toFixed(3)} mm)`);
+  }
+  const touch = (dogX, cpos) => { let m = 1e9; for (let n = -5; n < 80; n++) m = Math.min(m, Math.abs((n - cpos) * PITCH - dogX - (ESC.TOOTH_W + ESC.DOG_W) / 2)); return m; };
+  ok(touch(ESC.A_X, 0) < 1e-9 && touch(ESC.A_X, 7) < 1e-9, 'at rest a tooth bears on dog A');
+  ok(touch(ESC.B_X, 0.5) < 1e-9 && touch(ESC.B_X, 7.5) < 1e-9, 'at the half step a tooth bears on dog B');
 }
 
 // ── stroke order: key lever -> typebar -> ribbon -> print -> escapement -> return
