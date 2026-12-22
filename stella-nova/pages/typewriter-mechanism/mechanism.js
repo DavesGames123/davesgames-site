@@ -37,12 +37,14 @@
 //    export function linkFor ...... fixed data of one key's linkage
 //    export function solveLinkage . every joint position at p and shift
 //    export function slugFace ..... where a slug face is (world mm)
+//    export function barGap ....... distance between two typebars
 //    export function shiftLink .... shift lever, rod and segment lug
 //    export const ESC ............. escapement rack and dog geometry
 //    export function rockAt ....... rocker state of one stroke
 //    export function strokeAt ..... lever / bar / ribbon values at a time
 //    export class Machine ......... press, release, step, snapshot, drain
-//    Machine.keyDown .............. new stroke, jam rule, block rule
+//    Machine.keyDown .............. new stroke, block rule
+//    Machine.resolveJams .......... stop any two bars that would meet
 //    Machine.step ................. print, escapement, return, bell events
 //    Machine.snapshot ............. the values scene.js poses from
 //    export function keyFromEvent . event.code / event.key -> key code
@@ -122,6 +124,7 @@ export const GEO = {
   L: 110,                     // typebar: pivot to slug, and the segment radius
   H0: 4.5,                    // bar centre line stands this far off the paper at the strike
   TH_REST: [75 * D, 68 * D],  // bar angle from the strike position at rest (even, odd bar: a stepped rest)
+  BAR_HALF: 0.8,              // half thickness of a typebar (its thickest, at the pivot)
   CAP: 4.5,                   // upper-case face above the lower-case face on the slug
   SHIFT: 4.5,                 // the segment drops this far when shifted (= CAP)
   HEEL: 13,                   // heel arm, and the matching sublever arm
@@ -229,6 +232,22 @@ export function slugFace(k, p, shift = 0, upper = false) {
   return q;
 }
 
+// ── bar contact: a typebar is a capsule about its centre line, pivot to slug.
+//    Every bar passes through the one guide, so any two can meet there.
+const barLine = (k, p) => {
+  const B = planeBasis(k.phi), th = typebarAngle(p, restAngle(k)), P = B.at(GEO.L, GEO.H0);
+  return [P, add(P, mul(B.r, -GEO.L * Math.cos(th)), mul(AX, GEO.L * Math.sin(th)))];
+};
+const unit = x => x < 0 ? 0 : x > 1 ? 1 : x;
+// distance between the centre lines of the bars of keys a and b at progress pa and pb
+export function barGap(a, pa, b, pb) {
+  const [p1, q1] = barLine(a, pa), [p2, q2] = barLine(b, pb);
+  const d1 = sub(q1, p1), d2 = sub(q2, p2), r = sub(p1, p2), l1 = dot(d1, d1), l2 = dot(d2, d2), f = dot(d2, r), c = dot(d1, r), m = dot(d1, d2), den = l1 * l2 - m * m;
+  let s = den > 1e-9 ? unit((m * f - c * l2) / den) : 0, t = (m * s + f) / l2;
+  if (t < 0) { t = 0; s = unit(-c / l1); } else if (t > 1) { t = 1; s = unit((m - c) / l1); }
+  return dist(add(p1, mul(d1, s)), add(p2, mul(d2, t)));
+}
+
 // ── shift: each shift key lever is joined to the segment by a rod of fixed
 //    length, so the lever angle follows the segment height
 export const SHIFT_LUG = { ShiftLeft: -1, ShiftRight: 1 };
@@ -277,11 +296,9 @@ export const T = {
   ESC1: [0.085, 0.115],      // escapement half step 1 (rack moves 1/2 pitch)
   ESC2: [0.130, 0.160],      // escapement half step 2 (the other 1/2 pitch)
   DONE: 0.17,
-  ZONE_P: 0.72,              // a bar beyond this progress is inside the type guide
-  JAM_DT: 0.045,             // two presses closer than this meet at the guide
-  JAM_IDX: 2,                // ... when their bars are this near in the basket
-  JAM_P: 0.74,               // a jammed bar stops here
-  JAM_HOLD: 0.5,             // and stays stuck this long, then is freed
+  JAM_GAP: 0.5,              // bars stop this far short of touching (mm), so no step jumps through
+  JAM_STEP: 0.0002,          // time step of the contact search
+  JAM_HOLD: 0.5,             // jammed bars stick at least this long, then until a key is released
   JAM_FREE: 0.15,
   SPACE_KEY: 0.05, SPACE_ESC1: [0.04, 0.07], SPACE_ESC2: [0.09, 0.12], SPACE_DONE: 0.14,
   BACK_KEY: 0.05, BACK_MOVE: [0.04, 0.12], BACK_DONE: 0.18,
@@ -315,10 +332,9 @@ export function strokeAt(st, mt) {
   if (st.kind === 'char') {
     p = freeP(s);
     if (st.state === 'blocked') p = Math.min(p, 0.25);
-    if (st.state === 'jam' || st.state === 'jamfree') {
-      if (mt < st.jamEnd) p = Math.min(p, T.JAM_P);
-      else p = T.JAM_P * (1 - smooth((mt - st.jamEnd) / T.JAM_FREE));
-    }
+    if (st.stopAt !== undefined && mt >= st.stopAt) p = freeP(st.stopAt - st.t0);
+    // freed bars run the motion that led to the contact backwards: it is clear
+    if (st.state === 'jamfree') p = freeP(Math.min(st.stopAt, st.rew - (mt - st.jamEnd) * st.rate) - st.t0);
     lev = p;
   } else if (st.kind === 'space') {
     lev = st.state === 'blocked' ? 0.25 * flatKey(s, 0.05, 0.07, 0.12) : flatKey(s, T.SPACE_KEY, 0.07, 0.12);
@@ -358,13 +374,13 @@ export class Machine {
 
   keyUp(code) { this.shiftHeld.delete(code); this.keys.delete(code); }
 
-  pending() { return this.strokes.filter(s => s.state === 'run' && (s.kind === 'char' || s.kind === 'space') && !s.done1).length; }
+  pending() { return this.strokes.filter(s => s.state === 'run' && (s.kind === 'char' || s.kind === 'space') && !s.done1 && !(s.stopAt <= s.t0 + T.TP)).length; }
 
   keyDown(code, mt = this.mt) {
     const kind = KIND(code);
     if (!kind) return null;
     if (kind === 'shift') { this.shiftHeld.add(code); this.latch = false; return null; }
-    const again = this.strokes.find(s => s.code === code && mt - s.t0 < 0.06);
+    const again = this.strokes.find(s => s.code === code && (mt - s.t0 < 0.06 || s.stopAt !== undefined));   // a stuck bar cannot be struck again
     if (again) return null;
     this.nStroke++;
     const k = KEY_BY_CODE[code];
@@ -375,20 +391,34 @@ export class Machine {
     else if ((kind === 'char' || kind === 'space') && this.col + this.pending() >= MAXCOL) { st.state = 'blocked'; st.why = 'margin'; this.emit('blocked', mt, { code, why: 'margin' }); }
     else if (kind === 'back' && this.col + this.pending() <= 0) { st.state = 'blocked'; st.why = 'left'; }
     else if (kind === 'enter' && locked) { st.state = 'blocked'; st.why = 'return'; }
-    if (kind === 'char' && st.state === 'run') {
-      for (const a of this.strokes) {
-        if (a.kind === 'char' && a.state === 'run' && !a.done1 && Math.abs(a.t0 - mt) < T.JAM_DT && Math.abs(a.idx - st.idx) <= T.JAM_IDX) {
-          const hit = Math.max(a.t0, mt) + timeToP(T.JAM_P);
-          for (const x of [a, st]) { x.state = 'jam'; x.jamStart = hit; x.jamEnd = hit + T.JAM_HOLD; }
-          this.jams++;
-          this.emit('jam', hit, { a: a.code, b: code });
-          break;
-        }
-      }
-    }
     this.strokes.push(st);
+    if (kind === 'char' && st.state === 'run') this.resolveJams(mt);
     this.emit('press', mt, { code, kind, state: st.state });
     return st;
+  }
+
+  // Find the first time from mt on that two bars meet, stop them there, and
+  // look again until no planned motion passes through another bar.
+  resolveJams(mt) {
+    const bars = this.strokes.filter(s => s.kind === 'char' && s.state !== 'blocked');
+    const stop = s => s.stopAt ?? Infinity;   // when a bar stops; a planned stop may move earlier
+    for (;;) {
+      let at = Infinity, a = null, b = null;
+      for (let i = 0; i < bars.length; i++) for (let j = i + 1; j < bars.length; j++) {
+        const x = bars[i], y = bars[j];
+        if (x.state === 'jamfree' && y.state === 'jamfree') continue;
+        // search while at least one of the two still moves
+        for (let t = Math.max(mt, x.t0, y.t0); t < Math.min(at, Math.max(stop(x), stop(y)), Math.max(x.t0, y.t0) + T.DONE); t += T.JAM_STEP) {
+          const n = t + T.JAM_STEP, px = strokeAt(x, n).p, py = strokeAt(y, n).p;
+          if (px < 0.2 || py < 0.2) continue;
+          if (barGap(KEY_BY_CODE[x.code], px, KEY_BY_CODE[y.code], py) < 2 * GEO.BAR_HALF + T.JAM_GAP) { at = t; a = x; b = y; break; }
+        }
+      }
+      if (!a) return;
+      for (const s of [a, b]) if (s.state !== 'jamfree' && stop(s) > at) s.stopAt = at;
+      this.jams++;
+      this.emit('jam', at, { a: a.code, b: b.code });
+    }
   }
 
   // visual carriage position, in columns, at time mt
@@ -413,10 +443,18 @@ export class Machine {
     this.mt = mt;
     this.shiftPos += ((this.isShifted() ? 1 : 0) - this.shiftPos) * (1 - Math.exp(-dt / 0.035));
     const pending = [];
+    // a released key frees the stuck bars, once they have stuck for JAM_HOLD
+    const stuck = this.strokes.filter(s => s.state === 'jam');
+    const freed = stuck.some(s => !this.keys.has(s.code)) && stuck.every(s => mt >= s.stopAt + T.JAM_HOLD);
+    if (freed) {
+      // one clock for the group, so the bars keep the clearance they had
+      const rew = Math.max(...stuck.map(s => s.stopAt)), rate = (rew - Math.min(...stuck.map(s => s.t0))) / T.JAM_FREE;
+      for (const s of stuck) Object.assign(s, { state: 'jamfree', jamEnd: mt, rew, rate });
+    }
     for (const st of this.strokes) {
       const t0 = st.t0;
       if (st.state === 'run') {
-        if (st.kind === 'char' && !st.done1 && mt >= t0 + T.TP) {
+        if (st.kind === 'char' && !st.done1 && mt >= t0 + T.TP && !(st.stopAt <= t0 + T.TP)) {
           st.done1 = true;
           st.shifted = this.isShifted();
           st.ch = charFor(st.code, st.shifted); st.col = this.col; st.line = this.line;
@@ -446,12 +484,13 @@ export class Machine {
           this.emit('return', t0, { line: this.line });
         }
       }
-      const life = st.kind === 'char' ? (st.state === 'jam' || st.state === 'jamfree' ? st.jamEnd + T.JAM_FREE : t0 + T.DONE)
+      if (st.state === 'run' && st.stopAt <= mt) st.state = 'jam';
+      const life = st.kind === 'char' ? (st.state === 'jamfree' ? st.jamEnd + T.JAM_FREE : st.stopAt !== undefined ? Infinity : t0 + T.DONE)
         : st.kind === 'space' ? t0 + T.SPACE_DONE : st.kind === 'back' ? t0 + T.BACK_DONE : t0 + 0.14;
-      if (st.state === 'jam' && mt >= st.jamEnd) st.state = 'jamfree';
       if (mt < life) pending.push(st); else this.keys.delete(st.code);
     }
     this.strokes = pending;
+    if (freed) this.resolveJams(mt);
     // fold finished moves and feeds
     const keep = [];
     for (const m of this.moves) { if (mt >= m.t1) this.base += m.d; else keep.push(m); }

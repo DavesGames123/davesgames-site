@@ -21,7 +21,7 @@
 // ============================================================================
 import { KEYS, KEY_BY_CODE, EXTRA, NBARS, Machine, T, MAXCOL, BELL_COL, PITCH, charFor, keyFromEvent, strokeAt,
   carriageX, GEO, KIND,
-  linkFor, solveLinkage, shiftLink, slugFace, leverY, dist, vec, ESC, PLATEN_AXIS } from './mechanism.js';
+  linkFor, solveLinkage, shiftLink, slugFace, leverY, barGap, dist, vec, ESC, PLATEN_AXIS } from './mechanism.js';
 
 let fails = 0, n = 0;
 const ok = (c, msg) => { n++; if (!c) { fails++; console.log('FAIL ' + msg); } };
@@ -247,36 +247,46 @@ eq(KIND('KeyA'), 'char', 'kind char'); eq(KIND('Space'), 'space', 'kind space');
   console.log(`clearance: ${min.toFixed(3)} mm (${who})`);
 }
 
-// ── jam rule
+// ── jam rule: any two bars that meet stop short of each other
 {
-  // two neighbours in the basket, 10 ms apart: they meet at the guide
-  const a = KEYS.find(k => k.idx === 20), b = KEYS.find(k => k.idx === 21);
-  ok(Math.abs(a.idx - b.idx) <= T.JAM_IDX, 'bars 20 and 21 are within the jam distance in the basket');
-  const m = new Machine();
-  m.keyDown(a.code, 0); m.keyDown(b.code, 0.01);
-  run(m, 0.35);
-  ok(m.jams === 1, 'neighbouring bars pressed together jam');
+  const solid = 2 * GEO.BAR_HALF;
+  const by = KEYS.slice().sort((a, b) => a.idx - b.idx), pairs = by.slice(1).map((b, i) => [by[i], b]);
+  let seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) % 43;
+  while (pairs.length < 42 + 100) { const a = by[rnd()], b = by[rnd()]; if (a !== b) pairs.push([a, b]); }
+  let min = 99, jams = 0, stuck = 0, late = 0;
+  for (const [a, b] of pairs) for (const gap of [0, 0.01, 0.03, 0.06]) {
+    const m = new Machine(), prog = k => m.snapshot().strokes.find(s => s.code === k.code)?.p ?? 0;
+    const watch = sec => { const end = m.mt + sec; while (m.mt < end - 1e-9) { m.step(m.mt + 0.0005); min = Math.min(min, barGap(a, prog(a), b, prog(b))); } };
+    m.keyDown(a.code, 0); watch(gap); m.keyDown(b.code, m.mt); watch(0.8);
+    jams += m.jams > 0 ? 1 : 0;
+    m.keyUp(a.code); m.keyUp(b.code); watch(0.4); stuck += m.strokes.length;
+  }
+  ok(min >= solid, `two typebars never pass through each other: smallest gap ${min.toFixed(3)} mm, solid below ${solid}`);
+  ok(jams > 0 && stuck === 0, `jams occur (${jams}) and all clear after the keys are released`);
+  for (const [a, b] of pairs) for (const gap of [0.12, 0.2]) {
+    const m = new Machine(); m.keyDown(a.code, 0); run(m, gap, 0.001); m.keyDown(b.code, m.mt); run(m, 0.4);
+    if (m.jams || m.text.length !== 2) late++;
+  }
+  eq(late, 0, 'keys 120 ms or more apart never jam and both print');
+  console.log(`jam: ${pairs.length} pairs at 0, 10, 30, 60 ms: smallest gap ${min.toFixed(3)} mm, ${jams} of ${pairs.length * 4} runs jam`);
+  // bursts of up to four keys: a third bar can meet one that is due to stop later
+  let burst = 99;
+  for (let i = 0; i < 100; i++) {
+    const ks = [...new Set([by[rnd()], by[rnd()], by[rnd()], by[rnd()]])], m = new Machine();
+    const watch = sec => { const end = m.mt + sec; while (m.mt < end - 1e-9) { m.step(m.mt + 0.001); const s = m.snapshot().strokes; for (let x = 0; x < s.length; x++) for (let y = x + 1; y < s.length; y++) burst = Math.min(burst, barGap(KEY_BY_CODE[s[x].code], s[x].p, KEY_BY_CODE[s[y].code], s[y].p)); } };
+    for (const k of ks) { m.keyDown(k.code, m.mt); watch([0, 0.02, 0.05, 0.09, 0.15][rnd() % 5]); }
+    watch(0.7); for (const k of ks) m.keyUp(k.code); watch(0.5);
+  }
+  ok(burst >= solid, `bursts of keys: smallest gap ${burst.toFixed(3)} mm, solid below ${solid}`);
+  // bars stay stuck while both keys are held
+  const [a, b] = pairs[20], m = new Machine();
+  m.keyDown(a.code, 0); m.keyDown(b.code, 0); run(m, 2);
+  ok(m.jams === 1 && m.snapshot().jammed, 'held keys keep the bars jammed');
   eq(m.text.length, 0, 'a jam prints nothing');
-  const ev = m.drain(); ok(ev.some(e => e.type === 'jam'), 'a jam event is raised');
-  // it clears
-  run(m, 1.2);
-  eq(m.strokes.length, 0, 'the jam clears and the strokes end');
-  tap(m, a.code, 0.3); eq(m.text.length, 1, 'after the jam clears the typewriter prints again');
-  // far apart in the basket: both bars print, nothing jams
-  const q = KEY_BY_CODE.KeyQ, p = KEY_BY_CODE.KeyP;
-  ok(Math.abs(q.idx - p.idx) > T.JAM_IDX, 'Q and P are far apart');
-  const m2 = new Machine();
-  m2.keyDown('KeyQ', 0); m2.keyDown('KeyP', 0.01);
-  run(m2, 0.4);
-  eq(m2.jams, 0, 'far apart bars do not jam');
-  eq(m2.text.map(t => t.ch).join(''), 'qp', 'both keys printed, in order');
-  eq(m2.text[1].col, 1, 'second char at column 1');
-  // pressed far enough apart in time: no jam even when neighbours
-  const m3 = new Machine();
-  m3.keyDown(a.code, 0); m3.keyDown(b.code, T.JAM_DT + 0.02);
-  run(m3, 0.4);
-  eq(m3.jams, 0, 'neighbours pressed apart in time do not jam');
-  eq(m3.text.length, 2, 'both printed');
+  ok(m.drain().some(e => e.type === 'jam'), 'a jam event is raised');
+  m.keyUp(a.code); run(m, 0.4);
+  eq(m.strokes.length, 0, 'releasing a key clears the jam');
+  m.keyUp(b.code); tap(m, a.code, 0.3); eq(m.text.length, 1, 'after the jam clears the typewriter prints again');
   // two keys close together both animate
   const m4 = new Machine(); m4.keyDown('KeyA', 0); m4.keyDown('KeyL', 0.02); m4.step(0.05);
   ok(m4.snapshot().strokes.length === 2 && m4.snapshot().strokes.every(s => s.lev > 0), 'two keys pressed together both move');

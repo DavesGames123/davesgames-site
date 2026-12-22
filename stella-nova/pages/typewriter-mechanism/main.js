@@ -105,7 +105,7 @@ function onKeyDown(e) {
 }
 function onKeyUp(e) { const code = keyFromEvent(e); if (code) M.keyUp(code); if (e.key === 'Shift') { M.keyUp('ShiftLeft'); M.keyUp('ShiftRight'); } }
 addEventListener('keydown', onKeyDown); addEventListener('keyup', onKeyUp);
-addEventListener('blur', () => { M.keyUp('ShiftLeft'); M.keyUp('ShiftRight'); });
+addEventListener('blur', () => { for (const c of [...M.keys, ...M.shiftHeld]) M.keyUp(c); });   // no keyup arrives after a blur
 canvas.tabIndex = 0;
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
 let tapKey = null;
@@ -121,8 +121,9 @@ canvas.addEventListener('pointerdown', e => {
     else press(code);
   }
 });
-addEventListener('pointerup', () => { controls.enabled = true; tapKey = null; });
-addEventListener('pointercancel', () => { controls.enabled = true; });
+const lift = () => { controls.enabled = true; if (tapKey) M.keyUp(tapKey); tapKey = null; };
+addEventListener('pointerup', lift);
+addEventListener('pointercancel', lift);
 
 // ── events from the machine
 const msg = $('msg');
@@ -130,7 +131,7 @@ function drainEvents() {
   for (const e of M.drain()) {
     if (e.type === 'print') { sc.stamp(e.ch, e.col, e.line); click(); $('pos').textContent = `line ${e.line + 1}, column ${e.col + 2}`; }
     else if (e.type === 'bell') { bellT = M.mt; ring(); msg.textContent = `Bell: column ${BELL_COL}, five columns before the margin stop.`; }
-    else if (e.type === 'jam') msg.textContent = 'Jam: two neighbouring typebars met at the type guide. It clears by itself.';
+    else if (e.type === 'jam') msg.textContent = 'Jam: two typebars met at the type guide. Release a key to free them.';
     else if (e.type === 'blocked') msg.textContent = e.why === 'margin' ? `Margin stop: the carriage is at column ${MAXCOL} and the typebars are locked. Press Enter.` : 'The carriage is returning.';
     else if (e.type === 'return') { msg.textContent = 'Carriage return: the lever turns the platen one line, then the carriage runs right.'; }
     else if (e.type === 'press' && e.state === 'run') { if (msg.textContent.startsWith('Margin') || msg.textContent.startsWith('Jam')) msg.textContent = ''; }
