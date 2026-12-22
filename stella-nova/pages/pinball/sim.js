@@ -7,8 +7,6 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
-// Pendulum in 100 Lines · upstream script 1, verbatim from Ten Minute Physics
-// 06-pendulumShort.html by Matthias Müller. MIT License (notice kept above).
 // ============================================================================
 //  PINBALL  ·  pages/pinball/sim.js — simulation and scene rules
 // ----------------------------------------------------------------------------
@@ -59,12 +57,12 @@ export function makeSchema(PHONE) {
       { key: 'g', type: 'range', label: 'Table tilt (gravity)', min: 1, max: 8, step: 0.1, value: 3, unit: 'm/s²', random: { min: 2.2, max: 5 } },
     ] },
     { id: 'look', label: 'Look', controls: [
-      { key: 'style', type: 'choice', label: 'Style', value: 'neon', options: [{ id: 'neon', label: 'Neon' }, { id: 'classic', label: 'Classic' }, { id: 'flat', label: 'Flat' }], random: false },
+      { key: 'style', type: 'choice', label: 'Style', value: 'table', options: [{ id: 'table', label: 'Table' }, { id: 'flat', label: 'Flat diagram' }], random: false },
       { key: 'trail', type: 'range', label: 'Trail', min: 0, max: 120, step: 1, value: 40, random: { min: 10, max: 100 } },
       { key: 'colorBy', type: 'choice', label: 'Ball colour', value: 'palette', options: [{ id: 'palette', label: 'Palette' }, { id: 'speed', label: 'Speed' }], random: false },
       { key: 'cmap', type: 'cmap', label: 'Colour map', value: 'plasma', random: false },
       K.themeControl('night', { random: false }),   // a new scene keeps the look
-      K.paletteControl('neon', { random: false }),
+      K.paletteControl('toybox', { label: 'Colours (flat diagram)', random: false }),
     ] },
     { id: 'solver', label: 'Solver', open: false, random: false, controls: [
       { key: 'sub', type: 'range', label: 'Substeps per frame', min: 1, max: 8, step: 1, value: 4 },

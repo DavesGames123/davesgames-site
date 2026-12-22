@@ -8,10 +8,13 @@
 //  flipper        a ball resting on a raised flipper goes up when it flips
 //  autopilot      with an open drain, the autopilot loses fewer balls than
 //                 still flippers over 60 s, and it scores
+//  renderer       every layout and both styles on a recording 2D context:
+//                 finite calls, no gradient and no new canvas per frame
 //  guard, hash, saver plan, page boot with saver cuts (sim kit DOM stub)
 // ============================================================================
 import * as SM from './sim.js';
 import * as K from '../../widgets/sim-kit/core.js';
+import { createRenderer } from './render.js';
 import { installDom, fakeCtx } from '../../widgets/sim-kit/test/stubs.mjs';
 
 let pass = 0, fail = 0;
@@ -60,6 +63,35 @@ const make = (st, seed) => { const S = SM.createSim(); SM.buildScene(S, st, SM.s
   ok(hb === 0, 'hash: 200 random scenes round-trip through the share link', `${hb} bad`);
   const plan = K.planShots(Array.from({ length: 6 }, (_, i) => ({ key: 's' + i })), 5, 200);
   ok(plan.every((p, i) => !i || p.key !== plan[i - 1].key) && plan.every(p => p.sec >= 6 && p.sec <= 12), 'saver plan: 6 shots, no repeats, 6-12 s cuts');
+}
+{
+  let grads = 0, canvases = 0;
+  const counting = (w, h) => { const c = fakeCtx(w, h); for (const k of ['createLinearGradient', 'createRadialGradient']) { const f = c[k]; c[k] = (...a) => { grads++; return f(...a); }; } return c; };
+  const ctxs = [], R = createRenderer({ canvas: (w, h) => { canvases++; const ctx = counting(w, h); ctxs.push(ctx); return { width: w, height: h, getContext: () => ctx }; } });
+  const lut = new Uint8Array(768).fill(128), rows = [];
+  let worstG = 0, worstC = 0, bad = 0, err = '';
+  for (const layout of ['upstream', 'random', 'triangle', 'pachinko', 'ring']) for (const style of ['table', 'flat']) for (const drain of [false, true]) {
+    const st = Object.assign(K.defaults(SCHEMA), { layout, style, drain, balls: 6, sub: 4, colorBy: drain ? 'speed' : 'palette' });
+    const S = make(st, 5), main = counting(1280, 800), v = { s: 420, X: x => 430 + x * 420, Y: y => 760 - y * 420 };
+    const F = { S, v, st, dpr: 1, w: 1280, h: 800, lut: st.colorBy === 'speed' ? lut : null, veil: 0.5 };
+    try {
+      let hits = 0;
+      R.draw(main, F);
+      // warm up: every flat speed step draws its sprite once
+      if (F.lut && style === 'flat') for (let k = 0; k < 8; k++) { for (const b of S.balls) { b.vx = (k + 0.5) / 1.6; b.vy = 0; } R.draw(main, F); }
+      const g0 = grads, c0 = canvases;
+      for (let f = 0; f < 240; f++) { SM.step(S, 1 / 60); F.veil = 0; if (S.obstacles.some(o => o.hit)) hits++; R.draw(main, F); }
+      worstG = Math.max(worstG, grads - g0); worstC = Math.max(worstC, canvases - c0); rows.push(hits);
+    } catch (e) { err = `${layout} ${style} drain ${drain}: ${e.message}`; }
+    bad += main.bad;
+  }
+  bad += ctxs.reduce((n, c) => n + c.bad, 0);
+  ok(!err && !bad && rows.length === 20, 'renderer: 5 layouts x 2 styles x drain draw with finite calls', err || `${rows.length} scenes, ${bad} bad numbers, ${rows.reduce((a, b) => a + b, 0)} lit frames`);
+  ok(worstG === 0 && worstC === 0, 'renderer: no gradient and no canvas per frame after the first', `most in 240 frames: ${worstG} gradients, ${worstC} canvases`);
+  const b0 = R.stats.builds, st = K.defaults(SCHEMA), S = make(st, 2), ctx = counting(1280, 800);
+  const F = { S, st, dpr: 1, w: 1280, h: 800, lut: null, veil: 0, v: null };
+  for (let f = 0; f < 100; f++) { const s = 420 * (1 + 0.001 * f); F.v = { s, X: x => f + x * s, Y: y => 760 - y * s }; R.draw(ctx, F); }
+  ok(R.stats.builds - b0 === 1, 'renderer: a camera pan and a small zoom use the same static layer', `${R.stats.builds - b0} build in 100 moving frames`);
 }
 {
   installDom({ w: 1280, h: 800 });

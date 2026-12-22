@@ -23,7 +23,8 @@
 
    FILES
      sim.js      simulation, schema, guard (no DOM)
-     main.js     page controller: sim kit GUI, drawing, pointer
+     render.js   Canvas 2D table renderer, cached layers and sprites
+     main.js     page controller: sim kit GUI, frame, pointer
      saver.js    screensaver shots (sim kit director)
      tests.mjs   node tests (no browser)
    Shared: ../../widgets/sim-kit/ (GUI, randomizer, saver, page2d frame),
@@ -32,6 +33,7 @@
    GREP MAP
      grep -n 'export function makeSchema'  sim.js     controls and random rules
      grep -n 'const SHOTS'                 saver.js   the screensaver shots
+     grep -n 'function paintLayer'         render.js  the static table
   ═══════════════════════════════════════════════════════════════════════════
 -->
 <meta name="description" content="A pinball table with bumpers and flippers that an autopilot plays, or you do: multiball, pachinko and bumper rings. After Matthias Müller's Ten Minute Physics #04.">
