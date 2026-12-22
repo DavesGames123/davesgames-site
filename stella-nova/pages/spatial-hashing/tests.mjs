@@ -8,6 +8,7 @@
 //                inside the box. N = 30 (SH_FULL=1: 200).
 //  energy        the upstream gas (e = 1, no gravity) keeps its kinetic
 //                energy within 1 % over 600 frames
+//  look          200 random scenes keep the night theme
 //  stirrer       a moving stirrer sphere pushes balls out of its volume
 //  probe         the probe query holds the probe and its true neighbours
 //  determinism   one seed, one scene, one result
@@ -78,6 +79,11 @@ const inside = S => { const b = S.bounds, r = S.radius; for (let i = 0; i < S.n;
   const st = sceneOf(77), a = run(Object.assign({}, st, { count: 1500 }), 77, 200), b = run(Object.assign({}, st, { count: 1500 }), 77, 200);
   let same = a.n === b.n; for (let i = 0; i < a.pos.length && same; i++) if (a.pos[i] !== b.pos[i]) same = false;
   ok(same, 'determinism: one seed gives one result');
+}
+{
+  const bad = [];
+  for (let s = 1; s <= 200; s++) if (sceneOf(s).theme !== 'night') bad.push(s);
+  ok(!bad.length, 'look: 200 random scenes from the default state keep the night theme', `${bad.length} changed`);
 }
 {
   let bad = [];

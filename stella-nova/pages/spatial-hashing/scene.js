@@ -50,7 +50,8 @@ export function makeSchema(PHONE) {
       { key: 'cmap', type: 'cmap', label: 'Colour map', value: 'plasma' },
       { key: 'probeOn', type: 'toggle', label: 'Show one hash query', value: false, random: { p: 0.25 } },
       { key: 'cells', type: 'toggle', label: 'Show hash grid', value: false, random: { p: 0.3 } },
-      K.themeControl('night'),
+      // a random scene keeps the dark theme; the viewer can still pick a light one
+      K.themeControl('night', { random: false }),
       lightControl('studio'),
       floorControl('grid'),
       finishControl('gloss'),
