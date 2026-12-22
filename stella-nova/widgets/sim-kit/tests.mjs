@@ -9,8 +9,10 @@
 //  tokens on <html>, autoplay, phone defaults.
 //  saver.js under the stub: enter, cuts, no back-to-back repeats, exit
 //  restores the state.
+//  stage3d.js with real three.js and no WebGL: the key shadow numbers.
 // ============================================================================
 import * as K from './core.js';
+import { createRequire } from 'node:module';
 import { installDom } from './test/stubs.mjs';
 
 let pass = 0, fail = 0;
@@ -186,6 +188,28 @@ const { mount } = await import('./ui.js');
   let over = 0; for (let i = 0; i < 30; i++) { window.snSaver.cut(); if (kit.state.n > 30) over++; }
   window.snSaver.exit();
   ok(over === 0, 'saver: scenes pass through the guard given to mount()', `${over} of 30 over the clamp`);
+}
+
+// ---- stage3d: the key shadow -----------------------------------------------
+// Real three.js, no WebGL: createStage() keeps the lights and the shadow
+// camera, so the computed numbers can be read.
+const THREE = createRequire(import.meta.url)('../../vendor/three@0.139.2/build/three.min.js');
+installDom({});
+const { createStage } = await import('./stage3d.js');
+const quietStage = opts => {
+  const e = console.error; console.error = () => {};   // three logs the missing WebGL
+  try { return createStage(Object.assign({ THREE }, opts)); } finally { console.error = e; }
+};
+{
+  const sh = r => quietStage({ shadowR: r }).lights.key.shadow;
+  ok([1.6, 2.5, 3, 4, 5].every(r => sh(r).normalBias === 0.02 && sh(r).bias === -0.0004), 'shadow: scenes of the page sizes (1.6 to 5) keep bias -0.0004, normalBias 0.02');
+  const s = sh(0.05);
+  ok(Math.abs(s.normalBias - 0.000625) < 1e-12 && Math.abs(s.bias + 0.0000125) < 1e-12, 'shadow: both biases scale down with a 5 cm shadow box', `normalBias ${s.normalBias} bias ${s.bias}`);
+  const st = quietStage({ shadowR: 4 });
+  st.shadowBox(0.1);
+  const small = st.lights.key.shadow.normalBias;
+  st.shadowBox(4);
+  ok(small === 0.00125 && st.lights.key.shadow.normalBias === 0.02, 'shadow: a later shadowBox() call sets the bias again', `${small} then ${st.lights.key.shadow.normalBias}`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

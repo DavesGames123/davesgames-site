@@ -81,6 +81,10 @@ export function finishControl(value = 'gloss', extra = {}) {
 
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 
+// The smallest shadow box of the pages (joints). From this size up the
+// shadow biases are constant.
+const SHADOW_REF = 1.6;
+
 export function createStage(opts = {}) {
   const THREE = opts.THREE || globalThis.THREE;
   const phone = !!opts.phone;
@@ -121,8 +125,6 @@ export function createStage(opts = {}) {
   key.castShadow = true;
   const sm = phone ? 1024 : 2048;
   key.shadow.mapSize.set(sm, sm);
-  key.shadow.bias = -0.0004;
-  key.shadow.normalBias = 0.02;
   key.shadow.radius = 3;
   const fill = new THREE.DirectionalLight(0x99aaff, 0.3); fill.position.set(-4, 2.5, -2);
   const rim = new THREE.DirectionalLight(0xffffff, 0.25); rim.position.set(-1, 3, -5);
@@ -133,6 +135,11 @@ export function createStage(opts = {}) {
     sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.near = 0.5; sc.far = 20 + 2 * r;
     key.target.position.set(cx, 0, cz);
     key.position.set(cx + 0.55 * 6, 6 + r * 0.5, cz + 0.45 * 6);
+    // Both biases are lengths, so they shrink with a box below SHADOW_REF:
+    // a fixed bias detaches the shadows of a scene a few cm in size.
+    const k = Math.min(1, r / SHADOW_REF);
+    key.shadow.bias = -0.0004 * k;
+    key.shadow.normalBias = 0.02 * k;
     sc.updateProjectionMatrix && sc.updateProjectionMatrix();
   }
   shadowBox(opts.shadowR || 4);
