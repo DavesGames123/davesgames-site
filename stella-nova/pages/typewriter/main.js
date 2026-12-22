@@ -14,7 +14,8 @@
 //    grep -n 'INPUT'        keydown (desktop), beforeinput and input (phone)
 //    grep -n 'EXPORT'       save PNG, print
 // ============================================================================
-import { createMachine, PAPERS, shiftChar, applyCaps, normalizeChar } from './machine.js';
+import { createMachine, PAPERS, shiftChar, applyCaps, normalizeChar, baseKey, isShifted } from './machine.js';
+import { SWING_MS, STRIKE_MS, DRAIN_MS, strikeLevel, ribbonLevel, returnPlan, returnState, approach, canRepeat } from './motion.js';
 import { INK, makePaper, strikeParams, strikeTiles, applyTiles, tileBounds, pressureFromInterval } from './ink.js';
 import { glyphSegments } from './glyphs.js';
 import { createSound } from './sound.js';
@@ -36,7 +37,7 @@ let ribbon = 'black', wearCount = 0, strikeCount = 0, sheetSeed = seed;
 let pageCanvas, pageCtx, pageImg, PW = 0, PH = 0;
 let carX = machine.col, rowF = machine.row;
 let crAnim = null, feedAnim = null, bar = null, queue = [];
-let shiftOn = false, firstKey = false, lastKeyAt = -1e9, downAt = 0, lastRun = 0;
+let shiftOn = false, firstKey = false, lastKeyAt = -1e9, downAt = 0, lastRun = 0, lastFrame = 0, lastDrain = 0;
 const keyDown = new Map();     // char -> time of press, for the key animation
 let lockFlash = 0;
 
@@ -62,62 +63,83 @@ function noteKey() {
   if (!firstKey) { firstKey = true; $('hint').hidden = true; }
 }
 function pressAnim(ch) { keyDown.set(ch, performance.now()); keysDirty = true; }
-
-function strike(ch, dt) {
-  const ev = machine.type(ch);
-  if (ev.type === 'blocked') { sound.lockClick(); lockFlash = performance.now(); say('The keys are locked at the margin. Press Margin release, or Return.', true); kick(); return; }
-  const pressure = pressureFromInterval(dt);
-  const sp = strikeParams(sheetSeed, ch, strikeCount++, pressure, wearCount);
-  const list = strikeTiles(ch, sp, ribbon, PPI, ev.col * PITCH, ev.row * ROWPX);
+const MARGIN_MSG = 'The keys are locked at the margin. Press Margin release, or Return.';
+function blocked(msg) { sound.lockClick(); lockFlash = performance.now(); say(msg, true); kick(); }
+// The slug reaches the paper: only now does the ink show and the bell ring.
+function land() {
+  if (!bar || bar.landed) return;
+  bar.landed = true;
+  const list = bar.list;
   applyTiles(pageImg, list);
   if (list.length) {
     const b = tileBounds(list), x = clamp(b.x0, 0, PW), y = clamp(b.y0, 0, PH);
     pageCtx.putImageData(pageImg, 0, 0, x, y, clamp(b.x1, 0, PW) - x, clamp(b.y1, 0, PH) - y);
   }
+  if (bar.bell) { sound.bell(); say('Ding. 8 columns to the right margin.'); }
+  else if (bar.locked) say('Right margin: the keys are locked. Margin release, or Return.', true);
+  else say('');
+}
+
+function strike(ch, dt) {
+  land();                                                  // the bar before this one is on the paper first
+  const ev = machine.type(ch);
+  if (ev.type === 'blocked') { blocked(MARGIN_MSG); return; }
+  const pressure = pressureFromInterval(dt);
+  const sp = strikeParams(sheetSeed, ch, strikeCount++, pressure, wearCount);
+  const list = strikeTiles(ch, sp, ribbon, PPI, ev.col * PITCH, ev.row * ROWPX);
   if (ribbon !== 'stencil') wearCount++;
-  sound.clack(pressure);
-  bar = { t0: performance.now(), ch };
-  pressAnim(ch.toLowerCase());
-  if (ev.bell) { sound.bell(); say('Ding. 8 columns to the right margin.'); } else if (ev.locked) say('Right margin: the keys are locked. Margin release, or Return.', true); else say('');
+  sound.clack(pressure, SWING_MS / 1000);
+  bar = { t0: performance.now(), ch, col: ev.col, list, bell: ev.bell, locked: ev.locked, landed: false };
+  pressAnim(baseKey(ch)); if (isShifted(ch)) pressAnim('shift');
   after();
 }
 function space() {
+  land();
   const ev = machine.space();
-  if (ev.type === 'blocked') { sound.lockClick(); lockFlash = performance.now(); say('The keys are locked at the margin. Press Margin release, or Return.', true); kick(); return; }
+  if (ev.type === 'blocked') { blocked(MARGIN_MSG); return; }
   sound.thunk(); pressAnim(' ');
   if (ev.bell) { sound.bell(); say('Ding. 8 columns to the right margin.'); }
   after();
 }
-function backspace() { machine.backspace(); sound.clack(0.25); say(''); pressAnim('back'); after(); }
+function backspace() {
+  land(); pressAnim('back');
+  if (machine.backspace().type === 'blocked') { blocked('The carriage is at the left margin. Press Margin release to go past it.'); return; }
+  sound.clack(0.25); say(''); after();
+}
 function tab() {
+  land(); pressAnim('tab');
   const ev = machine.tab();
-  if (ev.type === 'blocked') { sound.lockClick(); lockFlash = performance.now(); kick(); return; }
+  if (ev.type === 'blocked') { blocked(MARGIN_MSG); return; }
   sound.zip(0.12); if (ev.bell) sound.bell(); after();
 }
-function release() { machine.marginRelease(); sound.lockClick(); say('Margin released: you may type past the margin until you return the carriage.'); after(); }
+function release() { land(); pressAnim('release'); machine.marginRelease(); sound.lockClick(); say('Margin released: you may type past the margin until you return the carriage.'); after(); }
+function startReturn(from, to, oldRow) { crAnim = { ...returnPlan(from, to), t0: performance.now(), oldRow }; }
 function carriageReturn() {
+  land(); pressAnim('cr');
+  const from = carX, row = rowF;
   const ev = machine.carriageReturn();
-  const dist = Math.max(0, ev.fromCol - ev.col), dur = clamp(200 + dist * 6, 220, 700);
-  crAnim = { from: carX, to: ev.col, t0: performance.now(), dur };
-  sound.zip(dur / 1000); say('');
-  if (ev.feed) feedPage(); 
+  startReturn(from, ev.col, row);
+  sound.zip((crAnim.feedMs + crAnim.sweepMs) / 1000); say('');
+  if (ev.feed) feedPage();
   after();
 }
+function snapshot() {
+  const old = document.createElement('canvas'); old.width = PW; old.height = PH; old.getContext('2d').drawImage(pageCanvas, 0, 0); return old;
+}
 function feedPage() {
-  const old = document.createElement('canvas'); old.width = PW; old.height = PH; old.getContext('2d').drawImage(pageCanvas, 0, 0);
-  feedAnim = { old, oldTop: null, t0: performance.now(), dur: 650, oldRow: rowF };
+  feedAnim = { old: snapshot(), t0: performance.now(), dur: 650, oldRow: rowF };
   newPage(); say('Sheet full: a new sheet is rolled in.');
 }
 function newSheet() {
-  const old = document.createElement('canvas'); old.width = PW; old.height = PH; old.getContext('2d').drawImage(pageCanvas, 0, 0);
-  const oldRow = rowF; machine.newSheet(); newPage();
-  feedAnim = { old, t0: performance.now(), dur: 650, oldRow }; crAnim = { from: carX, to: machine.col, t0: performance.now(), dur: 300 };
+  land(); bar = null; queue = [];
+  const old = snapshot(), oldRow = rowF; machine.newSheet(); newPage();
+  feedAnim = { old, t0: performance.now(), dur: 650, oldRow }; startReturn(carX, machine.col, rowF);
   sound.zip(0.3); say('New sheet.'); after();
 }
 function after() { readout(); kick(); }
 
 function run(a) {
-  if (crAnim || feedAnim) { if (queue.length < 12) queue.push(a); return; }
+  if (crAnim || feedAnim || (queue.length && !a.queued)) { if (queue.length < 12) { a.queued = true; queue.push(a); kick(); } return; }
   noteKey();
   if (a.kind === 'char') {
     const ch = normalizeChar(a.ch);
@@ -126,7 +148,8 @@ function run(a) {
   else if (a.kind === 'space') space(); else if (a.kind === 'back') backspace(); else if (a.kind === 'tab') tab();
   else if (a.kind === 'cr') carriageReturn(); else if (a.kind === 'release') release();
 }
-function drain() { while (queue.length && !crAnim && !feedAnim) run(queue.shift()); }
+// Keys pressed during a return strike one after another, not all at once.
+function drain(now) { if (queue.length && !crAnim && !feedAnim && now - lastDrain >= DRAIN_MS) { lastDrain = now; run(queue.shift()); } }
 function press(a) {
   const now = performance.now(), dt = now - lastKeyAt; lastKeyAt = now; lastRun = now;
   sound.unlock();
@@ -149,24 +172,28 @@ const ease = (t) => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
 function frame(now) {
   raf = 0;
   let busy = false;
-  if (crAnim) {
-    const t = (now - crAnim.t0) / crAnim.dur;
-    if (t >= 1) { carX = crAnim.to; crAnim = null; sound.unlock && 0; } else { carX = crAnim.from + (crAnim.to - crAnim.from) * ease(t); busy = true; }
-  } else {
-    const k = 1 - Math.exp(-16 / 38); carX += (machine.col - carX) * k; if (Math.abs(machine.col - carX) < 0.003) carX = machine.col; else busy = true;
+  const dt = lastFrame ? Math.min(50, now - lastFrame) : 16; lastFrame = now;
+  if (bar) {
+    if (now - bar.t0 >= SWING_MS) land();
+    if (now - bar.t0 >= STRIKE_MS) bar = null; else busy = true;
   }
-  const kr = 1 - Math.exp(-16 / 70); rowF += (machine.row - rowF) * (feedAnim ? 1 : kr);
-  if (Math.abs(machine.row - rowF) < 0.01) rowF = machine.row; else busy = true;
-  if (feedAnim) { if (now - feedAnim.t0 >= feedAnim.dur) feedAnim = null; else busy = true; }
-  if (bar && now - bar.t0 > 170) bar = null; else if (bar) busy = true;
+  if (crAnim) {
+    const r = returnState(crAnim, now - crAnim.t0);
+    carX = r.col; if (!feedAnim) rowF = crAnim.oldRow + (machine.row - crAnim.oldRow) * r.feed;
+    if (r.done) { crAnim = null; rowF = machine.row; } else busy = true;
+  } else {
+    const col = bar && !bar.landed ? bar.col : machine.col;      // the escapement waits for the strike
+    carX = approach(carX, col, dt, 28); rowF = approach(rowF, machine.row, dt, 60);
+    if (carX !== col || rowF !== machine.row) busy = true;
+  }
+  if (feedAnim) { rowF = machine.row; if (now - feedAnim.t0 >= feedAnim.dur) feedAnim = null; else busy = true; }
   if (lockFlash && now - lockFlash > 600) lockFlash = 0; else if (lockFlash) busy = true;
   for (const [k, t] of keyDown) if (now - t > 140) { keyDown.delete(k); keysDirty = true; }
   if (keyDown.size) busy = true;
   drawScene(now);
   if (keysDirty) { drawKeys(); keysDirty = false; }
-  if (!busy && !crAnim && !feedAnim) { drain(); if (!busy) { sceneDirty = false; return; } }
-  raf = requestAnimationFrame(frame);
-  if (!crAnim && !feedAnim && queue.length) drain();
+  drain(now);
+  if (busy || crAnim || feedAnim || queue.length) { if (!raf) raf = requestAnimationFrame(frame); } else lastFrame = 0;
 }
 
 function drawScene(now) {
@@ -191,7 +218,8 @@ function drawScene(now) {
   let g = c.createLinearGradient(0, 0, 0, 50); g.addColorStop(0, 'rgba(10,12,18,.55)'); g.addColorStop(1, 'rgba(10,12,18,0)'); c.fillStyle = g; c.fillRect(0, 0, W, 50);
   g = c.createLinearGradient(0, yp + 6, 0, edge); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.34)'); c.fillStyle = g; c.fillRect(0, yp + 6, W, edge - yp - 6);
   // ribbon in front of the paper at the print line: lifted away for stencil
-  const ry = ribbon === 'stencil' ? yp + 24 : yp + 8, rw = Math.min(150, W * 0.3);
+  const lift = ribbon === 'stencil' || !bar ? 0 : ribbonLevel(now - bar.t0);
+  const ry = ribbon === 'stencil' ? yp + 24 : yp + 8 - lift * 17, rw = Math.min(150, W * 0.3);
   c.globalAlpha = ribbon === 'stencil' ? 0.45 : 1;
   const half = ribbon === 'red' ? '#8a1f1f' : '#17171c';
   c.fillStyle = half; c.fillRect(cx - rw, ry, rw * 2, 10);
@@ -218,8 +246,8 @@ function drawScene(now) {
   c.fillStyle = '#05060a'; c.beginPath(); c.roundRect ? c.roundRect(cx - 46, by + 4, 92, 16, 5) : c.rect(cx - 46, by + 4, 92, 16); c.fill();
   // typebar: rises from the basket to the guide, strikes, falls back
   if (bar) {
-    const t = (now - bar.t0) / 170, p = t < 0.3 ? ease(t / 0.3) : t < 0.45 ? 1 : 1 - ease((t - 0.45) / 0.55);
-    const ox = cx + (keyBarX(bar.ch) - 0.5) * 70, oy = by + 12, tx = cx, ty = yp + 14;
+    const p = strikeLevel(now - bar.t0);
+    const ox = cx + (keyBarX(bar.ch) - 0.5) * 70, oy = by + 12, tx = cx, ty = yp + 2;
     const x = ox + (tx - ox) * p, y = oy + (ty - oy) * p;
     c.save(); c.lineCap = 'round'; c.strokeStyle = '#b9c0cc'; c.lineWidth = 4; c.beginPath(); c.moveTo(ox, oy); c.lineTo(x, y); c.stroke();
     c.strokeStyle = '#6c7482'; c.lineWidth = 1.2; c.stroke();
@@ -261,7 +289,7 @@ function layoutKeys() {
   const sw = Math.min(kW * 0.6, 420); keyRects.push({ ch: ' ', x: kW / 2, y: kH - 8 - spaceH / 2, bar: true, w: sw, h: spaceH });
 }
 function keyBarX(ch) {
-  const k = keyRects.find(k => k.ch === ch.toLowerCase()); return k && kW ? k.x / kW : 0.5;
+  const k = keyRects.find(k => k.ch === baseKey(ch)); return k && kW ? k.x / kW : 0.5;
 }
 function drawKeys() {
   const c = kctx; if (!c || !kW) return; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, kW, kH);
@@ -313,6 +341,7 @@ function wireKeys() {
   $('btnShift').addEventListener('click', () => { shiftOn = !shiftOn; setPressed($('btnShift'), shiftOn); keysDirty = true; kick(); });
   $('btnCaps').addEventListener('click', () => { machine.setCaps(!machine.caps); setPressed($('btnCaps'), machine.caps); keysDirty = true; kick(); sound.unlock(); });
 }
+function syncLock(e) { machine.setCaps(e.getModifierState && e.getModifierState('CapsLock')); setPressed($('btnCaps'), machine.caps); keysDirty = true; kick(); }
 function wireKeyboard() {
   const typer = $('typer');
   document.addEventListener('keydown', (e) => {
@@ -325,13 +354,15 @@ function wireKeyboard() {
     let a = null;
     if (e.key === 'Backspace') a = { kind: 'back' }; else if (e.key === 'Enter') a = { kind: 'cr' }; else if (e.key === 'Tab') a = { kind: 'tab' };
     else if (e.key === ' ') a = { kind: 'space' };
-    else if (e.key === 'CapsLock') { machine.setCaps(e.getModifierState && e.getModifierState('CapsLock')); setPressed($('btnCaps'), machine.caps); keysDirty = true; kick(); return; }
+    else if (e.key === 'CapsLock') { syncLock(e); return; }
     else if (e.key.length === 1) a = { kind: 'char', ch: e.key };
     if (!a) return;
+    if (a.kind === 'tab' && t !== typer) return;                                         // after Esc, Tab moves focus again
     e.preventDefault();                                                                  // no scroll, no back, no quick find
-    if (e.repeat) { if (now - downAt < 420 || now - lastRun < 95) return; } else downAt = now;
+    if (e.repeat) { if (!canRepeat(a.kind) || now - downAt < 420 || now - lastRun < 95) return; } else downAt = now;
     sound.unlock(); press(a);
   });
+  document.addEventListener('keyup', (e) => { if (e.key === 'CapsLock') syncLock(e); });   // macOS reports "off" on keyup
   typer.addEventListener('beforeinput', (e) => {
     const it = e.inputType;
     if (it === 'insertText' || it === 'insertReplacementText') { e.preventDefault(); sound.unlock(); for (const ch of (e.data || '')) press({ kind: ch === ' ' ? 'space' : 'char', ch }); }
@@ -365,12 +396,13 @@ function seg(id, onPick) {
 }
 function canvasToBlobPromise(cv) { return new Promise((res) => cv.toBlob(res, 'image/png')); }
 async function savePng() {
+  land();
   const blob = await canvasToBlobPromise(pageCanvas); if (!blob) { say('Could not make the picture.', true); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `typewriter-sheet-${machine.pageNo}.png`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   say('Saved the sheet as a PNG.');
 }
-function printSheet() { $('printImg').src = pageCanvas.toDataURL('image/png'); setTimeout(() => window.print(), 80); }
+function printSheet() { land(); $('printImg').src = pageCanvas.toDataURL('image/png'); setTimeout(() => window.print(), 80); }
 
 function start() {
   newPage(); readout();
@@ -379,13 +411,14 @@ function start() {
   seg('spacing', (v) => { machine.setSpacing(parseFloat(v)); say(`Line spacing ${v}.`); });
   $('paperSel').addEventListener('change', (e) => {
     machine = createMachine({ paper: e.target.value, spacing: machine.spacing }); machine.setCaps($('btnCaps').getAttribute('aria-pressed') === 'true');
+    bar = null; crAnim = null; feedAnim = null; queue = [];
     newPage(); carX = machine.col; rowF = machine.row; say(`${PAPERS[machine.paperKey].name}: a fresh sheet.`); readout(); kick(); $('typer').focus({ preventScroll: true });
   });
   $('newRibbon').addEventListener('click', () => { wearCount = 0; say('New ribbon: the ink is fresh.'); $('typer').focus({ preventScroll: true }); });
   $('newSheet').addEventListener('click', () => { sound.unlock(); newSheet(); $('typer').focus({ preventScroll: true }); });
   $('savePng').addEventListener('click', savePng);
   $('print').addEventListener('click', printSheet);
-  window.addEventListener('beforeprint', () => { $('printImg').src = pageCanvas.toDataURL('image/png'); });
+  window.addEventListener('beforeprint', () => { land(); $('printImg').src = pageCanvas.toDataURL('image/png'); });
   $('mute').addEventListener('click', () => { sound.setMuted(!sound.muted); $('mute').textContent = sound.muted ? 'Sound off' : 'Sound on'; setPressed($('mute'), sound.muted); sound.unlock(); });
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe($('stage')); else window.addEventListener('resize', resize);
   resize();

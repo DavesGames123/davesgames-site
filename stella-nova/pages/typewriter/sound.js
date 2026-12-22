@@ -41,8 +41,8 @@ export function createSound() {
     unlock,
     get muted() { return muted; },
     setMuted(m) { muted = !!m; if (master) master.gain.value = muted ? 0 : 0.8; },
-    clack(pressure = 0.7) {            // slug hits the platen
-      if (!ready()) return; const t = ctx.currentTime, v = 0.55 + pressure * 0.6;
+    clack(pressure = 0.7, delay = 0) { // slug hits the platen, delay seconds from now
+      if (!ready()) return; const t = ctx.currentTime + delay, v = 0.55 + pressure * 0.6;
       burst(t, { freq: rnd(2200, 3600), q: rnd(0.8, 1.6), dur: rnd(0.025, 0.04), gain: 0.5 * v });
       burst(t, { freq: rnd(700, 1100), q: 0.9, dur: 0.05, gain: 0.35 * v });
       tone(t, { freq: rnd(150, 210), to: 70, dur: 0.07, gain: 0.35 * v, type: 'triangle' });

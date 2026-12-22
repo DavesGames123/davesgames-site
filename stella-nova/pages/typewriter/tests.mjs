@@ -17,6 +17,9 @@ import { createMachine, shiftChar, applyCaps, BELL_BEFORE } from './machine.js';
 import { INK, strikeParams, pressureFromInterval, wearFactor, renderStrike, strikeTiles, applyTiles, tileCoverage, makePaper, darknessSum, hash32, fingerWeakness, hasCounter } from './ink.js';
 import { glyphSegments } from './glyphs.js';
 
+import { applyCaps as lock, baseKey, isShifted } from './machine.js';
+import { SWING_MS, STRIKE_MS, strikeLevel, ribbonLevel, returnPlan, returnState, approach, canRepeat } from './motion.js';
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let fails = 0, passes = 0;
 const ok = (c, name) => { if (c) passes++; else { fails++; console.log('FAIL  ' + name); } };
@@ -46,7 +49,8 @@ const eq = (a, b, name) => ok(a === b, `${name} (got ${a}, want ${b})`);
   ok(!cr.feed, 'no page feed on a short page');
   m.setSpacing(1.5); m.carriageReturn(); eq(m.row, 12 + 2 + 3, 'spacing 1.5 is 3 rows');
   m.setSpacing(2); m.carriageReturn(); eq(m.row, 12 + 2 + 3 + 4, 'spacing 2 is 4 rows');
-  m.backspace(); m.backspace(); m.backspace(); eq(m.col, 7, 'backspace goes left of the margin');
+  eq(m.backspace().type, 'blocked', 'the left margin stop holds backspace'); eq(m.col, 10, 'carriage stays at the margin');
+  m.marginRelease(); m.backspace(); m.backspace(); m.backspace(); eq(m.col, 7, 'margin release lets backspace pass the left margin');
 }
 {
   // bell and lock
@@ -81,7 +85,7 @@ const eq = (a, b, name) => ok(a === b, `${name} (got ${a}, want ${b})`);
   const s = m.newSheet(); eq(s.page, 3, 'new sheet by hand'); eq(m.col, m.leftMargin, 'new sheet carriage at margin');
 }
 {
-  eq(shiftChar('1'), '!', 'shift 1'); eq(shiftChar('a'), 'A', 'shift a'); eq(applyCaps('a', true), 'A', 'caps a'); eq(applyCaps('1', true), '1', 'caps keeps digits');
+  eq(applyCaps('1', true), '!', 'shift lock shifts digits too, as on a manual machine');
 }
 
 // ---- 2. ink ----------------------------------------------------------------
@@ -314,6 +318,20 @@ const PPI = 192;
   }
 }
 function PW() { return 7.9; }
+
+// ---- 5. rules of the moving parts -------------------------------------------
+{
+  eq(lock('1', true), '!', 'shift lock shifts digits'); eq(lock('a', true), 'A', 'shift lock shifts letters'); eq(lock('1', false), '1', 'no lock, no shift');
+  eq(baseKey('!'), '1', '! is on the 1 key'); eq(baseKey('Q'), 'q', 'Q is on the q key'); ok(isShifted('?') && !isShifted('/'), 'shifted characters are known');
+  eq(strikeLevel(0), 0, 'bar at rest'); eq(strikeLevel(SWING_MS), 1, 'bar on the paper when the ink lands'); eq(strikeLevel(STRIKE_MS), 0, 'bar home');
+  ok(strikeLevel(SWING_MS - 5) < 1, 'ink lands no earlier than the bar');
+  ok(ribbonLevel(SWING_MS * 0.8) === 1 && strikeLevel(SWING_MS * 0.8) < 1, 'ribbon is up before the slug arrives'); eq(ribbonLevel(STRIKE_MS), 0, 'ribbon drops');
+  const p = returnPlan(60, 10), a = returnState(p, p.feedMs), b = returnState(p, p.feedMs + p.sweepMs / 2), z = returnState(p, p.dur);
+  ok(a.col === 60 && a.feed === 1, 'the line feeds before the carriage moves'); ok(b.col < 60 && b.col > 10, 'the carriage sweeps'); ok(z.done && z.col === 10, 'it ends at the margin');
+  ok(returnState(p, p.feedMs + p.sweepMs + 40).col > 10, 'rebound off the margin stop'); ok(returnPlan(10, 10).dur === p.feedMs, 'at the margin only the line feeds');
+  ok(Math.abs(approach(approach(0, 1, 8, 28), 1, 8, 28) - approach(0, 1, 16, 28)) < 1e-9, 'easing does not depend on the frame rate');
+  ok(canRepeat('space') && canRepeat('back') && !canRepeat('char') && !canRepeat('cr'), 'type keys do not repeat');
+}
 
 console.log(`${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);
