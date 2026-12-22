@@ -12,9 +12,11 @@
 //    const flutes / teeth ..... edge modulations
 //    function crown ........... knurled or onion crown along +z
 //    function dome ............ sapphire crystal with a ground rim chamfer
+//    function sweep ........... a moulding round a radius or any outline
+//    function turned .......... a creased lathe solid about +y
 // ============================================================================
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 const TAU = Math.PI * 2;
 
 export function radiusFn(out) {
@@ -99,4 +101,53 @@ export function dome(B, r, h, z0) {
   if (n.getZ(top) > 0) { const ix = g.index.array; for (let t = 0; t < ix.length; t += 3) { const a = ix[t + 1]; ix[t + 1] = ix[t + 2]; ix[t + 2] = a; } g.computeVertexNormals(); }
   const m = B.mesh(g, 'glass'); m.userData.noShadow = true;
   return m;
+}
+
+// outline: a radius, or a counterclockwise polygon. prof: a closed loop of
+// { d (offset outward), z, mat }; mat is the band that STARTS at the point.
+// Curves stay smooth, chamfers stay hard. One mesh per material. UVs in mm.
+export function sweep(B, outline, prof, o = {}) {
+  const round = typeof outline === 'number', N = round ? o.seg || 160 : outline.length;
+  const unit = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+  const path = Array.from({ length: N }, (_, i) => {
+    if (round) { const a = i / N * TAU; return [outline * Math.cos(a), outline * Math.sin(a), Math.cos(a), Math.sin(a)]; }
+    const a = outline[(i + N - 1) % N], b = outline[i], c = outline[(i + 1) % N];
+    const m = unit(b[1] - a[1], a[0] - b[0]), n = unit(c[1] - b[1], b[0] - c[0]), k = 1 / Math.max(0.3, 1 + m[0] * n[0] + m[1] * n[1]);
+    return [b[0], b[1], (m[0] + n[0]) * k, (m[1] + n[1]) * k];
+  });
+  const at = (p, q) => [p[0] + p[2] * q.d, p[1] + p[3] * q.d, q.z];
+  const by = {};
+  let vol = 0, u = 0;
+  for (let k = 0; k < prof.length; k++) {
+    const p = prof[k], q = prof[(k + 1) % prof.length], w = Math.hypot(q.d - p.d, q.z - p.z);
+    const out = by[p.mat || o.mat || 'polished'] ||= { pos: [], uv: [] };
+    let v = 0;
+    for (let i = 0; i < N; i++) {
+      const a = path[i], b = path[(i + 1) % N], A = at(a, p), C = at(a, q), D = at(b, p), E = at(b, q), v1 = v + Math.hypot(D[0] - A[0], D[1] - A[1]);
+      for (const [t, tu] of [[[A, D, C], [u, v, u, v1, u + w, v]], [[C, D, E], [u + w, v, u, v1, u + w, v1]]]) {
+        const [a0, a1, a2] = t, x = a1.map((c, j) => c - a0[j]), y = a2.map((c, j) => c - a0[j]);
+        const n = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+        if (Math.hypot(...n) < 1e-7) continue;
+        vol += a0[0] * n[0] + a0[1] * n[1] + a0[2] * n[2];
+        out.pos.push(...a0, ...a1, ...a2); out.uv.push(...tu);
+      }
+      v = v1;
+    }
+    u += w;
+  }
+  return Object.entries(by).map(([mat, { pos, uv }]) => {
+    if (vol < 0) for (const [arr, m] of [[pos, 3], [uv, 2]]) for (let t = 0; t < arr.length; t += 3 * m)
+      for (let j = 0; j < m; j++) [arr[t + m + j], arr[t + 2 * m + j]] = [arr[t + 2 * m + j], arr[t + m + j]];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    return B.mesh(toCreasedNormals(g, 32 * Math.PI / 180), mat);
+  });
+}
+
+// a solid of revolution about +y from [[r, h], ...], h rising from the axis
+export function turned(B, prof, mat, x = 0, y = 0, z = 0, seg = 40) {
+  const g = new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(Math.max(0.01, r), h)), seg);
+  const m = B.mesh(toCreasedNormals(g, 32 * Math.PI / 180), mat); m.position.set(x, y, z); return m;
 }

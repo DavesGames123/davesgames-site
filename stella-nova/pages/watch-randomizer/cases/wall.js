@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import * as G from '../../watch-movement/geom.js';
 import { circ, hole } from '../../watch-movement/kit.js';
-import { lathe, cap, bezelOutline, dialRadius } from './common.js';
+import { sweep, turned, dome } from './parts.js';
 import { METALS, PAINTS, WOODS, LEATHERS } from '../palettes.js';
 const { TAU, D, pol } = G;
 
@@ -21,14 +21,19 @@ export function build(B, spec, cal, dims, zF, zB) {
   const zLip = zF - Rc * 0.1, zRear = zB + Rc * 0.18;
   const rimMat = c.style === 'schoolhouse' ? 'wood' : c.style === 'kitchen' ? 'paint' : c.style === 'station' ? 'black' : 'polished';
   const band = B.part('case', 'caseMid', [0, 0], { label: 'Case', labelAt: [-Rc, 0], labelZ: (zLip + zRear) / 2 });
-  const prof = c.style === 'schoolhouse' ? [[Rd + 1, zF + 2], [Rd + 4, zLip], [Rc - 6, zLip - 1], [Rc - 1, zLip + 6], [Rc, zRear - 8], [Rc - 3, zRear], [Rd + 2, zRear]]
-    : c.style === 'station' ? [[Rd + 1, zLip + 1], [Rc - 1, zLip], [Rc, zLip + 2], [Rc, zRear - 2], [Rc - 2, zRear], [Rd + 2, zRear]]
-    : c.style === 'porthole' ? [[Rd + 1, zF], [Rd + 3, zLip], [Rc - 3, zLip], [Rc, zLip + 4], [Rc, zRear - 4], [Rc - 3, zRear], [Rd + 2, zRear]]
-    : [[Rd + 1, zF], [Rd + 3, zLip + 1], [Rc - 2, zLip + 2], [Rc, zLip + 5], [Rc - 1, zRear - 3], [Rc - 6, zRear], [Rd + 2, zRear]];
-  B.add(band, lathe(B, prof, rimMat, 160));
-  if (c.style === 'porthole') for (let i = 0; i < 8; i++) {
-    const at = pol((Rd + Rc) / 2, i / 8 * TAU + 0.2);
-    B.add(band, B.cyl(3.2, zLip - 1.4, zLip, 'polished', 20).translateX(at[0]).translateY(at[1]));
+  // [radius, z, material from here on], front to back
+  const prof = c.style === 'schoolhouse'                                   // ogee wood surround, a brass bead
+    ? [[Rd + 1, zF + 2, 'wood'], [Rd + 3, zLip + 0.5, 'polished'], [Rd + 7.2, zLip - 1.2], [Rd + 8.6, zLip + 0.5, 'wood'], [Rd + 11, zLip - 1.5], [Rc - 9, zLip - 3], [Rc - 6, zLip - 1.6], [Rc - 4.5, zLip + 2], [Rc - 2, zLip + 4], [Rc, zLip + 8], [Rc, zRear - 7], [Rc - 3, zRear], [Rd + 2, zRear]]
+    : c.style === 'station'                                                 // deep lacquer drum, chamfered
+    ? [[Rd + 1, zLip + 1, 'black'], [Rc - 7, zLip, 'satin'], [Rc - 5, zLip - 0.8, 'black'], [Rc - 1.6, zLip - 0.8, 'polished'], [Rc, zLip + 0.8, 'black'], [Rc, zRear - 2], [Rc - 2, zRear], [Rd + 2, zRear]]
+    : c.style === 'porthole'                                                // thick ring with a brushed face
+    ? [[Rd + 1, zF, 'polished'], [Rd + 3, zLip + 0.6], [Rd + 5, zLip - 1, 'satin'], [Rc - 3, zLip - 1, 'polished'], [Rc, zLip + 2], [Rc, zLip + 7], [Rc - 1.6, zLip + 8.6], [Rc - 1.6, zRear - 4], [Rc - 3, zRear], [Rd + 2, zRear]]
+    : [[Rd + 1, zF, 'paint'], [Rd + 7, zLip + 1], [Rd + 7.5, zLip - 0.8], [Rc - 7, zLip - 1], [Rc - 3, zLip + 0.5], [Rc - 0.8, zLip + 3], [Rc, zLip + 7], [Rc - 1, zRear - 3], [Rc - 6, zRear], [Rd + 2, zRear]];
+  let cur = rimMat;
+  B.add(band, ...sweep(B, Rc, prof.map(([r, z, mat]) => ({ d: r - Rc, z, mat: cur = mat || cur })), { seg: 180 }));
+  if (c.style === 'porthole') for (let i = 0; i < 8; i++) {                // washer and hex bolt head
+    const at = pol((Rd + Rc) / 2 + 1, i / 8 * TAU + 0.2);
+    B.add(band, B.cyl(4.2, zLip - 1.6, zLip - 0.9, 'satin', 28).translateX(at[0]).translateY(at[1]), B.cyl(2.8, zLip - 3.4, zLip - 1.6, 'polished', 6).translateX(at[0]).translateY(at[1]));
   }
   // the large dial and its back plate
   const dial = B.part('dial', 'caseMid', [0, 0], { label: 'Dial', labelAt: [0, -Rd * 0.6], labelZ: zF });
@@ -36,15 +41,18 @@ export function build(B, spec, cal, dims, zF, zB) {
   B.add(dial, B.slab(circ(Rd + 0.5, 180), dh, zF + 0.4, zF + 1.6, 'brass', 0.3), B.dialFace(Rd, zF, dh, dims.paint));
   // bezel ring and crystal
   const bz = B.part('bezel', 'caseFront', [0, 0], { label: 'Bezel and glass', labelAt: [Rd * 0.75, Rd * 0.75], labelZ: zLip });
-  B.add(bz, lathe(B, [[Rd - 1, zLip - 1.5], [Rd + 3, zLip - 3], [Rd + 7, zLip - 1.5], [Rd + 7, zLip + 0.5], [Rd - 1, zLip + 0.5]], c.style === 'station' ? 'black' : 'polished', 128));
+  const bzm = c.style === 'station' ? 'black' : 'polished';
+  B.add(bz, ...sweep(B, Rd, [[-1, -1.6], [1.5, -3.2], [3.4, -3.2, 'satin'], [5.4, -2.9], [6.8, -2.2], [7.2, -1.4], [-1, -1.4]].map(([d, z, mat]) => ({ d, z: zLip + z, mat: mat || bzm }))));
+  const hinge = B.cyl(1.6, -9, 9, 'polished', 20); hinge.rotation.x = Math.PI / 2; hinge.position.set(Rd + 7.6, 0, zLip - 1.9);   // 9 o'clock
+  B.add(bz, hinge, turned(B, [[0, 0], [2.4, 0], [2.4, 1], [1.2, 1.6], [2, 3], [0, 3.8]], 'polished', -(Rd + 7.6), 0, zLip - 2.2, 24));
   const cry = B.part('crystal', 'caseFront', [0, 0], {});
-  const glass = cap(B, Rd, Rd * 0.07, zLip - 1.0, 'glass'); glass.userData.noShadow = true;
-  B.add(cry, glass);
+  B.add(cry, dome(B, Rd - 0.6, Rd * 0.07, zLip - 1.4));
   // the back: a plate with a window to the movement, and a hanger
   const back = B.part('caseback', 'caseBack', [0, 0], { label: 'Back and hanger', labelAt: [0, Rc * 0.9], labelZ: zRear });
   B.add(back, B.slab(circ(Rc - 3, 160), [hole(cal.plateR + 8, 96)], zRear, zRear + 2.5, rimMat === 'wood' ? 'wood' : 'black', 0.4));
-  const hanger = new THREE.TorusGeometry(6, 1.1, 10, 32); hanger.translate(0, Rc * 0.82, zRear + 3.5);
-  B.add(back, B.mesh(hanger, 'polished'));
+  const hanger = new THREE.TorusGeometry(6, 1.1, 12, 40); hanger.translate(0, Rc * 0.84 + 10, zRear + 3.4);
+  B.add(back, B.mesh(hanger, 'polished'), B.slab([[-9, Rc * 0.84 - 9], [9, Rc * 0.84 - 9], [6, Rc * 0.84 + 2], [-6, Rc * 0.84 + 2]], [], zRear + 2.5, zRear + 4.2, 'satin', 0.5));
+  for (const x of [-4.5, 4.5]) B.screw(back, [x, Rc * 0.84 - 5], zRear + 4.2, 1.4);
   const m = METALS[c.metal];
   const PARTS = {
     case: { name: c.style === 'schoolhouse' ? 'Schoolhouse case' : c.style === 'station' ? 'Station clock case' : c.style === 'porthole' ? 'Porthole case' : 'Kitchen clock case', group: 'Case',

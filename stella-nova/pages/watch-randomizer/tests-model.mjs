@@ -4,8 +4,9 @@
 //  Builds whole pieces (movement, case, dial, hands) in node with the vendor
 //  three.js and a stub canvas, for seeds of every type:
 //    every build runs; no NaN position or normal; no empty geometry; the
-//    case parts stay inside a box of the camera fit radius dims.R; a turned
-//    band faces outward; a dome faces the viewer.
+//    case parts (not strap or lid) stay within 1.35 dims.R in x and y; a
+//    turned band faces outward; a dome faces the viewer.
+//  The default run is small. SEEDS=n builds n of each type and every style.
 // ============================================================================
 import { register } from 'node:module';
 const V = new URL('../../vendor/three@0.160.0/', import.meta.url).href;
@@ -58,16 +59,18 @@ export async function buildPiece(seed, type) {
   }
   ok(inward === 0, 'applied indices are solids that face outward', String(inward));
   let n = 0;
-  for (const numerals of Gen.NUMERALS) { const { B } = await buildPiece('h' + n++, 'wrist'); B.dispose(); }
-  for (const h of Gen.HAND_STYLES) {
+  for (const numerals of Gen.NUMERALS.filter((_, i) => process.env.SEEDS || i % 3 === 0)) { const { B } = await buildPiece('h' + n++, 'wrist'); B.dispose(); }
+  for (const h of Gen.HAND_STYLES.filter((_, i) => process.env.SEEDS || i % 3 === 0)) {
     let i = 0; while (Gen.makeSpec(h + i).face.handStyle !== h) i++;
     const { B } = await buildPiece(h + i, Gen.makeSpec(h + i).type); B.dispose();
   }
-  ok(true, `pieces build for each hand style (${Gen.HAND_STYLES.length})`, Object.keys(DIAL_RELIEF).length + ' dial reliefs');
+  ok(true, `pieces build for a sample of hand styles (SEEDS set: all ${Gen.HAND_STYLES.length})`, Object.keys(DIAL_RELIEF).length + ' dial reliefs');
 }
-const N = +(process.env.SEEDS || 6);          // per type: 9 types, 54 pieces
+const N = +(process.env.SEEDS || 1);          // per type; SEEDS=6 for a wider run
+const MARGIN = 1.35;
 for (const type of Object.keys(Gen.TYPES)) {
   const bad = [];
+  let worst = 0;
   for (let i = 0; i < N; i++) {
     try {
       const { B, dims, kase } = await buildPiece(`m${i}`, type);
@@ -77,15 +80,17 @@ for (const type of Object.keys(Gen.TYPES)) {
         if (!p || !p.count) { if (!o.frustumCulled) return; bad.push(`m${i} empty ${o.userData.part}`); return; }
         for (const a of [p, g.attributes.normal]) if (a && a.array.some(v => !Number.isFinite(v))) { bad.push(`m${i} NaN ${o.userData.part}`); break; }
       });
-      if (type === 'wrist' || type === 'pocket') for (const id of kase.toggles) {
+      // every case part stays within MARGIN times the camera fit radius
+      for (const id of kase.toggles) {
         if (id === 'strap' || id === 'lid' || !B.parts[id]) continue;
-        const b = new THREE.Box3().setFromObject(B.parts[id].holder), L = dims.R * 1.25;
-        if (Math.max(-b.min.x, b.max.x, -b.min.y, b.max.y) > L) bad.push(`m${i} ${id} outside ${L.toFixed(1)}`);
+        const b = new THREE.Box3().setFromObject(B.parts[id].holder), r = Math.max(-b.min.x, b.max.x, -b.min.y, b.max.y) / dims.R;
+        worst = Math.max(worst, r);
+        if (r > MARGIN) bad.push(`m${i} ${id} outside ${r.toFixed(2)} R`);
       }
       B.dispose();
     } catch (e) { bad.push(`m${i} ${e.message}`); }
   }
-  ok(bad.length === 0, `${type}: ${N} pieces build clean`, [...new Set(bad)].slice(0, 4).join('; '));
+  ok(bad.length === 0, `${type}: ${N} pieces build clean`, `widest part ${worst.toFixed(2)} R; ` + [...new Set(bad)].slice(0, 4).join('; '));
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

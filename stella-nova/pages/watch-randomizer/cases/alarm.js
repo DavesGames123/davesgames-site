@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import * as G from '../../watch-movement/geom.js';
 import { circ, hole } from '../../watch-movement/kit.js';
-import { lathe, cap, bezelOutline, dialRadius } from './common.js';
+import { sweep, turned, dome, crown } from './parts.js';
 import { METALS, PAINTS, WOODS, LEATHERS } from '../palettes.js';
 const { TAU, D, pol } = G;
 
@@ -21,7 +21,10 @@ export function build(B, spec, cal, dims, zF, zB) {
   const zLip = zF - 5, zRear = zB + 6, zM = (zLip + zRear) / 2;
   const bodyMat = c.body === 'painted' ? 'paint' : 'polished';
   const body = B.part('case', 'caseMid', [0, 0], { label: 'Drum case', labelAt: [-Rb, -Rb * 0.3], labelZ: zM });
-  B.add(body, lathe(B, [[Rd + 1, zF + 1], [Rb - 2.5, zLip + 1], [Rb, zLip + 3.5], [Rb, zRear - 3.5], [Rb - 2.5, zRear], [Rd - 4, zRear]], bodyMat, 128));
+  // a barrel between two rolled, chamfered rims; a brushed back face
+  B.add(body, ...sweep(B, Rb, [[Rd + 1, zF + 1], [Rb - 2.5, zLip + 1], [Rb - 0.6, zLip + 1.6], [Rb + 0.7, zLip + 3], [Rb + 0.7, zLip + 4.6], [Rb - 0.2, zLip + 5.4],
+    [Rb - 0.2, zRear - 5.4], [Rb + 0.7, zRear - 4.6], [Rb + 0.7, zRear - 3], [Rb - 0.6, zRear - 1.6], [Rb - 2.5, zRear], [Rd - 4, zRear]]
+    .map(([r, z], i) => ({ d: r - Rb, z, mat: i > 9 ? 'satin' : bodyMat }))));
   const dial = B.part('dial', 'caseMid', [0, 0], { label: 'Dial', labelAt: [0, -Rd * 0.6], labelZ: zF });
   const dh = [hole(1.6, 24)];
   B.add(dial, B.slab(circ(Rd + 0.5, 160), dh, zF + 0.25, zF + 1.0, 'brass', 0.2), B.dialFace(Rd, zF, dh, dims.paint));
@@ -32,23 +35,27 @@ export function build(B, spec, cal, dims, zF, zB) {
   ah.root.rotation.z = (c.alarmAt / 720) * TAU;
   // bezel and domed glass
   const bz = B.part('bezel', 'caseFront', [0, 0], { label: 'Bezel and glass', labelAt: [Rd * 0.7, -Rd * 0.7], labelZ: zLip });
-  B.add(bz, lathe(B, [[Rd - 0.5, zLip - 0.5], [Rd + 1.5, zLip - 2.4], [Rb - 0.5, zLip - 1.0], [Rb - 0.5, zLip + 1.2], [Rd - 0.5, zLip + 1.2]], 'steel', 128));
+  B.add(bz, ...sweep(B, Rd, [[0, -0.8], [1.6, -2.4], [Rb - Rd - 4, -2.4, 'satin'], [Rb - Rd - 2, -1.9], [Rb - Rd - 0.7, -1.1], [Rb - Rd - 0.2, 0], [Rb - Rd - 0.9, 0.9], [0, 0.9]]
+    .map(([d, z, mat]) => ({ d, z: zLip + z, mat }))));
   const cry = B.part('crystal', 'caseFront', [0, 0], {});
-  const glass = cap(B, Rd + 0.5, Rd * 0.16, zLip - 0.4, 'glass'); glass.userData.noShadow = true;
-  B.add(cry, glass);
+  B.add(cry, dome(B, Rd + 0.4, Rd * 0.16, zLip - 0.4));
   // the bells, their posts, the hammer and the handle
   const bellMat = c.bells === 'brass' ? 'brass' : 'steel';
   const bells = B.part('bells', 'bells', [0, 0], { label: 'Bells', labelAt: [Rb * 0.9, Rb * 1.25], labelZ: zM });
   const rB = Rb * 0.42, bellAt = a => pol(Rb + rB * 0.55, Math.PI / 2 + a);
-  const shell = [];
-  for (let i = 0; i <= 24; i++) { const t = i / 24, a = t * Math.PI / 2; shell.push([Math.max(0.01, rB * Math.sin(a)), rB * Math.cos(a)]); }
-  for (let i = 24; i >= 0; i--) { const t = i / 24, a = t * Math.PI / 2; shell.push([Math.max(0.01, (rB - 1.2) * Math.sin(a)), (rB - 1.2) * Math.cos(a) - 0.3]); }
+  // a bell cup about +y: beaded lip, dome, a stud on the crown
+  const shell = [[rB - 2.2, -1.2], [rB - 0.3, -1.6], [rB + 0.6, -0.6], [rB + 0.2, 0.6]], top = 0.6 + rB * 0.82, ang = i => i / 14 * Math.PI * 0.47;
+  for (let i = 1; i <= 14; i++) shell.push([rB * Math.cos(ang(i)), 0.6 + rB * 0.82 * Math.sin(ang(i))]);
+  shell.push([0.01, top]);
+  for (let i = 13; i >= 0; i--) shell.push([(rB - 1.4) * Math.cos(ang(i)), 0.2 + (rB * 0.82 - 1.4) * Math.sin(ang(i))]);
+  shell.push([rB - 2.2, -1.2]);
   const bellG = [];
   for (const sg of [1, -1]) {
     const at = bellAt(sg * 0.62), g = new THREE.Group();
     g.position.set(at[0], at[1], zM); g.rotation.z = Math.atan2(at[1], at[0]) - Math.PI / 2;
-    const b = new THREE.LatheGeometry(shell.map(([r, y]) => new THREE.Vector2(r, y)), 64);
-    const mesh = B.mesh(b, bellMat); B.add(bells, mesh); g.add(mesh);
+    const mesh = turned(B, shell, bellMat, 0, 0, 0, 64);
+    const stud = turned(B, [[0, 0], [3.2, 0], [3.2, 0.7], [2.2, 1.3], [1.2, 1.8], [2.1, 2.9], [1.8, 4.1], [0, 4.6]], 'satin', 0, top - 0.3, 0, 24);
+    B.add(bells, mesh, stud); g.add(mesh, stud);
     const post = B.cyl(1.0, 0, rB * 0.9, 'steel', 12); post.geometry.rotateX(-Math.PI / 2); post.geometry.translate(0, -rB * 0.9, 0);
     B.add(bells, post); g.add(post);
     bells.root.add(g); bellG.push(g);
@@ -56,24 +63,36 @@ export function build(B, spec, cal, dims, zF, zB) {
   const hm = B.part('hammer', 'bells', [0, 0], { label: 'Hammer', labelAt: [0, Rb + rB * 1.3], labelZ: zM });
   const hammer = new THREE.Group(); hammer.position.set(0, Rb - 4, zM); hm.root.add(hammer);
   const rod = B.cyl(0.7, 0, rB * 1.35 + 4, 'steel', 12); rod.geometry.rotateX(-Math.PI / 2);
-  const head = B.mesh(new THREE.SphereGeometry(2.6, 20, 14), 'steel'); head.position.set(0, rB * 1.35 + 4, 0);
+  const head = turned(B, [[0, -4], [1.7, -4], [2.5, -3.2], [1.6, -2], [1.4, 0], [1.6, 2], [2.5, 3.2], [1.7, 4], [0, 4]], 'steel', 0, rB * 1.35 + 4, 0, 24);
+  head.rotation.z = Math.PI / 2;
   B.add(hm, rod, head); hammer.add(rod, head);
   const handle = new THREE.TorusGeometry(Rb * 0.95, 1.7, 12, 64, Math.PI * 0.62); handle.rotateZ(Math.PI * 0.19); handle.translate(0, Rb * 0.32, zRear - 3);
   B.add(bells, B.mesh(handle, bellMat));
-  // feet
+  for (const a of [Math.PI * 0.19, Math.PI * 0.81]) {          // collars at the handle ends
+    const col = turned(B, [[0, -2], [2.4, -2], [3.1, -1], [3.1, 1], [2.4, 2], [0, 2]], bellMat, Math.cos(a) * Rb * 0.95, Math.sin(a) * Rb * 0.95 + Rb * 0.32, zRear - 3, 24);
+    col.rotation.z = a; B.add(bells, col);
+  }
+  // feet: a turned collar and stem to a ball, or a tapered splayed leg
   const feet = B.part('feet', 'caseMid', [0, 0], { label: 'Feet', labelAt: [Rb * 0.9, -Rb * 1.15], labelZ: zM });
   for (const sg of [1, -1]) {
-    const a = -Math.PI / 2 + sg * 0.62, at = pol(Rb + 2, a);
-    if (c.feet === 'ball') B.add(feet, B.mesh(new THREE.SphereGeometry(5, 20, 14), bellMat).translateX(at[0]).translateY(at[1]).translateZ(zM));
-    else B.add(feet, B.slab(G.capsule(pol(Rb - 2, a), pol(Rb + 9, a + sg * 0.18), 3.4), [], zM - 6, zM + 6, bellMat, 0.6));
+    const a = -Math.PI / 2 + sg * 0.62, lean = a + (c.feet === 'ball' ? 0 : sg * 0.18), at = pol(Rb - 0.4, a);
+    const leg = turned(B, c.feet === 'ball'
+      ? [[0, 0], [5, 0], [5, 1.2], [3.6, 2.2], [2.2, 3], [2.2, 4.4], [3.4, 5], [5.2, 6.6], [5.6, 8.6], [4.6, 10.8], [2.4, 12.2], [0, 12.5]]
+      : [[0, 0], [5, 0], [5, 1.4], [3.8, 2.4], [2.2, 12], [3, 13], [3.4, 14.6], [2.4, 16], [0, 16.4]], bellMat, at[0], at[1], zM, 32);
+    leg.rotation.z = lean - Math.PI / 2;
+    B.add(feet, leg);
   }
   // the back with two winding keys (time and alarm)
   const back = B.part('caseback', 'caseBack', [0, 0], { label: 'Back and keys', labelAt: [-Rb * 0.6, Rb * 0.5], labelZ: zRear + 4 });
-  B.add(back, B.slab(circ(Rb - 2.6, 128), [], zRear - 0.2, zRear + 1.2, bodyMat === 'paint' ? 'paint' : 'polished', 0.4));
+  B.add(back, ...sweep(B, Rb - 2.8, [[3 - Rb, 0.05], [0, 0.05], [0, 0.7], [-0.8, 1.5], [-4, 1.5, 'satin'], [-5, 1.2], [3 - Rb, 1.2]].map(([d, z, mat]) => ({ d, z: zRear + z, mat: mat || bodyMat }))));
+  for (let i = 0; i < 4; i++) B.screw(back, pol(Rb - 5, Math.PI / 4 + i * Math.PI / 2), zRear + 1.5, 1.2);
+  const knob = crown(B, 'knurled', 3.2, 3.6);                       // hand-set knob
+  for (const m of knob) m.geometry.translate(0, Rb * 0.3, zRear + 1.2);
+  B.add(back, ...knob);
   const keys = [];
   for (const sx of [1, -1]) {
     const kg = new THREE.Group(); kg.position.set(sx * Rb * 0.38, -Rb * 0.18, zRear + 1.2); back.root.add(kg);
-    const st = B.cyl(1.1, 0, 5, 'brass', 12);
+    const st = B.cyl(1.1, 0, 5.7, 'brass', 20);
     const wing = B.slab([[-5.5, -1.2], [-1, -1.2], [-0.6, -0.3], [0.6, -0.3], [1, -1.2], [5.5, -1.2], [5.8, 1.2], [-5.8, 1.2]], [], -0.5, 0.5, 'brass', 0.2);
     wing.geometry.rotateX(Math.PI / 2); wing.geometry.translate(0, 0, 6.5);
     B.add(back, st, wing); kg.add(st, wing); keys.push(kg);
