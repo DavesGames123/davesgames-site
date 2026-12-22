@@ -193,7 +193,7 @@ export function createDiagram(T) {
   // (the user: "put the ball visualization to see overlap in the bottom
   // right corner ... and make sure it stays in one place"). The table moves
   // up (or left) to leave the inset free when that costs less than 28 % of
-  // its size; else the inset sits over the bottom-right corner of the rail.
+  // its size; else the inset first shrinks. It never lies on the table.
   // opt: { inset: false } for no inset; { min, max } its size range in px;
   // { insetBox: { x, y, size } } an inset outside the table region (saver).
   D.layout = (w, h, rot = false, pad = 8, ox = 0, oy = 0, opt = {}) => {
@@ -204,11 +204,13 @@ export function createDiagram(T) {
     D.s = base; D.cx = ox + w / 2; D.cy = oy + h / 2; D.inset = null;
     if (opt.insetBox) { D.inset = Object.assign({ where: 'outside' }, opt.insetBox); return; }
     if (opt.inset === false) return;
-    const sz = Math.round(Math.max(opt.min || 96, Math.min(opt.max || 260, Math.min(w, h) * 0.36)));
+    let sz = Math.round(Math.max(opt.min || 96, Math.min(opt.max || 260, Math.min(w, h) * 0.36)));
+    // a costly inset shrinks (to 70 % of the smallest size); it never covers the table
+    const floor = Math.round((opt.min || 96) * 0.7);
+    while (sz > floor && Math.max(fit(w, h - sz - pad), fit(w - sz - pad, h)) < base * 0.72) sz = Math.max(floor, sz - 4);
     const below = fit(w, h - sz - pad), right = fit(w - sz - pad, h);
-    let where = below >= right ? 'below' : 'right', s = Math.max(below, right);
-    if (s < base * 0.72) { where = 'over'; s = base; }
-    D.s = s;
+    const where = below >= right ? 'below' : 'right';
+    D.s = Math.max(below, right);
     if (where === 'below') D.cy = oy + (h - sz - pad) / 2;
     else if (where === 'right') D.cx = ox + (w - sz - pad) / 2;
     D.inset = { x: ox + w - sz - pad, y: oy + h - sz - pad, size: sz, where };
@@ -663,6 +665,8 @@ export function createDiagram(T) {
       ctx.beginPath();
       for (let k = 0; k < pa.pts.length; k += 3) { const X = D.X(pa.pts[k], pa.pts[k + 1]), Y = D.Y(pa.pts[k], pa.pts[k + 1]); k ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
       ctx.stroke(); ctx.setLineDash([]);
+      // the labels keep off the predicted paths too
+      for (let k = 0; k + 6 < pa.pts.length; k += 6) col.segs.push({ x0: D.X(pa.pts[k], pa.pts[k + 1]), y0: D.Y(pa.pts[k], pa.pts[k + 1]), x1: D.X(pa.pts[k + 6], pa.pts[k + 7]), y1: D.Y(pa.pts[k + 6], pa.pts[k + 7]) });
       if (pa.end) { const X = D.X(pa.end[0], pa.end[1]), Y = D.Y(pa.end[0], pa.end[1]); ctx.beginPath(); ctx.arc(X, Y, T.R * D.s, 0, 2 * Math.PI); ctx.stroke(); }
     }
     ctx.globalAlpha = 1;
@@ -677,7 +681,7 @@ export function createDiagram(T) {
       else seg(ctx, [c.cx, c.cy], [c.gx, c.gy], 1, MC.m1, { width: wd, dash: !c.best, d });
       ctx.strokeStyle = MC.m1; ctx.lineWidth = 1.2 * d; ctx.setLineDash([3 * d, 3 * d]);
       ctx.beginPath(); ctx.arc(D.X(c.gx, c.gy), D.Y(c.gx, c.gy), T.R * D.s, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
-      if (c.text) text(ctx, c.text, D.X(c.ox, c.oy), D.Y(c.ox, c.oy) - 2.2 * T.R * D.s, 12 * d, MC.m5, { italic: false });
+      if (c.text) want(ctx, { text: c.text, color: MC.m5, ax: D.X(c.ox, c.oy), ay: D.Y(c.ox, c.oy) - T.R * D.s, dx: 0, dy: -1, px: 12, italic: false, prio: 1 }, d);
     }
     ctx.globalAlpha = 1;
     // pick marks for the planner
@@ -711,7 +715,7 @@ export function createDiagram(T) {
         }
         if (e > 6 * Math.PI / 180) {
           const m = at(0.35);
-          text(ctx, `cue lifted α = ${(e * 180 / Math.PI).toFixed(0)}°`, D.X(m[0], m[1]), D.Y(m[0], m[1]) - 12 * d, 12 * d, '#e8dcc0', { italic: false });
+          want(ctx, { text: `cue lifted α = ${(e * 180 / Math.PI).toFixed(0)}°`, color: '#e8dcc0', ax: D.X(m[0], m[1]), ay: D.Y(m[0], m[1]), dx: 0, dy: -1, px: 12, italic: false, prio: 3 }, d);
         }
       } else {
         const off = T.R + back;
@@ -730,6 +734,13 @@ export function createDiagram(T) {
   D.draw = draw;
   // the contact inset alone (the saver draws it outside the diagram clip)
   D.drawInset = (ctx, F) => lens(ctx, F, STYLES[F.style] || STYLES.felt);
+
+  // the longest of the forms that fits the width w
+  // (the font goes down first, to 70 %; then a shorter form)
+  const fitText = (forms, px, w) => {
+    for (const s of forms) { const p = Math.min(px, px * w / textWidth(s, px)); if (p >= 0.7 * px) return [s, p]; }
+    return [forms[forms.length - 1], 0.7 * px];
+  };
 
   // The contact inset (Manim's zoomed camera): the contact geometry at about
   // 4-6x in the fixed box D.inset (bottom right), a ring on the table and a
@@ -782,20 +793,24 @@ export function createDiagram(T) {
     begin();
     for (const b of L.balls || []) col.circles.push({ x: D.X(b.x, b.y), y: D.Y(b.x, b.y), r: T.R * D.s });
     for (const x of F.items || []) if (x.it.lens === 'only' || ['circle', 'angle', 'dot'].includes(x.it.kind) || (x.it.kind === 'line' && x.it.dash)) item(ctx, x.it, x.p, x.alpha, F2);
-    flush(ctx, { x: bx + 2 * d, y: by + 14 * d, w: size - 4 * d, h: size - 28 * d }, d);
+    flush(ctx, { x: bx + 2 * d, y: by + 20 * d, w: size - 4 * d, h: size - 40 * d }, d);
     D.lastLens = D.last;
     fontK = 1;
     // the tags of the aimed and the observed cue ball
     const aimB = (L.balls || []).find(b => b.aimed), obsB = (L.balls || []).find(b => b.tag === 'observed');
     if (aimB && obsB) {
       const gap = Math.hypot(aimB.x - obsB.x, aimB.y - obsB.y);
-      text(ctx, `aimed vs observed: ${(gap * 1000).toFixed(1)} mm`, bx + size / 2, by + size - 12 * d, 11 * d, MC.m1, { italic: false });
+      const mm = `${(gap * 1000).toFixed(1)} mm`;
+      const [tag, tpx] = fitText([`aimed vs observed: ${mm}`, `aim error ${mm}`, mm], 11 * d, size - 8 * d);
+      text(ctx, tag, bx + size / 2, by + size - 12 * d, tpx, MC.m1, { italic: false });
     }
     ctx.restore();
     [D.s, D.cx, D.cy] = saved;
     ctx.save(); ctx.globalAlpha = a;
     ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.2 * d; ctx.beginPath(); ctx.rect(bx, by, size, size); ctx.stroke();
-    text(ctx, `zoom ×${(s2 / D.s).toFixed(1)} · contact`, bx + 8 * d, by + 12 * d, 11 * d, 'rgba(255,255,255,0.75)', { italic: false, align: 'left' });
+    const z = `×${(s2 / D.s).toFixed(1)}`;
+    const [title, zpx] = fitText([`zoom ${z} · contact`, `zoom ${z}`, z], 11 * d, size - 12 * d);
+    text(ctx, title, bx + 8 * d, by + 12 * d, zpx, 'rgba(255,255,255,0.75)', { italic: false, align: 'left' });
     ctx.restore();
   }
   return D;
