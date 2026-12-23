@@ -288,7 +288,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `scene-anything` | SceneAnything | Research > Machine Learning | NEW | NVIDIA agents turn one video into an editable Blender scene; live level-of-detail and blind-judge labs. |  | shown | hook, tier 3, default | yes |
 | `mosaic4d` | Mosaic4D | Research > Machine Learning | NEW | Video to a mesh per frame: one tight box per frame on its camera rays; box, pad, scale and H-RoPE labs. |  | shown | hook, tier 3, default | yes |
 | `ariadne` | Ariadne | Research > Machine Learning | NEW | Physics fields on any mesh as 23-bit tokens: patch, token, blending, token sweep and shape labs. |  | shown | hook, tier 3, default | yes |
-| `qapt` | QAPT | Research > Machine Learning | NEW | A path tracer that reads the question first: the authors' renders, a budget dial and a live toy tracer that spends the same paths two ways. |  | shown | no | no |
+| `qapt` | QAPT | Research > Machine Learning | NEW | A path tracer that reads the question first: the authors' renders, a budget dial and a live toy tracer that spends the same paths two ways. |  | shown | no | yes |
 | `cnn-explainer` | CNN Explainer | Research > Machine Learning | NEW | A real convolutional network sorts a photo in your browser. Watch every kernel, ReLU, pool and softmax step. |  | shown | hook, tier 3, default | yes |
 
 ### Machines
