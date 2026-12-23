@@ -149,10 +149,11 @@
   <url><loc>https://davesgames.io/stella-nova/pages/scene-anything/</loc><lastmod>2026-12-11</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/mosaic4d/</loc><lastmod>2026-12-14</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/ariadne/</loc><lastmod>2026-12-16</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/qapt/</loc><lastmod>2026-12-23</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/cnn-explainer/</loc><lastmod>2026-10-24</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/typewriter-mechanism/</loc><lastmod>2026-12-07</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/typewriter/</loc><lastmod>2026-12-07</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/stirling-engine/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/typewriter-mechanism/</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/typewriter/</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/stirling-engine/</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/four-stroke-engine/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/wankel-engine/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/radial-engine/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
@@ -165,7 +166,7 @@
   <url><loc>https://davesgames.io/stella-nova/pages/universal-joints/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/pumps/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/swashplate-pump/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/phonebot-playground/</loc><lastmod>2026-12-07</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/phonebot-playground/</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/phonebot-explained/</loc><lastmod>2026-12-07</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/geneva-cams/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/linkages/</loc><lastmod>2026-12-03</lastmod><priority>0.6</priority></url>
@@ -173,24 +174,24 @@
   <url><loc>https://davesgames.io/stella-nova/pages/ratchets/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/sewing-machine/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/watch-movement/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/watch-randomizer/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/watch-randomizer/</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/pendulum-clock/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/antikythera/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/calculators/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/curta/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/enigma-rotors/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/pin-tumbler-lock/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/cannonball-2d/</loc><lastmod>2026-10-09</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/cannonball-3d/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/cannonball-2d/</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/cannonball-3d/</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/cannonball-vr/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/billiard/</loc><lastmod>2026-12-03</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/pinball/</loc><lastmod>2026-10-09</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/spatial-hashing/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/rigid-bodies/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/pendulum-short/</loc><lastmod>2026-10-09</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/triple-pendulum/</loc><lastmod>2026-10-09</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/bead-on-wire/</loc><lastmod>2026-10-09</lastmod><priority>0.6</priority></url>
-  <url><loc>https://davesgames.io/stella-nova/pages/many-beads/</loc><lastmod>2026-10-09</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/billiard/</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/pinball/</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/spatial-hashing/</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/rigid-bodies/</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/pendulum-short/</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/triple-pendulum/</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/bead-on-wire/</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
+  <url><loc>https://davesgames.io/stella-nova/pages/many-beads/</loc><lastmod>2026-12-22</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/articraft/</loc><lastmod>2026-11-03</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/mujoco-lab/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>
   <url><loc>https://davesgames.io/stella-nova/pages/joints/</loc><lastmod>2026-10-18</lastmod><priority>0.6</priority></url>

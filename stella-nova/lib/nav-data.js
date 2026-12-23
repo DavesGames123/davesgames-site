@@ -304,6 +304,7 @@ w.SN_NAV = [
       ["scene-anything", "SceneAnything", "NEW"],
       ["mosaic4d", "Mosaic4D", "NEW"],
       ["ariadne", "Ariadne", "NEW"],
+      ["qapt", "QAPT", "NEW"],
       ["cnn-explainer", "CNN Explainer", "NEW"]
     ] }
   ] }

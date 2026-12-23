@@ -128,7 +128,7 @@ A port is a page that runs or translates code that we did not write.
 ## Page table
 
 <!-- PAGES:BEGIN (written by tools/nav-sync.js; do not edit by hand) -->
-270 registered pages in 6 regions and 26 constellations.
+271 registered pages in 6 regions and 26 constellations.
 Columns: Home = how the home page uses the page (shown; search only for the EXCLUDED ports; directory only).
 Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb = thumbs/list.js names the key.
 
@@ -288,6 +288,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `scene-anything` | SceneAnything | Research > Machine Learning | NEW | NVIDIA agents turn one video into an editable Blender scene; live level-of-detail and blind-judge labs. |  | shown | hook, tier 3, default | yes |
 | `mosaic4d` | Mosaic4D | Research > Machine Learning | NEW | Video to a mesh per frame: one tight box per frame on its camera rays; box, pad, scale and H-RoPE labs. |  | shown | hook, tier 3, default | yes |
 | `ariadne` | Ariadne | Research > Machine Learning | NEW | Physics fields on any mesh as 23-bit tokens: patch, token, blending, token sweep and shape labs. |  | shown | hook, tier 3, default | yes |
+| `qapt` | QAPT | Research > Machine Learning | NEW | A path tracer that reads the question first: the authors' renders, a budget dial and a live toy tracer that spends the same paths two ways. |  | shown | no | no |
 | `cnn-explainer` | CNN Explainer | Research > Machine Learning | NEW | A real convolutional network sorts a photo in your browser. Watch every kernel, ReLU, pool and softmax step. |  | shown | hook, tier 3, default | yes |
 
 ### Machines
@@ -324,7 +325,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `curta` | Curta Calculator | Linkages & Clockwork > Calculating & Cipher | 3D | The Curta calculator in 3D, part by part. |  | shown | hook, tier 3, default | yes |
 | `enigma-rotors` | Enigma Rotors | Linkages & Clockwork > Calculating & Cipher | 3D | The Enigma rotor stack, from key to lamp. |  | shown | hook, tier 3, default | yes |
 | `pin-tumbler-lock` | Pin Tumbler Lock | Linkages & Clockwork > Calculating & Cipher | 3D | Key in: each pin stack splits on the shear line. |  | shown | hook, tier 3, default | yes |
-| `cannonball-2d` | Cannonball 2D | Dynamics > Motion & Collisions | SIM | A ball under gravity in a box: physics in a few lines. | Ten Minute Physics #1 by Matthias Müller (MIT) | shown | hook, tier 3, default | yes |
+| `cannonball-2d` | Cannonball 2D | Dynamics > Motion & Collisions | SIM | Cannons fire iron balls through moving air, off pegs, walls and each other. | Ten Minute Physics #1 by Matthias Müller (MIT) | shown | hook, tier 3, default | yes |
 | `cannonball-3d` | Cannonball 3D | Dynamics > Motion & Collisions | 3D | The cannonball in 3D: balls bouncing in a box. | Ten Minute Physics #2 by Matthias Müller (MIT) | shown | hook, tier 3, default | yes |
 | `cannonball-vr` | Cannonball VR | Dynamics > Motion & Collisions | VR | The 3D cannonball box in a VR headset. Needs WebXR. | Ten Minute Physics #2 by Matthias Müller (MIT) | shown | hook, tier 3 | yes |
 | `billiard` | Pool Physics | Dynamics > Motion & Collisions | 3D | A pool table in 2D and 3D: the computer plays, the maths draws itself. |  | shown | hook, tier 3, default | yes |
