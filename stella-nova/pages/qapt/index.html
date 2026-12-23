@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>QAPT — Stella Nova · davesgames.io</title>
+<!--
+  ═══════════════════════════════════════════════════════════════════════════
+   QAPT  ·  page shell
+  ───────────────────────────────────────────────────────────────────────────
+   A research explainer on "QAPT: Question-Aware Path Tracing for
+   Vision-Language Models" (Jiahui Fan, Matthias Nießner, TU Munich,
+   arXiv:2612.06237v1, 3 December 2026). The paper is CC BY 4.0 and its
+   project page is CC BY-SA 4.0. The images in artwork/ and the two loops in
+   clips/ come from them, credited under each figure and in CREDITS.md. The
+   text, the toy path tracer and all page code are our own. The project page
+   had no code link on 23 December 2026.
+     data.js    the facts and numbers the text quotes, Tables 1 to 7
+     tracer.js  our toy path tracer: Eqs. 2, 3, 4, 9 and 10 with stand-ins
+                for the two trained modules
+     main.js    the viewer, the dial, the lab, the charts, the saver hook
+
+   HEAD LOAD ORDER
+     gpu-guard, wishlist, stats-beacon (the site order), style.css,
+     lib/sci.css.
+
+   GREP MAP
+     grep -n 'id="teaser"'   Figure 1, the teaser loop
+     grep -n 'id="viewer"'   Figure 2, one scene and three questions
+     grep -n 'id="dial"'     Figure 5, the budget dial
+     grep -n 'id="lab"'      Figure 6, the toy path tracer
+     grep -n 'id="tokens"'   Figure 7, patches and the attention mask
+     grep -n 'id="bench"'    Figure 10, Table 5 as a chart
+     grep -n 'id="ablate"'   Figure 12, Table 2 as bars
+     grep -n 'id="apps"'     Figure 13, the two agent tasks
+     grep -n '<section'      the article sections
+  ═══════════════════════════════════════════════════════════════════════════
+-->
+<meta name="description" content="How QAPT makes path tracing fast enough for a vision-language model in the loop: read the question first, sample only the evidence, and teach the model to read a picture with holes. With the authors' renders, a budget dial, a live toy path tracer that spends the same paths two ways, and the paper's results as charts.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+<main>
+<header class="paper">
+  <div class="kicker">Research · Machine Learning · paper explainer</div>
+  <h1>QAPT</h1>
+  <p class="sub">Read the question first, then spend the light: a path tracer that samples only what a vision-language model needs to see.</p>
+  <p class="byline" id="byline"></p>
+  <p class="links" id="links"></p>
+</header>
+
+<figure class="paper-fig" id="teaser">
+  <video class="loop" data-loop muted loop playsinline controls preload="none" width="854" height="480" poster="artwork/teaser-poster.jpg" src="clips/teaser.mp4" aria-label="A dark table scene. A uniform path tracer fills the whole frame with noise. Then QAPT renders only the objects that each question is about, with its relevance and budget maps as insets."></video>
+  <figcaption><span class="fig-no">Figure 1</span> The same dim scene, rendered two ways. A uniform path tracer spreads its samples, and its noise, over the whole frame. QAPT reads the question and renders the evidence only; the insets are its relevance and budget maps. <span class="credit">Video by Jiahui Fan and Matthias Nießner, from the <a data-link="site">QAPT project page</a>, <a data-link="ccbysa">CC BY-SA 4.0</a>; resized and encoded again with no sound track, caption ours.</span></figcaption>
+</figure>
+
+<div class="stats" id="stats"></div>
+
+<section>
+  <h2>What it does</h2>
+  <p>An agent that edits a 3D scene needs someone to check its work. More and more often that someone is a <b>vision-language model</b> (VLM): the agent moves an object, the scene is rendered, and the VLM is asked "Which way is the handle of the shiny mug pointing?". Its answer is the agent's reward.</p>
+  <p>When the answer depends on appearance (which mug is the shiny one, what stands behind the glass) the render must get the light right, and that means <b>path tracing</b>. Path tracing is slow exactly where those cues are. Highlights, refraction and soft contact shadows under dim indirect light need many samples per pixel before they rise out of the noise.</p>
+  <p>QAPT starts from one observation: the VLM does not need the picture. It needs <b>the evidence for one question</b>. So the renderer reads the question first. It samples only the image regions and the kinds of light path that the question is about, leaves the rest of the frame black, and gives the result to a VLM that was taught to read such a picture. On the authors' test set it answers 84.0% of the questions with 0.8 samples per pixel. A 512-sample reference render gets 86.4% and takes more than forty times as long.</p>
+</section>
+
+<section id="viewer" class="figure wide" aria-label="One scene rendered for three questions">
+  <div class="fig-head"><span class="fig-no">Figure 2</span> One scene of the paper, three questions. Left of the divider is an ordinary render of the whole frame. Right of it is what QAPT made for the question: its rendering, the relevance of each path component, or its sample budget. Drag the divider, then change the question and watch the lit region move.</div>
+  <div class="vw-grid">
+    <div class="cmp" id="vwCmp" style="--x:50%">
+      <img id="vwBase" src="artwork/scene-reference.webp" width="960" height="720" alt="The reference render: a table with bottles, vases, mugs, fruit and two glass containers in a warm room." loading="lazy">
+      <img id="vwTop" class="cmp-top" src="artwork/q1-render.webp" width="960" height="720" alt="The QAPT render for the selected question: a black frame with only the relevant objects sampled." loading="lazy">
+      <div class="cmp-bar" aria-hidden="true"></div>
+      <span class="cmp-tag l" id="vwTagL"></span><span class="cmp-tag r" id="vwTagR"></span>
+      <input type="range" id="vwX" min="0" max="100" value="50" aria-label="Divider position">
+    </div>
+    <div class="lab-side">
+      <div class="ctl"><span class="ctl-l">question</span><div class="seg col" id="vwQ"></div></div>
+      <div class="ctl"><span class="ctl-l">QAPT side shows</span><div class="seg" id="vwView"></div></div>
+      <div class="ctl"><span class="ctl-l">compare against</span><div class="seg" id="vwBaseSeg"></div></div>
+      <table class="nums" id="vwNums"></table>
+    </div>
+  </div>
+  <p class="note"><span class="credit inline">Images by Jiahui Fan and Matthias Nießner, from the <a data-link="site">QAPT project page</a> (the scene of Figure 4 of the paper), <a data-link="ccbysa">CC BY-SA 4.0</a>; copied unchanged. The viewer, the labels and the caption are ours. Samples per pixel and render times are the values of the project page for this scene.</span></p>
+</section>
+
+<section>
+  <h2>Every question hides behind a cue</h2>
+  <p>The three questions above are about the same table, but each one turns on a different kind of light. "What is <b>behind</b> the colourless glass container?" can only be answered through refraction. "Which way is the handle of the <b>polished</b> mug pointing?" needs a highlight to tell the polished mug from its matte twin. "What sits closest to the vase <b>floating</b> above the table?" needs the gap between a vase and its shadow.</p>
+  <p>That is by design. The authors build each scene with pairs of objects of one category and size that differ in one visible cue only, so the VLM must find the cue before it can know which object the question means. A path tracer sorts light the same way: each bounce is <b>diffuse</b> (matte colour, shadows), <b>glossy</b> (highlights, reflections) or <b>transmission</b> (glass, water). QAPT uses that split. It decides not only <i>where</i> in the image to sample, but <i>which kind of path</i> to follow there.</p>
+</section>
+
+<figure class="paper-fig" id="pipeline">
+  <img src="artwork/fig2-pipeline.webp" width="1800" height="478" alt="The QAPT pipeline as a diagram: question, text encoder and open-vocabulary detector, relevance module U, relevance maps for diffuse, glossy and transmission, sparse probe samples, budget module D, sample budgets and path lengths, path tracer, adaptively sampled rendering, relevant and background patches, asymmetric attention, sample-aware VLM." loading="lazy">
+  <figcaption><span class="fig-no">Figure 3</span> The pipeline. The snowflake marks a frozen network, the flame a trained one. <span class="credit">Figure 2 of Fan and Nießner, arXiv:2612.06237, <a data-link="ccby">CC BY 4.0</a>; resized, caption ours.</span></figcaption>
+</figure>
+
+<section>
+  <h2>The pipeline, step by step</h2>
+  <ol class="stages" id="stages"></ol>
+  <p>The first four steps cost about 21 ms together, less than one uniform sample per pixel costs in Blender Cycles (35 ms in the paper's table). They buy the right to skip most of the frame.</p>
+</section>
+
+<section>
+  <h2>Where to look: the relevance module</h2>
+  <p>The relevance module <i>U</i> sees no rendered image. It sees what a renderer gets almost for free: <b>G-buffers</b> (albedo, normal and depth) at one quarter resolution <i>G</i>, the boxes <i>V</i>(<i>Q</i>) that a frozen detector draws for the objects the question <i>Q</i> names, and an embedding <i>E</i>(<i>Q</i>) of the question from the VLM's own layers. It returns one number between 0 and 1 for each 4 × 4 pixel block <i>b</i> and each path component <i>c</i>:</p>
+  <p class="eq"><i>σ<sub>b,c</sub></i> = <i>U</i>( <i>G</i>, <i>V</i>(<i>Q</i>) | <i>E</i>(<i>Q</i>) ) &nbsp;&nbsp;<span class="eqn">(Eq. 1)</span></p>
+  <p>Three things are read from that map. The <b>relevant region</b> is every block that reaches a tenth of the strongest response; nothing outside it is sampled. The <b>relevance score</b> of a block says how much any of its components matter. The <b>component probability</b> says which kind of path a sample in that block should follow:</p>
+  <p class="eq">𝓡 = { <i>b</i> | <i>σ<sub>b,c</sub></i> &gt; 0.1 max <i>σ<sub>b,c</sub></i> } &nbsp;&nbsp;<span class="eqn">(Eq. 2)</span></p>
+  <p class="eq"><i>r<sub>b</sub></i> = 1 − ∏<sub><i>c</i></sub> (1 − <i>σ<sub>b,c</sub></i>) &nbsp;&nbsp;<span class="eqn">(Eq. 3)</span> &nbsp;&nbsp;&nbsp;&nbsp; <i>p<sub>b,c</sub></i> = <i>σ<sub>b,c</sub></i> / Σ<sub><i>c</i></sub> <i>σ<sub>b,c</sub></i> &nbsp;&nbsp;<span class="eqn">(Eq. 4)</span></p>
+  <p><b><i>U</i> does not answer the question.</b> It is trained on where the evidence is, never on the answer. Ask "What is next to the blue glossy mug?" and it lights every mug and its neighbours, with the weight on the glossy component. Which mug is the glossy one, and what stands next to it, is still the VLM's job. Finding a clue is a much easier task than using it, so <i>U</i> can be a small network that runs in 5 ms.</p>
+</section>
+
+<figure class="paper-fig strip" id="gbuffers">
+  <div class="strip-row">
+    <figure><img src="artwork/gbuffer-albedo.webp" width="480" height="360" alt="Albedo G-buffer: flat colours of the objects on the table." loading="lazy"><figcaption>albedo</figcaption></figure>
+    <figure><img src="artwork/gbuffer-normal.webp" width="480" height="360" alt="Normal G-buffer: surface directions as colours." loading="lazy"><figcaption>normal</figcaption></figure>
+    <figure><img src="artwork/gbuffer-depth.webp" width="480" height="360" alt="Depth G-buffer: distance from the camera as grey." loading="lazy"><figcaption>depth</figcaption></figure>
+    <span class="strip-arrow" aria-hidden="true">→</span>
+    <figure><img src="artwork/q1-diffuse.webp" width="960" height="720" alt="Diffuse relevance: faint on both glass containers." loading="lazy"><figcaption>diffuse <i>σ</i></figcaption></figure>
+    <figure><img src="artwork/q1-glossy.webp" width="960" height="720" alt="Glossy relevance: faint on both glass containers." loading="lazy"><figcaption>glossy <i>σ</i></figcaption></figure>
+    <figure><img src="artwork/q1-transmission.webp" width="960" height="720" alt="Transmission relevance: strong on both glass containers." loading="lazy"><figcaption>transmission <i>σ</i></figcaption></figure>
+  </div>
+  <figcaption><span class="fig-no">Figure 4</span> What <i>U</i> reads and what it returns for "What is behind the colourless glass container?". Both glass containers light up, because either could be the one that the question means, and almost all of the weight is on transmission. <span class="credit">Images by Fan and Nießner, from the <a data-link="site">QAPT project page</a>, <a data-link="ccbysa">CC BY-SA 4.0</a>; copied unchanged, caption ours.</span></figcaption>
+</figure>
+
+<section>
+  <h2>How much to spend: the budget module</h2>
+  <p>A region is not a budget. A matte vase under a lamp is clean after a few samples; a glass of water lit by one bounce off a wall is not. So QAPT first shoots <b>sparse probe samples</b> inside the region, and the budget module <i>D</i> reads their mean and spread <i>P<sub>b,c</sub></i> for each component, with the G-buffers and the relevance score:</p>
+  <p class="eq"><i>d<sub>b,c</sub></i> = <i>D</i>( <i>G<sub>b</sub></i>, <i>P<sub>b,c</sub></i>, <i>r<sub>b</sub></i> ) &nbsp;&nbsp;<span class="eqn">(Eq. 5)</span></p>
+  <p>The difficulty <i>d<sub>b,c</sub></i> controls two things. A tiny MLP turns its totals into the overall budget <i>κ</i> for the frame, and the blocks of the region share that budget by relevance score:</p>
+  <p class="eq"><i>κ<sub>b</sub></i> = <i>κ</i> · <i>r<sub>b</sub></i> / Σ<sub><i>b</i></sub> <i>r<sub>b</sub></i> &nbsp;&nbsp;<span class="eqn">(Eq. 9)</span></p>
+  <p>It also sets the <b>length of each path</b>. From the second bounce on, a path survives a round of Russian roulette with probability</p>
+  <p class="eq"><i>q<sub>b,c</sub></i> = min( 1, <i>d<sub>b,c</sub></i> √<i>T</i> ) &nbsp;&nbsp;<span class="eqn">(Eq. 10)</span></p>
+  <p>where <i>T</i> is the light the path can still carry. Easy blocks end their paths early; hard blocks keep bouncing. A surviving path is weighted up by 1/<i>q</i>, so the expected image does not change. The same holds for the component choice of Eq. 4. QAPT moves the noise around; it does not bias the picture, and its samples can be used again if a later question asks about the same view.</p>
+</section>
+
+<section id="dial" class="figure wide" aria-label="Global budget dial">
+  <div class="fig-head"><span class="fig-no">Figure 5</span> The authors' renders of two regions at six global budgets. The budget module picks 1×. Drag the dial: with fewer samples the highlight on the mug and the fruit behind the glass sink into the noise, and past 1× the picture gets cleaner but the answers hardly improve.</div>
+  <div class="dl-grid">
+    <figure class="dl-pane"><img id="dlGlass" src="artwork/budget-glass-3.webp" width="270" height="270" alt="A glass container with a piece of fruit behind it, rendered by QAPT at the selected budget." loading="lazy"><figcaption>glass container</figcaption></figure>
+    <figure class="dl-pane"><img id="dlMugs" src="artwork/budget-mugs-3.webp" width="297" height="296" alt="Two dark mugs rendered by QAPT at the selected budget." loading="lazy"><figcaption>mugs</figcaption></figure>
+    <div class="lab-side">
+      <label class="ctl"><span class="ctl-l">global budget: <b id="dlV">1×</b></span><input type="range" id="dlX" min="0" max="5" value="3" step="1"></label>
+      <table class="nums" id="dlNums"></table>
+    </div>
+  </div>
+  <p class="note">Only the 1× accuracy (84.0%) is in a table of the paper. The other five are the project page's readings of the curve in the paper's Figure 7, so they are approximate. <span class="credit inline">Images by Fan and Nießner, from the <a data-link="site">QAPT project page</a>, <a data-link="ccbysa">CC BY-SA 4.0</a>; copied unchanged.</span></p>
+</section>
+
+<section id="lab" class="figure wide" aria-label="A toy path tracer that spends the same paths two ways">
+  <div class="fig-head"><span class="fig-no">Figure 6</span> Our own toy path tracer, live in your browser. Both panes get <b>the same number of paths</b> for each frame. The left pane spends them evenly, as a plain path tracer does. The right pane spends them by Eqs. 2, 3, 4, 9 and 10. Pick a question, or pick <b>Point</b> and move over the right pane to be the relevance module yourself.</div>
+  <div class="lb-grid">
+    <div class="lb-views">
+      <figure class="lb-pane"><canvas id="lbU" width="240" height="176" aria-label="Uniform path tracing of the toy scene"></canvas><figcaption><span class="c-uni">Uniform</span> · every pixel gets the same share</figcaption></figure>
+      <figure class="lb-pane"><canvas id="lbQ" width="240" height="176" aria-label="Question-aware path tracing of the toy scene"></canvas><figcaption><span class="c-ours">Question-aware</span> · <span id="lbCap">rendering</span></figcaption></figure>
+    </div>
+    <div class="lab-side">
+      <div class="ctl"><span class="ctl-l">question</span><div class="seg col" id="lbQuestion"></div></div>
+      <div class="ctl"><span class="ctl-l">right pane shows</span><div class="seg" id="lbView"></div></div>
+      <label class="ctl"><span class="ctl-l">paths per frame: <b id="lbSppV">0.8</b> per pixel</span><input type="range" id="lbSpp" min="0" max="5" value="3" step="1"></label>
+      <div class="row"><button type="button" class="btn" id="lbPlay">Pause</button><button type="button" class="btn" id="lbNew">New frame</button></div>
+    </div>
+  </div>
+  <table class="nums three" id="lbNums"></table>
+  <p class="sig" id="lbWhy"></p>
+  <p class="note">This is our toy, not the paper's renderer and not its networks. The scene, the lamp and the 240 × 176 frame are ours. The relevance map is looked up from object ids and a table for each question, where the paper trains <i>U</i>. The difficulty is the relative spread of two probe samples per block, where the paper trains <i>D</i>; the total is yours to set, where the paper predicts it. The error is the root mean square difference from a reference that this page renders in the background, over the evidence blocks only. It is our measure: the paper measures whether the VLM answers correctly. A pixel with no sample is black, and counts as an error.</p>
+</section>
+
+<section>
+  <h2>A VLM that reads pictures with holes</h2>
+  <p>A QAPT frame is not a normal image. Most of it is black, and the parts that are not black were sampled unevenly, with one kind of light path favoured. A stock VLM reads that as a broken picture. The authors fine-tune Qwen3-VL-8B (a rank-16 LoRA, about 4 hours on two GPUs) to read it, and add two things.</p>
+  <p><b>The VLM is told how the frame was sampled.</b> For every image patch, the component probabilities <i>p<sub>b,c</sub></i> and the sample count <i>κ<sub>b</sub></i> go through a linear layer and are added to the patch embedding. The model then knows that a dark patch with many glossy samples is a dark surface with no highlight, and that a dark patch with no samples is simply unknown.</p>
+  <p><b>The black part is never computed.</b> The vision encoder runs only on the patches that cover the relevant region. In every attention layer those patches still attend to all the others, as if the others showed a black canvas, but the canvas patches do not attend back. Their hidden states are therefore the states of an all-black image, which is computed once and cached. All patches keep their position in the full frame, so the model knows where the lit region is. At the end only the relevant tokens enter the language model: 45 on average, of 660. The VLM's time falls from 145 ms to 44 ms.</p>
+  <p>The canvas matters. Feed the model the relevant patches alone, positions included but no canvas to attend to, and the accuracy falls from 84.0% to 70.2%, the largest drop in the paper's ablation.</p>
+</section>
+
+<section id="tokens" class="figure wide" aria-label="Relevant patches and the asymmetric attention mask">
+  <div class="fig-head"><span class="fig-no">Figure 7</span> Left: the 30 × 22 patch grid of Figure 6's frame for the question you picked there; a <span class="c-ours">lit patch</span> holds samples. Right: one attention layer of the vision encoder as a table of who reads whom. Only the <span class="c-ours">top band</span> is computed for each frame.</div>
+  <div class="tk-grid">
+    <div class="tk-map"><canvas id="tkMap" aria-label="Patch grid with the relevant patches lit"></canvas></div>
+    <div class="tk-mask" id="tkMask"></div>
+    <div class="lab-side"><table class="nums" id="tkNums"></table></div>
+  </div>
+  <p class="note">The counts are our arithmetic from the paper's description: <i>n</i> relevant patches are the queries, and all 660 patches are the keys. The mask is not drawn to scale. The patch grid is our toy's; the paper's frames are 960 × 720 and give the same 660 tokens.</p>
+</section>
+
+<section>
+  <h2>Asking the VLM what it used</h2>
+  <p>To train <i>U</i> and <i>D</i> you need to know where the evidence is and how many samples are enough. Neither can be observed directly. The generator that writes each question knows which objects the question could mean, so the first labels come from it: the region of every candidate object, grown by 8 pixels, with a 40-pixel band below for the contact shadow. The component (diffuse, glossy or transmission) is labelled by a language model when the question is written.</p>
+  <p>Those labels are a guess at what a VLM looks at. So training runs in <b>two passes</b>. In the first pass <i>U</i> and <i>D</i> learn from the generator labels, and two <b>VLM teachers</b> are fine-tuned on the frames they make, each on one half of the training scenes. In the second pass each teacher reads scenes from the half it has not seen, and the questions it answers correctly give better labels:</p>
+  <ul>
+    <li><b>Relevance:</b> integrated gradients of the correct option's log-probability show which visual tokens the answer depends on.</li>
+    <li><b>Budget:</b> the teacher reads each question at five budgets. The label is the smallest budget whose probability of the correct answer is within 0.05 of the best. A question that the teacher never answers with a confidence of 0.5 gives no label.</li>
+  </ul>
+  <p><i>U</i> and <i>D</i> are then refined on those labels, and a final VLM is fine-tuned on the frames of the refined modules. The teachers are not used at test time.</p>
+</section>
+
+<figure class="paper-fig strip" id="passes">
+  <div class="strip-row six">
+    <figure><img src="artwork/pass1-glass.webp" width="384" height="288" alt="Pass 1 relevance for a glass question: two flat bright regions." loading="lazy"><figcaption>pass 1</figcaption></figure>
+    <figure><img src="artwork/pass1-mug.webp" width="384" height="288" alt="Pass 1 relevance for a mug question: two flat bright regions." loading="lazy"><figcaption>pass 1</figcaption></figure>
+    <figure><img src="artwork/pass1-vase.webp" width="384" height="288" alt="Pass 1 relevance for a vase question: four flat bright regions." loading="lazy"><figcaption>pass 1</figcaption></figure>
+    <figure><img src="artwork/pass2-glass.webp" width="384" height="288" alt="Pass 2 relevance for the glass question: the weight has moved to the middle of one container." loading="lazy"><figcaption>pass 2</figcaption></figure>
+    <figure><img src="artwork/pass2-mug.webp" width="384" height="288" alt="Pass 2 relevance for the mug question: one mug is much brighter than the other." loading="lazy"><figcaption>pass 2</figcaption></figure>
+    <figure><img src="artwork/pass2-vase.webp" width="384" height="288" alt="Pass 2 relevance for the vase question: uneven weight on the four objects." loading="lazy"><figcaption>pass 2</figcaption></figure>
+  </div>
+  <figcaption><span class="fig-no">Figure 8</span> Relevance maps for three questions after each pass. Pass 1 marks every candidate object evenly, as the generator labels do. Pass 2 puts the weight where a teacher's answer depended on it. <span class="credit">Images by Fan and Nießner, from the <a data-link="site">QAPT project page</a>, <a data-link="ccbysa">CC BY-SA 4.0</a>; copied unchanged, caption ours.</span></figcaption>
+</figure>
+
+<section>
+  <h2>The dataset</h2>
+  <p>No public VQA set asks for path tracing, so the authors build one in Blender. A procedural generator fills a 4 × 4 × 2.7 m room with a table and a shelf and puts about 25 objects on them: scanned real objects and procedural shapes with varied materials. The room is lit by one or two <b>indirect</b> sources only, such as moonlight through a door or a floor lamp, which is the hard case for a path tracer.</p>
+  <p>There are five groups of question: proximity, orientation, counting (with mirror-like objects to confuse the count), content (what is inside a container) and identification (what is behind a transparent object). Each has 10 phrasings, and 3 of them appear only in the test set, which also holds real objects that training never saw. In all: 1,400 scenes (700 to train, 167 to validate, 533 to test), 7 questions per scene, 9,800 questions, every frame at 960 × 720.</p>
+</section>
+
+<figure class="paper-fig narrow" id="dataset">
+  <img src="artwork/dataset-scene.webp" width="957" height="707" alt="A night scene of the dataset: a table of bottles, mugs, plates and glasses, lit from a hallway through a door." loading="lazy">
+  <figcaption><span class="fig-no">Figure 9</span> One scene of the dataset: night, lit from the hallway through a door. Questions for it include "Which object is located nearest to the shiny bottle?" and "Seeing through it, what stands behind the glass with water?". <span class="credit">Image by Fan and Nießner, from the <a data-link="site">QAPT project page</a>, <a data-link="ccbysa">CC BY-SA 4.0</a>; copied unchanged, caption ours.</span></figcaption>
+</figure>
+
+<section>
+  <h2>Results</h2>
+  <p>There are two ways to make a path tracer cheap enough for a VLM loop: make the render cheaper, or make the VLM cheaper. The paper tests both, each baseline with its own fine-tuned VLM so the comparison is fair. All times are for one render-and-answer step on an NVIDIA RTX 4090, and a random guess scores 25%.</p>
+</section>
+
+<section id="bench" class="figure wide" aria-label="Table 5 as a chart">
+  <div class="fig-head"><span class="fig-no">Figure 10</span> Table 5 of the paper, every row a point. Up is more accurate, left is cheaper. Hover, tap or tab to a point for its numbers. Change the horizontal axis to see that <span class="c-ours">QAPT</span> is alone in its corner whether you count time or tokens.</div>
+  <div class="row wrap"><div class="seg" id="bnAxis"></div><div class="seg" id="bnGroup"></div></div>
+  <div class="bn-plot" id="bnPlot"></div>
+  <p class="sig" id="bnSay"></p>
+  <p class="note">Numbers from Table 5 (95% confidence interval ± 1.2 points). The horizontal axis is logarithmic. GazeVLM is given its gaze labels for free; QAPT's samples per pixel count all samples in the relevant region over the pixels of the whole frame.</p>
+</section>
+
+<figure class="paper-fig" id="compare">
+  <video class="loop" data-loop muted loop playsinline controls preload="none" width="1280" height="720" poster="artwork/compare-poster.jpg" src="clips/compare.mp4" aria-label="For several questions: the reference render beside the QAPT render, then QAPT beside EEVEE, RTXPT and Cycles with their times, then the QAPT frame with its patch grid and the answer."></video>
+  <figcaption><span class="fig-no">Figure 11</span> The authors' comparison clip: reference against QAPT, then QAPT against three renderers with the time of each, then the patch grid that reaches the VLM. <span class="credit">Video by Fan and Nießner, from the <a data-link="site">QAPT project page</a>, <a data-link="ccbysa">CC BY-SA 4.0</a>; resized and encoded again with no sound track, caption ours.</span></figcaption>
+</figure>
+
+<section>
+  <h2>Reading the numbers</h2>
+  <ul>
+    <li><b>Near the reference, at a fraction of the cost.</b> QAPT scores 84.0% in 98 ms. The 512-sample reference scores 86.4% in 4,162 ms.</li>
+    <li><b>Faster renderers hit a ceiling.</b> RTXPT at 32 samples is the best fast renderer: 72.9% in 223 ms. More uniform samples help slowly, because most of them land where the question is not.</li>
+    <li><b>A denoiser does not close the gap.</b> With its native denoiser, RTXPT at 32 samples reaches 75.4% in 230 ms. A denoiser needs enough samples to keep a highlight, and smooths what it cannot keep. The two ideas do not compete: QAPT's region could be denoised too.</li>
+    <li><b>Foveation pays twice.</b> Methods that render the full frame and then look again at crops cost a full render plus extra VLM calls. ZoomEye makes 50 calls and takes 12,786 ms for 73.8%.</li>
+    <li><b>Fewer tokens is not the trick.</b> VisionZip at 64 tokens scores 59.0%. QAPT uses 45 tokens and scores 84.0%, because its tokens were chosen before the render and each one holds more samples.</li>
+    <li><b>The parts need each other.</b> Give RTXPT at 32 samples QAPT's regions and it reaches 78.7%; pair it with VisionZip at 462 tokens and it reaches 71.2%.</li>
+  </ul>
+</section>
+
+<section id="ablate" class="figure wide" aria-label="Table 2 as bars">
+  <div class="fig-head"><span class="fig-no">Figure 12</span> Table 2 of the paper: the accuracy that is lost when one part is taken out of the full pipeline (84.0%).</div>
+  <div class="bars" id="abBars"></div>
+  <div class="mr-grid">
+    <div><p class="mr-h">Other VLM backbones <span class="dim">(accuracy %, uniform path tracing at equal render time)</span></p><div class="bars small" id="mrVlms"></div></div>
+    <div><p class="mr-h">Public sets re-rendered at night <span class="dim">(accuracy %, uniform at 32 samples, reference at 512)</span></p><div class="bars small" id="mrData"></div></div>
+  </div>
+  <p class="note">Numbers from Tables 1, 2 and 7. Taking out the relevance module turns QAPT into a uniform path tracer, so the paper does not list it. CLEVR and Spatial457 have few of the appearance cues that QAPT is built for, which limits its lead there.</p>
+</section>
+
+<section>
+  <h2>In an agent loop</h2>
+  <p>The last test puts the renderer where it is meant to work. In 50 dim scenes per task, an agent changes the scene and a VLM, reading each new frame, says when the goal is met. The VLM makes no moves; it only judges. In <b>object moving</b> the agent pushes, pulls or turns an object until "Which direction is the handle of the shiny mug pointing?" gets the right answer, within 100 frames. In <b>layout design</b> it swaps objects until two conditions hold together, within 20 frames, with two questions per frame.</p>
+  <p>A critic that reads noisy frames stops too early or never stops. With QAPT the success rate rises by 20 points on the first task and by 54 on the second, against the best other renderer, and the successful runs finish 1.6 to 2.8 times sooner.</p>
+</section>
+
+<section id="apps" class="figure wide" aria-label="Two agent tasks">
+  <div class="fig-head"><span class="fig-no">Figure 13</span> The two agent tasks. Top: film strips of what the critic saw. Bottom: Table 4 of the paper as bars, success rate and time over the successful scenes. The other renderers use 32 samples (Cycles, RTXPT) or 16 TAA samples (EEVEE).</div>
+  <img class="white-fig" src="artwork/applications.webp" width="1800" height="641" alt="Film strips for the two agent tasks. In object moving, QAPT stops at the right frame while Cycles stops too early and RTXPT fails to stop. In layout design, QAPT satisfies both rules while EEVEE stops too early." loading="lazy">
+  <div class="ap-grid" id="apBars"></div>
+  <p class="note"><span class="credit inline">Image by Fan and Nießner, from the <a data-link="site">QAPT project page</a> (Figure 6 of the paper), <a data-link="ccbysa">CC BY-SA 4.0</a>; resized. The bars are ours, from Table 4.</span></p>
+</section>
+
+<section>
+  <h2>Limits</h2>
+  <ul>
+    <li><b>One question, one render.</b> Each frame is made for a single question. Ten questions about one view need ten sampling plans, though the samples can be shared because they are unbiased.</li>
+    <li><b>A miss is total.</b> Nothing outside the relevant region is sampled. If <i>U</i> fails to cover the object, the VLM sees black there and cannot recover.</li>
+    <li><b>It needs an open VLM.</b> The VLM is fine-tuned to read these frames, so a closed model behind an API cannot be the critic.</li>
+    <li><b>The test set is the authors' own.</b> On two public sets re-rendered at night the lead over uniform path tracing is smaller, and the reference is still ahead.</li>
+    <li><b>Feedback runs one way.</b> The VLM cannot ask for more samples. The authors name re-sampling from the VLM's confidence, and agents that choose the regions, as future work.</li>
+    <li><b>No code yet.</b> The project page had no code link on 23 December 2026, so nothing on this page was run against the real model. Figure 6 is our toy.</li>
+  </ul>
+</section>
+
+<section class="credits">
+  <h2>Source</h2>
+  <p>Jiahui Fan and Matthias Nießner, "QAPT: Question-Aware Path Tracing for Vision-Language Models", Technical University of Munich, <a data-link="arxiv">arXiv:2612.06237v1</a>, 3 December 2026, with its supplement. <a data-link="site">Project page</a>, <a data-link="video">video</a>. The paper is licensed <a data-link="ccby">CC BY 4.0</a> and the project page <a data-link="ccbysa">CC BY-SA 4.0</a>. Figure 3 is Figure 2 of the paper. The images of Figures 2, 4, 5, 8, 9 and 13 and the loops of Figures 1 and 11 are from the project page; the files and the changes made to each are listed in this page's CREDITS.md, and those files stay under CC BY-SA 4.0. All numbers are from the paper's tables and text, or from the project page where a caption says so.</p>
+  <p>The article text, the viewer, the dial, the charts of Figures 7, 10, 12 and 13, and the toy path tracer of Figure 6 with its scene and its stand-ins for the trained modules are ours. For more light transport on this site, see the <a data-link="cornell">rendering engine</a> and the <a data-link="sampling">sampling table</a>.</p>
+</section>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
