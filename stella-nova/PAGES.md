@@ -285,7 +285,7 @@ Saver = lib/screensaver-catalog.js (hook or generic, tier, default list). Thumb 
 | `4d-codebench` | 4DCodeBench | Research > Machine Learning | NEW | Can coding agents rebuild a moving scene from video? Play the benchmark in your browser. |  | shown | no | yes |
 | `autoregressive-view-model` | Autoregressive View Model | Research > Machine Learning | NEW | A scene made as a stream of views, with no 3D model. |  | shown | hook, tier 3, default | yes |
 | `facet-head-model` | FACET Head Model | Research > Machine Learning | NEW | Cut a head model into regions and get more out of a few hundred scans. |  | shown | hook, tier 3, default | yes |
-| `nobody-head` | Nobody, Taken Apart | Research > Machine Learning | NEW | A face that belongs to nobody, in seven plates: skin colour from blood and melanin, shine, hair, a cheek to pull and eyes that look alive. |  | shown | no | yes |
+| `nobody-head` | Nobody, Taken Apart | Research > Machine Learning | NEW | A face that belongs to nobody, in seven plates: skin colour from blood and melanin, shine, hair, a cheek to pull and eyes that look alive. |  | shown | hook, tier 3 | yes |
 | `scene-anything` | SceneAnything | Research > Machine Learning | NEW | NVIDIA agents turn one video into an editable Blender scene; live level-of-detail and blind-judge labs. |  | shown | hook, tier 3, default | yes |
 | `mosaic4d` | Mosaic4D | Research > Machine Learning | NEW | Video to a mesh per frame: one tight box per frame on its camera rays; box, pad, scale and H-RoPE labs. |  | shown | hook, tier 3, default | yes |
 | `ariadne` | Ariadne | Research > Machine Learning | NEW | Physics fields on any mesh as 23-bit tokens: patch, token, blending, token sweep and shape labs. |  | shown | hook, tier 3, default | yes |
