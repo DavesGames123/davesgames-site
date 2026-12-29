@@ -37,10 +37,10 @@ function loop(el, want, step) {       // step(dt) while on screen and want()
 // ── head ────────────────────────────────────────────────────────────────────
 const SAY = [
   'Shape only: one grey surface. You read a mannequin.',
-  'Melanin and blood by place, turned into colour by the optics of Plate 2: red nose and cheeks, lips, brows, eyes.',
+  'The colour of real skin, from a scan: redder nose and cheeks, lips, brows, moles. Plate 2 shows where such colours come from.',
   'Light spreads under the skin: the shadow edge softens and turns warm. With the lamp behind him, thin parts glow.',
   'Two GGX lobes add the shine that says the surface is a little oily.',
-  'A 3D cell pattern breaks the shine into the grain of skin. Turn on "Close up" to see it.',
+  'The wrinkles of the scan, and a fine 3D cell pattern on top, break the shine into the grain of skin. Turn on "Close up" to see it.',
 ];
 const head = { yaw: 0.45, pitch: 0.02, step: 5, gpu: null, ctx: null, pending: false };
 const headCanvas = $('head');
@@ -88,7 +88,10 @@ async function headInit() {
     const device = await adapter.requestDevice(), format = navigator.gpu.getPreferredCanvasFormat();
     head.ctx = headCanvas.getContext('webgpu');
     head.ctx.configure({ device, format, alphaMode: 'opaque' });
-    head.gpu = await createHead(device, format);
+    const get = async f => { const r = await fetch(new URL(f, import.meta.url)); if (!r.ok) throw new Error(f + ' did not load.'); return r; };
+    const image = async f => createImageBitmap(await (await get(f)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const [bin, skin, relief] = await Promise.all([get('head.bin').then(r => r.arrayBuffer()), image('skin.webp'), image('relief.webp')]);
+    head.gpu = await createHead(device, format, { bin, skin, relief });
     device.lost.then(() => noGPU('The graphics device was lost. Reload the page to try again.'));
     new ResizeObserver(headDraw).observe(headCanvas);
     headDraw();

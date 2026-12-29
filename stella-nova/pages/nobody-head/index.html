@@ -30,15 +30,15 @@
   <p>The page that Mercan published is one HTML file of about 3.3 MB, 2.5 MB compressed (author's figure). It has no image files, no 3D scans, no sound files and no runtime libraries. From TypeScript and WGSL shaders it builds a head of about 165,000 points, grows 197,162 hairs on it, and lets you pull his cheek (author's figures).</p>
   <p>It is not all formulas, and this matters. His face was <b>measured from portraits that an image model (Gemini) generated</b> of one man who does not exist, at four ages. The portraits are not in the repository. The numbers read from them are: creases, spots, colour grids and offsets of the control mesh, packed as text. The scripts that measured them are not there, so the page can be built again but the measurement cannot be repeated. The author says this in his README.</p>
   <p><i>Baked, then live.</i> A main idea of the design is to compute once and then only shade. When the page opens, background workers on the processor compute the head, the skin and the hair while a silhouette is on screen. The results are stored in the browser, so the next visit reads them instead (author's statement; the cache is in <code>cizici/onbellek.ts</code>).</p>
-  <p class="quiet">Every figure below is our own small model, written from the method. None is the author's renderer, and none uses his face data.</p>
+  <p class="quiet">Every figure below is our own small version, written from the method. None is the author's renderer, and none uses his face data. The head of Plate 1 is Google's GNM model with the skin of a real scan.</p>
 </section>
 
 <section id="layers">
   <h2><span class="pl">Plate 1</span> One head, five layers</h2>
-  <p><i>What it is.</i> A head of our own, described by a distance function. Add one layer at a time. Drag to turn it.</p>
+  <p><i>What it is.</i> A head made with Google's GNM head model. Add one layer at a time. Drag to turn it.</p>
   <figure class="plate">
     <div class="head-wrap">
-      <canvas id="head" tabindex="0" role="img" aria-label="A procedural head. Drag or use the arrow keys to turn it."></canvas>
+      <canvas id="head" tabindex="0" role="img" aria-label="The head of a bald man. Drag or use the arrow keys to turn it."></canvas>
       <div id="nogpu" class="nogpu" hidden><p><b>This figure needs WebGPU, and this browser did not give the page a graphics device.</b></p><p id="nogpuWhy"></p><p>The <a href="#authors">author's own picture of the five stages</a> is below. Plates 2 to 7 work without WebGPU.</p></div>
     </div>
     <div class="controls" id="headControls">
@@ -54,7 +54,7 @@
       <label class="ck"><input type="checkbox" id="back"> Lamp behind him</label>
     </div>
     <p class="say" id="stepSay" aria-live="polite"></p>
-    <figcaption id="headCap">Our simplified model, also baked and then drawn live: at load the graphics card computes the shape once, as distances in a 3D grid of 256 by 256 by 192 cells. After that each view only marches rays through the grid and shades the point they hit. The colour of step 2 comes from the same optics as Plate 2. Step 3 is a stand-in: red light reads a smoother surface and wraps further round the shadow edge. The pores are drawn about twice as large as in the source, so that they show at this size.</figcaption>
+    <figcaption id="headCap">The shape is <a href="https://github.com/google/GNM" target="_blank" rel="noopener">GNM</a>, the open head model of Google, with a random mix of its shape controls, so he is nobody too. The skin is a real <a href="https://huggingface.co/datasets/digitalrealitylab/HSRD-100" target="_blank" rel="noopener">photo scan</a> of one person. The head is also baked and then drawn live: the shape, how much open sky each point sees and a softened copy of its surface direction were computed once. Each view draws only the shadows and the light. Step 3 is a stand-in: red light reads the softened surface and wraps further round the shadow edge.</figcaption>
   </figure>
   <p><i>Why it works.</i> Each layer answers one thing that the eye looks for. Without colour variation a face reads as plaster. Without light that spreads under the surface it reads as painted stone. Without small relief the highlight is one smooth patch, like plastic.</p>
   <p><i>What the author does instead.</i> A coarse control mesh is subdivided three times, a distance field shapes it at build time, and the screen pass shades the mesh. Light under the skin is a sum of blurs: the narrow part inside the pixel, the wide part (0.5 to 4 mm) on an unwrapped map of the head (from the code).</p>
@@ -62,7 +62,7 @@
 </section>
 
 <figure class="wide" id="authors">
-  <img src="layers.jpg" width="1600" height="640" loading="lazy" alt="Five stages of the author's head: a grid of points, a white surface, skin without light, skin in studio light, and the finished man with hair and wet eyes.">
+  <img src="layers.jpg" width="1600" height="464" loading="lazy" alt="Five stages of the author's head: a grid of points, a white surface, skin without light, skin in studio light, and the finished man with hair and wet eyes.">
   <figcaption>The stages of the author's head, for comparison: <code>docs/layers.jpg</code> from <a href="https://github.com/EddizEge/nobody" target="_blank" rel="noopener">Nobody</a>, © 2026 Ediz Ege Mercan, <a href="LICENSE">MIT licence</a>, unchanged.</figcaption>
 </figure>
 
@@ -197,7 +197,7 @@
   <ul>
     <li>We did not build or run his code, and we did not time any pass. Costs are his statements or our arithmetic from reading the code.</li>
     <li>We did not compare our figures with his renderer. They explain the ideas and do not reproduce his look.</li>
-    <li>Our skin colours were not checked against measurements of real skin.</li>
+    <li>The skin colours of Plate 2 were not checked against measurements of real skin.</li>
     <li>Water, sweat, snow, wind, frost, the shirt and the sound are in his project and not in this article.</li>
   </ul>
 </section>
@@ -206,6 +206,8 @@
   <h2>Sources and credit</h2>
   <ul>
     <li>Ediz Ege Mercan, <a href="https://github.com/EddizEge/nobody" target="_blank" rel="noopener">Nobody</a>, MIT licence, commit 285b40c. The picture <code>layers.jpg</code> is his; the <a href="LICENSE">licence text</a> is kept with it. No code and no data table of the project is used on this page.</li>
+    <li>Google, <a href="https://github.com/google/GNM" target="_blank" rel="noopener">GNM head model</a>, version 4, <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache 2.0</a>. Changed: one random shape, without teeth and tongue.</li>
+    <li>Digital Reality Lab, <a href="https://huggingface.co/datasets/digitalrealitylab/HSRD-100" target="_blank" rel="noopener">HSRD-100</a>, scan HSR0023-Body-054, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Changed: cut to the head, hair removed, moved to the GNM layout, light of the photo evened out.</li>
     <li>Scott Prahl, <a href="https://omlc.org/spectra/hemoglobin/summary.html" target="_blank" rel="noopener">Optical absorption of hemoglobin</a>, OMLC, from data of W. B. Gratzer and N. Kollias.</li>
     <li>Steven L. Jacques, <a href="https://omlc.org/news/jan98/skinoptics.html" target="_blank" rel="noopener">Skin optics</a>, OMLC, 1998.</li>
     <li>Paul Kubelka and Franz Munk, 1931; Chris Wyman, Peter-Pike Sloan and Peter Shirley, <a href="https://jcgt.org/published/0002/02/01/" target="_blank" rel="noopener">Simple analytic approximations to the CIE XYZ color matching functions</a>, JCGT, 2013.</li>

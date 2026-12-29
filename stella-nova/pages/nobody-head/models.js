@@ -69,16 +69,6 @@ export const encode = x => x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) -
 export const hex = rgb => '#' + rgb.map(v => Math.round(255 * encode(clamp(v, 0, 1))).toString(16).padStart(2, '0')).join('');
 export const luminance = ([r, gr, b]) => 0.2126 * r + 0.7152 * gr + 0.0722 * b;
 
-// The colour table of the head shader: N x N over blood and melanin, both on
-// a log scale, at oxygen 0.7.
-export const LUT = { n: 32, mel: [0.005, 0.3], blood: [0.001, 0.2], oxy: 0.7 };
-export function colourTable() {
-  const { n, mel, blood, oxy } = LUT, t = new Float32Array(n * n * 4);
-  const at = (r, i) => r[0] * (r[1] / r[0]) ** (i / (n - 1));
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) t.set([...skinRGB(at(mel, i), at(blood, j), oxy), 1], (j * n + i) * 4);
-  return t;
-}
-
 // ── GGX ─────────────────────────────────────────────────────────────────────
 // alpha is the GGX width (roughness squared in many engines).
 export const ggxD = (nh, a) => { const d = nh * nh * (a * a - 1) + 1; return a * a / (Math.PI * d * d); };

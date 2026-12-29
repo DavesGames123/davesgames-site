@@ -1,6 +1,7 @@
 // NOBODY, TAKEN APART · node tests.   node stella-nova/pages/nobody-head/tests.mjs
 import fs from 'fs';
 import * as M from './models.js';
+import { readHead } from './head-gpu.js';
 
 let fails = 0;
 const check = (name, ok, info = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!ok) fails++; };
@@ -13,8 +14,6 @@ const check = (name, ok, info = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + 
   check('1c less oxygen shifts the colour away from red', lo[0] / lo[2] < hi[0] / hi[2] && M.hex(lo) !== M.hex(hi), `${M.hex(hi)} at 95% -> ${M.hex(lo)} at 30%`);
   const spec = M.skinSpectrum(0.02, 0.02, 0.7);
   check('1d reflectance is between 0 and 1', spec.length === 31 && spec.every(r => r > 0 && r < 1), `${Math.min(...spec).toFixed(3)} to ${Math.max(...spec).toFixed(3)}`);
-  const t = M.colourTable();
-  check('1e the head colour table is finite', t.length === M.LUT.n ** 2 * 4 && t.every(Number.isFinite), `${t.length} values`);
 }
 { // GGX energy
   let one = 0, two = 0;
@@ -77,11 +76,16 @@ const check = (name, ok, info = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + 
   check('6b lid stays in 0..1 and the gaze in range', ok && M.lidAt(tl, tl.blinks[0] + M.BLINK.close) > 0.999, `${tl.fix.length} fixations`);
 }
 check('7 passes: shared passes come before the view passes', M.PASSES.findIndex(p => p.view) === M.PASSES.filter(p => !p.view).length, `${M.BAKED.length} baked, ${M.PASSES.length} live`);
+{ // the baked head
+  const f = fs.readFileSync(new URL('head.bin', import.meta.url)), h = readHead(f.buffer.slice(f.byteOffset, f.byteOffset + f.length)), d = new DataView(h.verts.buffer, h.verts.byteOffset);
+  let bad = 0, low = 1; for (let i = 0; i < h.nv; i++) { const n = [12, 13, 14].map(k => d.getInt8(20 * i + k) / 127), l = Math.hypot(...n); if (Math.abs(l - 1) > 0.02) bad++; low = Math.min(low, d.getUint16(20 * i + 6, true) / 65535); }
+  check('9 head.bin: indices in range, unit normals, two eyes', h.index.length === h.ni && h.index.every(i => i < h.nv) && !bad && h.eyes.length === 2, `${h.nv} vertices, ${h.ni / 3} triangles, least open sky ${low.toFixed(3)}`);
+}
 { // page
   const at = f => new URL(f, import.meta.url), html = fs.readFileSync(at('index.html'), 'utf8'), js = fs.readFileSync(at('main.js'), 'utf8');
   const ids = [...js.matchAll(/\$\('([\w-]+)'\)/g)].map(m => m[1]), missing = ids.filter(i => !html.includes(`id="${i}"`));
   check('8a every id in main.js is in index.html', !missing.length, `${new Set(ids).size} ids ${missing.join(' ')}`);
-  check('8b files exist; layers.jpg is at most 200 KB', ['layers.jpg', 'LICENSE', 'style.css', 'main.js'].every(f => fs.existsSync(at(f))) && fs.statSync(at('layers.jpg')).size <= 200 * 1024, fs.statSync(at('layers.jpg')).size + ' B');
+  check('8b files exist; layers.jpg is at most 200 KB', ['layers.jpg', 'head.bin', 'skin.webp', 'relief.webp', 'LICENSE', 'style.css', 'main.js'].every(f => fs.existsSync(at(f))) && fs.statSync(at('layers.jpg')).size <= 200 * 1024, fs.statSync(at('layers.jpg')).size + ' B');
 }
 console.log(fails ? fails + ' FAILED' : 'all passed');
 process.exit(fails ? 1 : 0);
