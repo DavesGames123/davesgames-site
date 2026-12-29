@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../lib/gpu-guard.js"></script>
+<script src="../../lib/wishlist.js"></script>
+<script src="../../lib/stats-beacon.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Nobody, Taken Apart — Stella Nova · davesgames.io</title>
+<!-- NOBODY, TAKEN APART · page shell. An article on "Nobody" by Ediz Ege Mercan
+     (MIT, commit 285b40c). All figures are our own models. models.js: the maths.
+     head-gpu.js: the head of Plate 1. main.js: figures and saver hook.
+     render.mjs: Plate 1 in Deno. tests.mjs: node checks. -->
+<meta name="description" content="How a face that belongs to nobody is drawn live in WebGPU with no image files and no 3D scans: skin colour from blood and melanin, two highlights, hair with no triangles, a cheek you can pull, eyes that look alive and the order of a frame. Seven figures you can operate.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../lib/sci.css">
+</head>
+<body>
+<script>if(window!==window.top)document.documentElement.classList.add('in-frame')</script>
+<main>
+<header>
+  <p class="kicker">Research · Biology &amp; Medicine · a reading of an open project</p>
+  <h1>Nobody, <em>taken apart</em></h1>
+  <p class="sub">A man who does not exist, computed by your graphics card: how his skin, hair, flesh and eyes are made, and what each one costs.</p>
+  <p class="byline">The project is <a href="https://github.com/EddizEge/nobody" target="_blank" rel="noopener">Nobody</a> by Ediz Ege Mercan, MIT licence, read at commit 285b40c. <a href="https://lab.edizegemercan.com/play/nobody/" target="_blank" rel="noopener">The author's live page</a>.</p>
+</header>
+
+<section>
+  <p>The page that Mercan published is one HTML file of about 3.3 MB, 2.5 MB compressed (author's figure). It has no image files, no 3D scans, no sound files and no runtime libraries. From TypeScript and WGSL shaders it builds a head of about 165,000 points, grows 197,162 hairs on it, and lets you pull his cheek (author's figures).</p>
+  <p>It is not all formulas, and this matters. His face was <b>measured from portraits that an image model (Gemini) generated</b> of one man who does not exist, at four ages. The portraits are not in the repository. The numbers read from them are: creases, spots, colour grids and offsets of the control mesh, packed as text. The scripts that measured them are not there, so the page can be built again but the measurement cannot be repeated. The author says this in his README.</p>
+  <p><i>Baked, then live.</i> A main idea of the design is to compute once and then only shade. When the page opens, background workers on the processor compute the head, the skin and the hair while a silhouette is on screen. The results are stored in the browser, so the next visit reads them instead (author's statement; the cache is in <code>cizici/onbellek.ts</code>).</p>
+  <p class="quiet">Every figure below is our own small model, written from the method. None is the author's renderer, and none uses his face data.</p>
+</section>
+
+<section id="layers">
+  <h2><span class="pl">Plate 1</span> One head, five layers</h2>
+  <p><i>What it is.</i> A head of our own, described by a distance function. Add one layer at a time. Drag to turn it.</p>
+  <figure class="plate">
+    <div class="head-wrap">
+      <canvas id="head" tabindex="0" role="img" aria-label="A procedural head. Drag or use the arrow keys to turn it."></canvas>
+      <div id="nogpu" class="nogpu" hidden><p><b>This figure needs WebGPU, and this browser did not give the page a graphics device.</b></p><p id="nogpuWhy"></p><p>The <a href="#authors">author's own picture of the five stages</a> is below. Plates 2 to 7 work without WebGPU.</p></div>
+    </div>
+    <div class="controls" id="headControls">
+      <fieldset class="seg"><legend>Layers on</legend>
+        <label><input type="radio" name="step" value="1"><span>1 shape</span></label>
+        <label><input type="radio" name="step" value="2"><span>2 skin colour</span></label>
+        <label><input type="radio" name="step" value="3"><span>3 under the surface</span></label>
+        <label><input type="radio" name="step" value="4"><span>4 highlight</span></label>
+        <label><input type="radio" name="step" value="5" checked><span>5 pores</span></label>
+      </fieldset>
+      <label class="sl">Turn the head <input type="range" id="yaw" min="-2.2" max="2.2" step="0.01" value="0.45"></label>
+      <label class="ck"><input type="checkbox" id="close"> Close up</label>
+      <label class="ck"><input type="checkbox" id="back"> Lamp behind him</label>
+    </div>
+    <p class="say" id="stepSay" aria-live="polite"></p>
+    <figcaption id="headCap">Our simplified model, also baked and then drawn live: at load the graphics card computes the shape once, as distances in a 3D grid of 256 by 256 by 192 cells. After that each view only marches rays through the grid and shades the point they hit. The colour of step 2 comes from the same optics as Plate 2. Step 3 is a stand-in: red light reads a smoother surface and wraps further round the shadow edge. The pores are drawn about twice as large as in the source, so that they show at this size.</figcaption>
+  </figure>
+  <p><i>Why it works.</i> Each layer answers one thing that the eye looks for. Without colour variation a face reads as plaster. Without light that spreads under the surface it reads as painted stone. Without small relief the highlight is one smooth patch, like plastic.</p>
+  <p><i>What the author does instead.</i> A coarse control mesh is subdivided three times, a distance field shapes it at build time, and the screen pass shades the mesh. Light under the skin is a sum of blurs: the narrow part inside the pixel, the wide part (0.5 to 4 mm) on an unwrapped map of the head (from the code).</p>
+  <p><i>Cost.</i> In his renderer the wide blur takes 8 compute passes, about 16 million texture reads each time it runs, and the textures of light and blur take about 40 MB (both estimated in our reading of the code, not timed).</p>
+</section>
+
+<figure class="wide" id="authors">
+  <img src="layers.jpg" width="1600" height="640" loading="lazy" alt="Five stages of the author's head: a grid of points, a white surface, skin without light, skin in studio light, and the finished man with hair and wet eyes.">
+  <figcaption>The stages of the author's head, for comparison: <code>docs/layers.jpg</code> from <a href="https://github.com/EddizEge/nobody" target="_blank" rel="noopener">Nobody</a>, © 2026 Ediz Ege Mercan, <a href="LICENSE">MIT licence</a>, unchanged.</figcaption>
+</figure>
+
+<section id="skin">
+  <h2><span class="pl">Plate 2</span> Skin is blood and melanin</h2>
+  <p><i>What it is.</i> The head stores no skin colour as a picture. Each spot of skin stores how much melanin and blood it holds and how much oxygen the blood carries. Physics turns the three numbers into a colour.</p>
+  <figure class="plate">
+    <div class="split">
+      <div><canvas id="spec" aria-label="Reflectance of the model skin from 400 to 700 nanometres"></canvas></div>
+      <div class="controls col">
+        <div id="swatch" class="swatch" role="img" aria-label="Resulting skin colour"></div>
+        <p class="read" id="skinRead" aria-live="polite"></p>
+        <label class="sl">Melanin <output id="melV"></output><input type="range" id="mel" min="0" max="1" step="0.005" value="0.4"></label>
+        <label class="sl">Blood <output id="bloodV"></output><input type="range" id="blood" min="0" max="1" step="0.005" value="0.58"></label>
+        <label class="sl">Oxygen in the blood <output id="oxyV"></output><input type="range" id="oxy" min="0" max="1" step="0.01" value="0.7"></label>
+        <button type="button" id="press">Press and hold the skin</button>
+      </div>
+    </div>
+    <figcaption>Our simplified model: two layers after Kubelka and Munk at 31 wavelengths. Melanin, baseline and scattering follow the published fits of Jacques; haemoglobin absorption is Prahl's table. The dashed line is the spectrum with no press.</figcaption>
+  </figure>
+  <p><i>Why it works.</i> Melanin absorbs all colours, and blue most, so more of it makes skin darker and warmer. Blood absorbs green and blue strongly, so more of it makes skin redder. Blood with oxygen has two dips near 540 and 580 nm; without oxygen they merge into one near 560 nm. Because the store is what the skin contains, pressure can act on it. The author's simulation lowers the blood where flesh is squeezed: it leaves with a time constant of 0.12 s and comes back more slowly (from the code).</p>
+  <p><i>Cost.</i> The optics run once at load, on the processor, into a table of 64 × 64 × 4 entries, so a pixel needs one texture read (from the code). Blood that moves is a 512 × 512 map updated by two small compute steps each frame.</p>
+</section>
+
+<section id="gloss">
+  <h2><span class="pl">Plate 3</span> One highlight or two</h2>
+  <p><i>What it is.</i> The shine on skin is modelled with GGX, a common formula for a surface made of tiny mirrors. One lobe has one width. The author adds two lobes of different widths.</p>
+  <figure class="plate">
+    <div class="split even">
+      <div><canvas id="lobes" aria-label="Highlight brightness against the angle from its centre, one lobe and two lobes"></canvas></div>
+      <div class="balls"><figure><canvas id="ball1" width="220" height="220" aria-label="A ball lit with one lobe"></canvas><figcaption class="one">one lobe</figcaption></figure><figure><canvas id="ball2" width="220" height="220" aria-label="A ball lit with two lobes"></canvas><figcaption class="two">two lobes</figcaption></figure></div>
+    </div>
+    <div class="controls">
+      <label class="sl">Roughness <output id="roughV"></output><input type="range" id="rough" min="0.15" max="0.55" step="0.01" value="0.3"></label>
+      <label class="sl">Share of the narrow lobe <output id="narrowV"></output><input type="range" id="narrow" min="0" max="1" step="0.01" value="0.5"></label>
+      <label class="sl">Lamp direction <input type="range" id="lamp" min="-1.3" max="1.3" step="0.01" value="-0.6"></label>
+    </div>
+    <figcaption>Our simplified model: GGX with height-correlated Smith masking and Schlick's Fresnel term. The wide lobe is the base width plus 0.16, capped at 0.7 (from the code). The narrow lobe at 0.75 of the base is our choice.</figcaption>
+  </figure>
+  <p><i>Why it works.</i> Real skin has a sharp glint with a soft, broad sheen round it. One width gives one of the two. A wide lobe alone looks chalky, a narrow one alone looks wet. In the source the narrow share rises with the oil map and with water on the skin (from the code).</p>
+  <p><i>Cost.</i> A second evaluation of a short formula per lamp. His three lamps are rectangles, handled with a small lookup table (linearly transformed cosines, 16 × 16 entries), so the second lobe is also a second table read (from the code).</p>
+</section>
+
+<section id="hair">
+  <h2><span class="pl">Plate 4</span> Hair with no triangles</h2>
+  <p><i>What it is.</i> A hair here is not a mesh and not a textured card. It is a short record: which triangle of skin it grows from, where on that triangle (three weights that sum to 1, the barycentric coordinates), and numbers for its direction, length and curl. No point positions are stored.</p>
+  <figure class="plate">
+    <canvas id="roots" aria-label="A patch of skin with hairs rooted on triangles, and a flat hair card that stays where it was"></canvas>
+    <div class="controls">
+      <label class="sl">Deform the skin <input type="range" id="deform" min="0" max="1" step="0.01" value="0.6"></label>
+      <p class="read" id="gapRead" aria-live="polite"></p>
+    </div>
+    <figcaption>Our simplified model, in millimetres of an imaginary patch. Dark strands: rooted by triangle and weights. Pale sheet: a hair card fixed where the skin first was. The red line is the widest gap between the card's foot and the skin.</figcaption>
+  </figure>
+  <p><i>Why it works.</i> When a triangle moves, the same three weights give the new root, and the triangle's own edges give the new direction. The hair cannot come off. Compressed skin even makes it stand up (from the code).</p>
+  <figure class="plate">
+    <div class="split even">
+      <div><canvas id="cover" aria-label="A thin hair over a grid of pixels, exact coverage"></canvas><p class="cap">exact coverage</p></div>
+      <div><canvas id="cover1" aria-label="The same hair sampled once per pixel"></canvas><p class="cap">one sample per pixel</p></div>
+    </div>
+    <div class="controls">
+      <label class="sl">Hair width in pixels <output id="widthV"></output><input type="range" id="width" min="0.05" max="2" step="0.05" value="0.35"></label>
+      <label class="sl">Position across the grid <input type="range" id="shift" min="-1" max="1" step="0.01" value="0"></label>
+    </div>
+    <figcaption>Our version of the exact area of a strip over a square pixel. Move a thin hair slowly: the sampled one breaks into dots and flickers, the exact one keeps the same total.</figcaption>
+  </figure>
+  <p><i>Why it works.</i> A hair is often thinner than a pixel. Asking "does it cover the centre?" gives all or nothing. Computing the area gives a value that changes smoothly. The renderer keeps the three nearest hairs of each pixel and treats all hair behind them as one average term (from the code).</p>
+  <p><i>Cost.</i> 48 bytes per strand, about 9.5 MB for the strand table (our estimate from the code). The three-layer buffer is 24 bytes per pixel, about 35 MB at 1080 × 1350 (our arithmetic). The roots are made once at load; bending, lighting and drawing run again for each new view. We found no physical simulation of single strands.</p>
+</section>
+
+<section id="cheek">
+  <h2><span class="pl">Plate 5</span> A cheek that you can pull</h2>
+  <p><i>What it is.</i> Under the author's skin is a body of 51,855 small tetrahedra (author's figure): soft for fat, much stiffer for the cartilage of nose and ears. Here is a flat slice of the idea. Drag the flesh.</p>
+  <figure class="plate">
+    <canvas id="body" aria-label="A slab of soft flesh on bone with a stiff block of cartilage. Drag it."></canvas>
+    <div class="controls">
+      <label class="sl">Finger along the cheek <input type="range" id="fx" min="0" max="1" step="0.01" value="0.3"></label>
+      <label class="sl">Push in or pull out <input type="range" id="fy" min="-1" max="1" step="0.01" value="0"></label>
+      <button type="button" id="let">Let go</button>
+    </div>
+    <figcaption>Our simplified model: 2D position based dynamics (XPBD) with edge and area constraints. The author uses a different solver, vertex block descent with a neo-Hookean energy, on the graphics card. Red tone is blood; squeezed cells go pale and recover slowly. Darker lines mark the stiff block.</figcaption>
+  </figure>
+  <p><i>Why it works.</i> Keeping the area of each cell (in 3D, the volume) makes the flesh bulge beside the finger instead of only shrinking. Different stiffness lets the cheek wobble while the nose holds. The same tissue makes his expressions: 23 muscles pull on it (author's figure).</p>
+  <p><i>Cost.</i> His solver takes steps of 1/480 s, so 8 for each 60 Hz frame, each with 4 rounds (2 on an untouched face), about 240 compute dispatches per frame (estimate from the code). Tetrahedron and node data take about 22 MB. It does not depend on the view. We found no general collision of skin with skin.</p>
+</section>
+
+<section id="eyes">
+  <h2><span class="pl">Plate 6</span> Eyes that look alive</h2>
+  <p><i>What it is.</i> A still pair of eyes that follows you exactly reads as a doll. His gaze jumps between your eyes and mouth, looks away now and then, and blinks.</p>
+  <figure class="plate">
+    <canvas id="face" aria-label="A pair of eyes and a mouth that move by the timeline"></canvas>
+    <canvas id="trace" aria-label="Timeline of horizontal and vertical gaze angle with blinks"></canvas>
+    <div class="controls">
+      <button type="button" id="play" aria-pressed="false">Play</button>
+      <label class="ck"><input type="checkbox" id="dead"> Dead stare</label>
+      <label class="sl">Time <output id="timeV"></output><input type="range" id="time" min="0" max="30" step="0.02" value="0"></label>
+      <p class="read" id="gazeRead"></p>
+    </div>
+    <figcaption>Our simplified model, a drawing and not an eyeball. The angles are magnified in the drawing. Dwell 0.22 to 0.82 s, saccade 30 + 2.4 ms per degree and at most 80 ms, blink gaps with a median near 6.2 s, lid closing in 134 ms (all from the code).</figcaption>
+  </figure>
+  <p><i>Why it works.</i> Eyes move in jumps (saccades) and rest between them (fixations). A face that looks at a face visits the eyes and the mouth. A blink closes fast and opens slowly. The source adds more: tiny jumps during a fixation, a small correction after a large one, the head following late, and a pupil that reacts to light (from the code).</p>
+  <p><i>Cost.</i> The behaviour runs on the processor and is negligible next to the drawing (our estimate). The eyes themselves cost more: the view ray bends at the cornea and walks an iris relief, and a 512 KiB table, built once, holds where the cornea focuses light (from the code).</p>
+</section>
+
+<section id="frame">
+  <h2><span class="pl">Plate 7</span> Baked once, then drawn</h2>
+  <p><i>What it is.</i> Some work is done at load and kept. The rest is the frame, which is many passes. Much of the lighting is computed on the unwrapped skin, not on the screen. Step through it.</p>
+  <figure class="plate">
+    <div class="frame-grid">
+      <ol id="passes" class="passes"></ol>
+      <div class="pass-say">
+        <p id="passSay" aria-live="polite"></p>
+        <div class="controls"><button type="button" id="prev">Previous step</button><button type="button" id="next">Next step</button></div>
+      </div>
+    </div>
+    <figcaption>From our reading of the source. "Baked" runs at load; "live" runs with the frame. Some live steps alternate between frames or update unseen skin less often (from the code). The diagram shows the order, not the time each takes.</figcaption>
+  </figure>
+  <p><i>Why it works.</i> Light on skin changes little when the camera moves, so it can be stored on the skin itself and reused. Hair is drawn after the anti-aliasing because that filter would smear strands a pixel wide.</p>
+  <p><i>Cost.</i> By our arithmetic from the code, the shadow atlas takes 40 MiB, the position map 16 MiB, the maps for light and diffusion about 46 MiB, and bounce light 16 MiB, before the screen-sized buffers. The author's figures for the whole: a first visit of about 25 seconds on an RTX 4060 Ti, about 4 GB of memory while the page opens, and a dedicated graphics card needed to run smoothly.</p>
+</section>
+
+<section id="limits">
+  <h2>Limits</h2>
+  <h3>What the author's approach gives up</h3>
+  <ul>
+    <li>It is one man. The shape and the surface tables are his, at four ages that are blended. A new face would need new measurements, and the measuring scripts are not in the repository.</li>
+    <li>The tables come from generated pictures, not from a scan of a person, so there is no real face to compare him with.</li>
+    <li>It needs WebGPU with 9 storage buffers per shader stage and <code>Float16Array</code>. The author developed and tested it in Chrome on Windows; high-end phones get a lighter version that runs slowly (author's statement).</li>
+    <li>The names and comments in the source are Turkish. The README counts 17,679 lines of code, written by Claude Opus 5.6 in Claude Code under the author's direction.</li>
+  </ul>
+  <h3>What we did not check</h3>
+  <ul>
+    <li>We did not build or run his code, and we did not time any pass. Costs are his statements or our arithmetic from reading the code.</li>
+    <li>We did not compare our figures with his renderer. They explain the ideas and do not reproduce his look.</li>
+    <li>Our skin colours were not checked against measurements of real skin.</li>
+    <li>Water, sweat, snow, wind, frost, the shirt and the sound are in his project and not in this article.</li>
+  </ul>
+</section>
+
+<section id="sources">
+  <h2>Sources and credit</h2>
+  <ul>
+    <li>Ediz Ege Mercan, <a href="https://github.com/EddizEge/nobody" target="_blank" rel="noopener">Nobody</a>, MIT licence, commit 285b40c. The picture <code>layers.jpg</code> is his; the <a href="LICENSE">licence text</a> is kept with it. No code and no data table of the project is used on this page.</li>
+    <li>Scott Prahl, <a href="https://omlc.org/spectra/hemoglobin/summary.html" target="_blank" rel="noopener">Optical absorption of hemoglobin</a>, OMLC, from data of W. B. Gratzer and N. Kollias.</li>
+    <li>Steven L. Jacques, <a href="https://omlc.org/news/jan98/skinoptics.html" target="_blank" rel="noopener">Skin optics</a>, OMLC, 1998.</li>
+    <li>Paul Kubelka and Franz Munk, 1931; Chris Wyman, Peter-Pike Sloan and Peter Shirley, <a href="https://jcgt.org/published/0002/02/01/" target="_blank" rel="noopener">Simple analytic approximations to the CIE XYZ color matching functions</a>, JCGT, 2013.</li>
+    <li>Bruce Walter and others, GGX, 2007; Eric Heitz, masking and shadowing, JCGT 2014; Christophe Schlick, 1994; Miles Macklin, Matthias Müller and Nuttapong Chentanez, XPBD, 2016.</li>
+  </ul>
+</section>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
