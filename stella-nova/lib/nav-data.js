@@ -301,6 +301,7 @@ w.SN_NAV = [
       ["4d-codebench", "4DCodeBench", "NEW"],
       ["autoregressive-view-model", "Autoregressive View Model", "NEW"],
       ["facet-head-model", "FACET Head Model", "NEW"],
+      ["nobody-head", "Nobody, Taken Apart", "NEW"],
       ["scene-anything", "SceneAnything", "NEW"],
       ["mosaic4d", "Mosaic4D", "NEW"],
       ["ariadne", "Ariadne", "NEW"],
