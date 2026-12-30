@@ -466,7 +466,7 @@ const BLURBS = {
   'biome-parts': 'A 1.2M-parameter model builds CAD parts live, command by command.',
   'trellis2': 'Microsoft\'s 4B image-to-3D model, and a live O-Voxel round trip.',
   'anneal': 'Google proves Rust free of undefined behaviour in Lean 4; preconditions, toy verifier and audit-gate labs.',
-  'scene-anything': 'NVIDIA agents turn one video into an editable Blender scene; live level-of-detail and blind-judge labs.',
+  'scene-anything': 'NVIDIA agents turn one video into an editable Blender scene; an illustrated paper that takes one real shot through every stage.',
   'mosaic4d': 'Video to a mesh per frame: one tight box per frame on its camera rays; box, pad, scale and H-RoPE labs.',
   'ariadne': 'Physics fields on any mesh as 23-bit tokens: patch, token, blending, token sweep and shape labs.',
   'nobody-head': 'A face that belongs to nobody, in seven plates: skin colour from blood and melanin, shine, hair, a cheek to pull and eyes that look alive.',
