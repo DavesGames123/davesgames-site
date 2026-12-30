@@ -2,17 +2,21 @@
 //  NOBODY, TAKEN APART  ·  head-gpu.js — the head of Plate 1 (no DOM)
 // ----------------------------------------------------------------------------
 //  Google's GNM head model with a random shape, drawn as a mesh, with the skin
-//  of a real scan and about 51,000 hairs. bake.mjs computed the shape, the open
-//  sky of each point, the softened normals and the hair roots once, offline.
-//  Live, for each view: shadow maps, colour, light, highlight, hair.
+//  of a real scan and about 406,000 strands of hair. bake.mjs computed the
+//  shape, the open sky of each point, the softened normals and the hair roots
+//  once, offline. Live, for each view: shadow maps, and the share of each lamp
+//  that each strand sees (fn comb). A still view renews them each fourth frame.
+//  Live, for each frame: colour, light, highlight, hair.
 //  Each frame takes other points on the lamps and other places in the pixel.
 //  While the view stays the same the frames are averaged, up to STILL frames.
 //    createHead(device, format, { bin, skin, relief }) -> { draw(view, opts) }
 //      bin: ArrayBuffer of head.bin. skin, relief: ImageBitmap, or
 //      { data, width, height } with RGBA bytes.
-//    opts: { w, h, yaw, pitch, step 1..6, back 0|1, close 0|1 }
+//    opts: { w, h, yaw, pitch, step 1..6, back 0|1, close 0|1,
+//            lite 0|1: less hair while the view changes }
+//    idle() -> a promise: the GPU finished what draw sent.
 //    draw returns true while more frames make the picture better.
-//  grep -n: "fn vs"  "fn shade"  "fn cloth"  "fn strand"  "fn lit"  "fn pore"
+//  grep -n: "fn vs"  "fn shade"  "fn cloth"  "fn strand"  "fn lit"  "fn comb"  "fn pore"
 //           "fn lobe"  "fn eye"  "fn film"
 // ============================================================================
 
@@ -24,7 +28,7 @@ struct U {
   res: vec2f, step: f32, back: f32,
   right: vec4f, up: vec4f, toward: vec4f,        // camera axes in head space; w of right: width of the view, w of up: close
   aim: vec4f,
-  low: vec4f, span: vec4f,
+  low: vec4f, span: vec4f,                       // w of low: pieces of a strand
   eyes: array<Eye, 2>,
   jitter: vec4f,                                 // place in the pixel, frame number, scale of the hair width
 };
@@ -257,24 +261,37 @@ fn room(n: vec3f) -> vec3f {                       // the dim studio round him
   return vec4f(mix(col, wall(v.at.xy), smoothstep(8.5, 12.5, abs(v.p.x) + 0.25 * d)), 1.0);
 }
 
-// Hair: each strand is a ribbon of four pieces that faces the camera or the lamp.
-struct H { @builtin(position) at: vec4f, @location(0) p: vec3f, @location(1) t: vec3f, @location(2) n: vec3f, @location(3) @interpolate(flat) id: vec4f, @location(4) q: vec2f };
+// Hair: each strand is a ribbon of two or four pieces that faces the camera or the lamp.
+struct H { @builtin(position) at: vec4f, @location(0) p: vec3f, @location(1) t: vec3f, @location(2) n: vec3f, @location(3) @interpolate(flat) id: vec4f, @location(4) q: vec2f, @location(5) @interpolate(flat) open: vec4f };
 fn curve(root: vec4f, dir: vec4f, bend: vec4f, t: f32) -> vec3f { return root.xyz + dir.w * (dir.xyz * t + bend.xyz * t * t); }
 fn strandWidth(kind: f32, t: f32) -> f32 {         // cm, full width
   let w = select(select(select(0.0070, 0.0065, kind > 0.5), 0.0080, kind > 1.5), 0.0105, kind > 2.5);
   return w * (1.0 - 0.75 * smoothstep(select(0.75, 0.25, kind > 1.5), 1.0, t));
 }
-@vertex fn vsHair(@builtin(vertex_index) i: u32, @builtin(instance_index) id: u32, @location(0) root: vec4f, @location(1) dir: vec4f, @location(2) bend: vec4f, @location(3) n: vec4f) -> H {
-  let t = f32(i / 2u) / 4.0; let side = f32(i & 1u) * 2.0 - 1.0;
+struct Strand { root: vec4f, dir: vec4f, bend: vec4f, n: vec4f };
+@group(1) @binding(1) var<storage, read> hairs: array<Strand>;
+@group(1) @binding(2) var<storage, read_write> seen: array<u32>;
+@compute @workgroup_size(64) fn comb(@builtin(global_invocation_id) at: vec3u) {
+  if (at.x >= arrayLength(&seen)) { return; }
+  let s = hairs[at.x]; let p = curve(s.root, s.dir, s.bend, 0.6); var a = vec4f(0.0);
+  if (dot(s.n.xyz, u.toward.xyz) >= -0.5) {
+    let spin = fract(f32(at.x) * 0.618034) * 6.2831853;
+    for (var i = 0; i < 3; i++) { if (i < 2 || u.back > 0.5) { a[i] = lit(i, p, normalize(s.n.xyz) * 0.6, spin).x; } }
+  }
+  seen[at.x] = pack4x8unorm(a);
+}
+@vertex fn vsHair(@builtin(vertex_index) i: u32, @builtin(instance_index) id: u32, @location(0) root: vec4f, @location(1) dir: vec4f, @location(2) bend: vec4f, @location(3) n: vec4f, @location(4) open: vec4f) -> H {
+  let t = f32(i / 2u) / u.low.w; let side = f32(i & 1u) * 2.0 - 1.0;
   let p = curve(root, dir, bend, t); let g = normalize(dir.xyz + 2.0 * bend.xyz * t);
   let W = normalize(u.aim.xyz + u.toward.xyz * DIST - p); let across = normalize(cross(g, W));
   let pixel = u.right.w / min(u.res.x, u.res.y); let real = strandWidth(root.w, t) * select(1.0, u.jitter.w, root.w < 0.5); let w = max(real, 0.9 * pixel);
-  var o: H; o.p = p; o.at = project(p + across * side * 0.5 * w); o.t = g; o.n = n.xyz; o.id = vec4f(root.w, bend.w, n.w, f32(id)); o.q = vec2f(t, real / w);
+  var o: H; o.p = p; o.at = project(p + across * side * 0.5 * w); o.t = g; o.n = n.xyz; o.id = vec4f(root.w, bend.w, n.w, f32(id)); o.q = vec2f(t, real / w); o.open = open;
+  if (dot(n.xyz, u.toward.xyz) < -0.5) { o.at = vec4f(0.0, 0.0, -1.0, 1.0); }   // on the far side of the head: one answer for the whole strand
   return o;
 }
 struct HL { @builtin(position) at: vec4f, @location(0) @interpolate(flat) skip: f32 };
 @vertex fn vsHairLamp(@builtin(vertex_index) i: u32, @builtin(instance_index) id: u32, @location(0) root: vec4f, @location(1) dir: vec4f, @location(2) bend: vec4f, @location(3) n: vec4f) -> HL {
-  let t = f32(i / 2u) / 4.0; let side = f32(i & 1u) * 2.0 - 1.0; let texel = 2.0 * REACH / 2048.0;
+  let t = f32(i / 2u) / u.low.w; let side = f32(i & 1u) * 2.0 - 1.0; let texel = 2.0 * REACH / 2048.0;
   let p = curve(root, dir, bend, t); let g = normalize(dir.xyz + 2.0 * bend.xyz * t); let across = normalize(cross(g, lamp.to.xyz) + 1e-4);
   var o: HL; o.at = vec4f(onLamp(lamp, p + across * side * 0.6 * texel), 1.0);
   o.skip = f32(fract(f32(id) * 0.618034 + u.jitter.z * 0.754878) > strandWidth(root.w, 0.4) * select(1.0, u.jitter.w, root.w < 0.5) / (1.2 * texel));
@@ -292,7 +309,7 @@ struct HL { @builtin(position) at: vec4f, @location(0) @interpolate(flat) skip: 
   var col = base * room(normalize(N + 0.5 * W)) * 1.3 * open;
   for (var i = 0; i < 3; i++) {
     if (i == 2 && u.back < 0.5) { continue; }
-    let l = lamps[i]; let s = lit(i, v.p, N * 0.6, spin).x; let L = onto(l, i32(v.id.w) % 7, spin);
+    let l = lamps[i]; let s = v.open[i]; let L = onto(l, i32(v.id.w) % 7, spin);
     let tl = dot(T, L); let sl = sqrt(max(0.0, 1.0 - tl * tl)); let round = saturate(0.5 * dot(N, L) + 0.62);
     // two shifted highlights along the strand, and light through it from behind
     let a = tl + tw; let first = exp(-pow((a + 0.10) / 0.13, 2.0)); let second = exp(-pow((a - 0.16) / 0.26, 2.0));
@@ -370,7 +387,7 @@ export function strands(mesh) {
   return out;
 }
 
-const STILL = 64;                                  // frames of a finished picture; the first, with less hair, is not in the mean
+const STILL = 33;                                  // frames of a finished picture; the first, with less hair, is not in the mean
 // Lamps, fixed to the camera: direction, half size (tangent), colour x power.
 const LAMPS = [
   { to: [-0.80, 0.56, 0.36], size: [0.45, 0.45], light: [1.62, 1.50, 1.38] },     // large soft lamp, left, high
@@ -382,29 +399,32 @@ export async function createHead(device, format, { bin, skin, relief }) {
   device.pushErrorScope('validation');
   const mesh = readHead(bin), HDR = 'rgba16float';
   const make = (data, usage) => { const b = device.createBuffer({ size: Math.ceil(data.byteLength / 4) * 4, usage: usage | GPUBufferUsage.COPY_DST, mappedAtCreation: true }); new Uint8Array(b.getMappedRange()).set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)); b.unmap(); return b; };
-  const verts = make(mesh.verts, GPUBufferUsage.VERTEX), index = make(mesh.index, GPUBufferUsage.INDEX), comb_ = strands(mesh), hair = make(comb_, GPUBufferUsage.VERTEX), nHair = comb_.length / 16, nMoving = mesh.nh + 2 * (nHair - mesh.nh) / (THICK - 1);
+  const verts = make(mesh.verts, GPUBufferUsage.VERTEX), index = make(mesh.index, GPUBufferUsage.INDEX), comb_ = strands(mesh), hair = make(comb_, GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE), nHair = comb_.length / 16, someHair = copies => mesh.nh + copies * (nHair - mesh.nh) / (THICK - 1);
+  const seen = device.createBuffer({ size: 4 * nHair, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE });
   const cut = HEAD_WGSL.indexOf('// The picture:'), pick = f => HEAD_WGSL.slice(HEAD_WGSL.indexOf(f), HEAD_WGSL.indexOf('\n}\n', HEAD_WGSL.indexOf(f)) + 3);
   const module = device.createShaderModule({ code: HEAD_WGSL.slice(0, cut) }), post = device.createShaderModule({ code: pick('@vertex fn vsBack') + pick('fn hash3') + HEAD_WGSL.slice(cut) });
-  const VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, FR = GPUShaderStage.FRAGMENT;
+  const VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, FR = GPUShaderStage.FRAGMENT, CO = GPUShaderStage.COMPUTE;
   const sceneOnly = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: VF, buffer: {} }] });
   const scene = device.createBindGroupLayout({ entries: [
-    { binding: 0, visibility: VF, buffer: {} }, { binding: 1, visibility: FR, sampler: {} }, { binding: 2, visibility: FR, texture: {} }, { binding: 3, visibility: FR, texture: {} },
-    { binding: 4, visibility: FR, buffer: {} }, { binding: 5, visibility: FR, texture: { sampleType: 'depth', viewDimension: '2d-array' } }] });
+    { binding: 0, visibility: VF | CO, buffer: {} }, { binding: 1, visibility: FR, sampler: {} }, { binding: 2, visibility: FR, texture: {} }, { binding: 3, visibility: FR, texture: {} },
+    { binding: 4, visibility: FR | CO, buffer: {} }, { binding: 5, visibility: FR | CO, texture: { sampleType: 'depth', viewDimension: '2d-array' } }] });
   const lampLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: {} }] });
+  const combLayout = device.createBindGroupLayout({ entries: [{ binding: 1, visibility: CO, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: CO, buffer: { type: 'storage' } }] });
   const picture = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: FR, texture: { sampleType: 'unfilterable-float' } }] });
   const buffers = [{ arrayStride: 20, attributes: [{ shaderLocation: 0, offset: 0, format: 'unorm16x4' }, { shaderLocation: 1, offset: 8, format: 'unorm16x2' }, { shaderLocation: 2, offset: 12, format: 'snorm8x4' }, { shaderLocation: 3, offset: 16, format: 'snorm8x4' }] }];
-  const strandsIn = [{ arrayStride: 64, stepMode: 'instance', attributes: [0, 1, 2, 3].map(i => ({ shaderLocation: i, offset: 16 * i, format: 'float32x4' })) }];
+  const strandsIn = [{ arrayStride: 64, stepMode: 'instance', attributes: [0, 1, 2, 3].map(i => ({ shaderLocation: i, offset: 16 * i, format: 'float32x4' })) }], litIn = [...strandsIn, { arrayStride: 4, stepMode: 'instance', attributes: [{ shaderLocation: 4, offset: 0, format: 'unorm8x4' }] }];
   const layoutOf = (...l) => device.createPipelineLayout({ bindGroupLayouts: l }), layout = layoutOf(scene), lampPL = layoutOf(sceneOnly, lampLayout), solid = { format: 'depth24plus', depthCompare: 'less', depthWriteEnabled: true };
   const draw = (vertex, entryPoint, primitive = { cullMode: 'back' }, depthStencil = solid, extra = {}) => device.createRenderPipelineAsync({ layout, vertex, fragment: { module, entryPoint, targets: [{ format: HDR }] }, depthStencil, multisample: { count: 4, ...extra }, primitive });
   const full = (entryPoint, target) => device.createRenderPipelineAsync({ layout: layoutOf(picture), vertex: { module: post, entryPoint: 'vsBack' }, fragment: { module: post, entryPoint, targets: [target] } });
   const depth32 = { format: 'depth32float', depthCompare: 'less', depthWriteEnabled: true }, mean = { srcFactor: 'constant', dstFactor: 'one-minus-constant' }, strip = { topology: 'triangle-strip' };
-  const [body, shirt, wall, hairPipe, lampPipe, hairLamp, keep, film] = await Promise.all([
+  const [body, shirt, wall, hairPipe, lampPipe, hairLamp, keep, film, combPipe] = await Promise.all([
     draw({ module, entryPoint: 'vs', buffers }, 'shade'), draw({ module, entryPoint: 'vsCloth', buffers }, 'cloth'),
     draw({ module, entryPoint: 'vsBack' }, 'fsBack', {}, { format: 'depth24plus', depthCompare: 'always', depthWriteEnabled: false }),
-    draw({ module, entryPoint: 'vsHair', buffers: strandsIn }, 'strand', strip, solid, { alphaToCoverageEnabled: true }),
+    draw({ module, entryPoint: 'vsHair', buffers: litIn }, 'strand', strip, solid, { alphaToCoverageEnabled: true }),
     device.createRenderPipelineAsync({ layout: lampPL, vertex: { module, entryPoint: 'vsLamp', buffers }, depthStencil: depth32 }),
     device.createRenderPipelineAsync({ layout: lampPL, vertex: { module, entryPoint: 'vsHairLamp', buffers: strandsIn }, fragment: { module, entryPoint: 'fsHairLamp', targets: [] }, depthStencil: depth32, primitive: strip }),
     full('keep', { format: HDR, blend: { color: mean, alpha: mean } }), full('film', { format }),
+    device.createComputePipelineAsync({ layout: layoutOf(scene, combLayout), compute: { module, entryPoint: 'comb' } }),
   ]);
   const uniform = size => device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const ubo = uniform(192), lampBuf = uniform(192), lampOne = LAMPS.map(() => uniform(64));
@@ -415,6 +435,7 @@ export async function createHead(device, format, { bin, skin, relief }) {
   const bind = device.createBindGroup({ layout: scene, entries: res.map((resource, binding) => ({ binding, resource })) });
   const one = (l, resource) => device.createBindGroup({ layout: l, entries: [{ binding: 0, resource }] });
   const bindSolo = one(sceneOnly, { buffer: ubo }), bindLamp = lampOne.map(buffer => one(lampLayout, { buffer }));
+  const bindComb = device.createBindGroup({ layout: combLayout, entries: [{ binding: 1, resource: { buffer: hair } }, { binding: 2, resource: { buffer: seen } }] });
   const err = await device.popErrorScope();
   if (err) throw new Error(err.message);
 
@@ -436,8 +457,10 @@ export async function createHead(device, format, { bin, skin, relief }) {
         const cp = Math.cos(o.pitch), sp = Math.sin(o.pitch), cy = Math.cos(o.yaw), sy = Math.sin(o.yaw);
         const turn = ([x, y, z]) => { const b = cp * y - sp * z, c = sp * y + cp * z; return [cy * x + sy * c, b, -sy * x + cy * c]; };
         const aim = o.close ? turn([1.9, -2.2, 3]).map((x, i) => x + [0, 0, -3][i]) : [0, -3.7, -5.5];
+        // while the view changes: less and wider hair, of fewer pieces
+        const copies = frame ? THICK - 1 : o.lite ? 0 : 2, wide = [3.5, 0, 2][copies] || 1, pieces = frame ? 4 : 2, count = someHair(copies);
         const f = new Float32Array(48), hairOn = o.step >= 6;
-        f.set([w, h, o.step, o.back ? 1 : 0, ...turn([1, 0, 0]), o.close ? 8.4 : 29.5, ...turn([0, 1, 0]), o.close ? 1 : 0, ...turn([0, 0, 1]), 0, ...aim, 0, ...mesh.low, 0, ...mesh.span, 0]);
+        f.set([w, h, o.step, o.back ? 1 : 0, ...turn([1, 0, 0]), o.close ? 8.4 : 29.5, ...turn([0, 1, 0]), o.close ? 1 : 0, ...turn([0, 0, 1]), 0, ...aim, 0, ...mesh.low, pieces, ...mesh.span, 0]);
         // he looks at the camera as far as eyes turn
         const cam = turn([0, 0, 95]).map((x, i) => x + aim[i]);
         mesh.eyes.forEach((e, i) => {
@@ -445,7 +468,7 @@ export async function createHead(device, format, { bin, skin, relief }) {
           const d = [g[0] * k, g[1] * k]; d.push(Math.sqrt(1 - d[0] ** 2 - d[1] ** 2));
           f.set([...e.ball, 0, ...d.map((x, k) => e.ball[k] + r * x), e.r], 28 + 8 * i);
         });
-        f.set([(frame * 0.7548777 + 0.5) % 1 - 0.5, (frame * 0.5698403 + 0.5) % 1 - 0.5, frame, frame ? 1 : 2], 44);
+        f.set([(frame * 0.7548777 + 0.5) % 1 - 0.5, (frame * 0.5698403 + 0.5) % 1 - 0.5, frame, wide], 44);
         device.queue.writeBuffer(ubo, 0, f);
         // The lamps stay with the camera, so the shadow maps are drawn for each view.
         const all = new Float32Array(48);
@@ -454,11 +477,14 @@ export async function createHead(device, format, { bin, skin, relief }) {
           all.set(a, 16 * i); device.queue.writeBuffer(lampOne[i], 0, a);
         });
         device.queue.writeBuffer(lampBuf, 0, all);
-        const mount = p => { p.setVertexBuffer(0, verts); p.setIndexBuffer(index, 'uint16'); p.drawIndexed(mesh.ni); }, comb = (p, pipe) => { p.setPipeline(pipe); p.setVertexBuffer(0, hair); p.draw(10, frame ? nHair : nMoving); };
-        for (let i = 0; i < (o.back ? 3 : 2); i++) {
+        const mount = p => { p.setVertexBuffer(0, verts); p.setIndexBuffer(index, 'uint16'); p.drawIndexed(mesh.ni); }, comb = (p, pipe) => { p.setPipeline(pipe); p.setVertexBuffer(0, hair); if (pipe === hairPipe) p.setVertexBuffer(1, seen); p.draw(2 * pieces + 2, count); };
+        // a shadow map holds a random part of the thin hairs: a new part each fourth frame
+        const shade = !frame || frame % 4 === 1;
+        if (shade) for (let i = 0; i < (o.back ? 3 : 2); i++) {
           const p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: layers[i], depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
           p.setBindGroup(0, bindSolo); p.setBindGroup(1, bindLamp[i]); p.setPipeline(lampPipe); mount(p); if (hairOn) comb(p, hairLamp); p.end();
         }
+        if (shade && hairOn) { const c = enc.beginComputePass(); c.setPipeline(combPipe); c.setBindGroup(0, bind); c.setBindGroup(1, bindComb); c.dispatchWorkgroups(Math.ceil(count / 64)); c.end(); }
         const p = enc.beginRenderPass({ colorAttachments: [{ view: t.colour, resolveTarget: t.now, loadOp: 'clear', storeOp: 'discard' }], depthStencilAttachment: { view: t.depth, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' } });
         p.setBindGroup(0, bind); p.setPipeline(wall); p.draw(3); p.setPipeline(shirt); mount(p); p.setPipeline(body); mount(p); if (hairOn) comb(p, hairPipe); p.end();
         const q = enc.beginRenderPass({ colorAttachments: [{ view: t.sum, loadOp: frame > 1 ? 'load' : 'clear', storeOp: 'store' }] });
@@ -470,5 +496,6 @@ export async function createHead(device, format, { bin, skin, relief }) {
       device.queue.submit([enc.finish()]);
       return frame < STILL;
     },
+    idle: () => device.queue.onSubmittedWorkDone(),
   };
 }
