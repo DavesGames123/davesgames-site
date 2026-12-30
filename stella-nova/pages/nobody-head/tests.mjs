@@ -93,5 +93,16 @@ check('7 passes: shared passes come before the view passes', M.PASSES.findIndex(
   check('8a every id in main.js is in index.html', !missing.length, `${new Set(ids).size} ids ${missing.join(' ')}`);
   check('8b files exist; layers.jpg is at most 200 KB', ['layers.jpg', 'head.bin', 'skin.webp', 'relief.webp', 'LICENSE', 'style.css', 'main.js'].every(f => fs.existsSync(at(f))) && fs.statSync(at('layers.jpg')).size <= 200 * 1024, fs.statSync(at('layers.jpg')).size + ' B');
 }
+{ // the pace of Plate 1: the code of main.js with a slow GPU that is not real
+  const js = fs.readFileSync(new URL('main.js', import.meta.url), 'utf8'), code = js.slice(js.indexOf('const head = {'), js.indexOf('function noGPU(why) {')), wait = ms => new Promise(r => setTimeout(r, ms));
+  let busy = false, overlap = 0, n = 0, frame = 0, last = '';
+  const canvas = { clientWidth: 1100, clientHeight: 825 }, { head, headDraw } = new Function('$', 'window', 'document', 'requestAnimationFrame', code + 'return { head, headDraw };')(id => id === 'head' ? canvas : {}, {}, {}, f => setTimeout(f, 1));
+  head.ctx = { getCurrentTexture: () => ({ createView() {} }) };
+  head.gpu = { draw(v, o) { overlap += busy; busy = true; n++; const k = JSON.stringify(o); if (k !== last) { last = k; frame = 0; } return ++frame < 5; }, idle: async () => { await wait(30); busy = false; } };
+  headDraw(); await wait(60); const hidden = n; head.seen = true;
+  for (let i = 0; i < 40; i++) { head.yaw = i; headDraw(); await wait(16); }
+  const slow = head.slow, small = canvas.width; await wait(700); const done = n; await wait(200);
+  check('11 pace: nothing off screen, one frame at a time, smaller when slow, full size and quiet at rest', !hidden && !overlap && slow === 3 && small < 600 && canvas.width === 1100 && n === done && frame === 5, `level ${slow}, ${small} then ${canvas.width} pixels wide, ${overlap} overlaps`);
+}
 console.log(fails ? fails + ' FAILED' : 'all passed');
 process.exit(fails ? 1 : 0);

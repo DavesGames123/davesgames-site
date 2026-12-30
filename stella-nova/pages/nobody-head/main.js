@@ -43,21 +43,27 @@ const SAY = [
   'The wrinkles of the scan, and a fine 3D cell pattern on top, break the shine into the grain of skin. Turn on "Close up" to see it.',
   'Real strands, each with its own root, bend, colour and shadow: cropped hair, brows, lashes and stubble. Nothing is painted on the scalp.',
 ];
-const head = { yaw: 0.36, pitch: -0.07, step: 6, gpu: null, ctx: null, pending: false };
+const head = { yaw: 0.36, pitch: -0.07, step: 6, gpu: null, ctx: null, pending: false, dirty: true, seen: false, slow: 0, late: 0, timer: 0 };
 const headCanvas = $('head');
-function headDraw() {
-  if (head.pending) return;
+// One frame at a time: the next one waits until the GPU is done. A new view goes
+// first; frames that only refine a still view leave the GPU free half of the time.
+function headDraw() { head.dirty = true; headNext(); }
+function headNext() {
+  if (head.pending || !head.gpu || !head.seen || document.hidden) return;
   head.pending = true;
-  requestAnimationFrame(() => {
-    head.pending = false;
-    if (!head.gpu) return;
-    const cw = headCanvas.clientWidth, ch = headCanvas.clientHeight;
-    const k = Math.min(window.devicePixelRatio || 1, 1.5, 1100 / Math.max(cw, ch, 1));
+  requestAnimationFrame(async () => {
+    const moving = head.dirty, cw = headCanvas.clientWidth, ch = headCanvas.clientHeight; head.dirty = false;
+    // slow: 0 all, 1 less hair in motion, 2 and 3 also a smaller picture in motion
+    const k = Math.min(window.devicePixelRatio || 1, 1.5, 1100 / Math.max(cw, ch, 1)) * (moving ? [1, 1, 0.65, 0.45][head.slow] : 1);
     const w = Math.max(2, Math.round(cw * k)), h = Math.max(2, Math.round(ch * k));
     if (headCanvas.width !== w || headCanvas.height !== h) { headCanvas.width = w; headCanvas.height = h; }
-    // the picture gets finer while nothing changes
-    const more = head.gpu.draw(head.ctx.getCurrentTexture().createView(), { w, h, yaw: head.yaw, pitch: head.pitch, step: head.step, back: $('back').checked, close: $('close').checked });
-    if (more && !document.hidden) headDraw();
+    const t0 = performance.now(), more = head.gpu.draw(head.ctx.getCurrentTexture().createView(), { w, h, yaw: head.yaw, pitch: head.pitch, step: head.step, back: $('back').checked, close: $('close').checked, lite: head.slow > 0 });
+    await head.gpu.idle();
+    const ms = performance.now() - t0;
+    if (moving) { head.late = ms > 22 ? head.late + 1 : 0; if (head.late > 3 && head.slow < 3) { head.slow++; head.late = 0; } }
+    head.pending = false;
+    if (head.dirty) headNext();
+    else if (more) { clearTimeout(head.timer); head.timer = setTimeout(headNext, moving ? 60 : Math.min(ms, 200)); }
   });
 }
 function noGPU(why) {
@@ -97,6 +103,8 @@ async function headInit() {
     head.gpu = await createHead(device, format, { bin, skin, relief });
     device.lost.then(() => noGPU('The graphics device was lost. Reload the page to try again.'));
     new ResizeObserver(headDraw).observe(headCanvas);
+    new IntersectionObserver(es => { head.seen = es[es.length - 1].isIntersecting; headNext(); }).observe(headCanvas);
+    document.addEventListener('visibilitychange', headNext);
     headDraw();
   } catch (e) { noGPU(String(e && e.message || e)); }
 }
