@@ -3,33 +3,34 @@
 // ----------------------------------------------------------------------------
 //  Run:  node stella-nova/pages/scene-anything/tests.mjs
 //    1  sign test: known two-sided p values
-//    2  Eq. 4 on hand-made records: every branch, and the fall-back of an
-//       L2 candidate that fails F
-//    3  the city world (seed 7) at the paper defaults: landmarks part by
-//       part, houses fitted, most far houses recipe, some never seen
-//    4  the Figure 2 note: at a0 = 0.3 %, w0 = 6 px, near houses reach L2
-//       and every L2 candidate that fails F is terraced (sep < 0.5)
-//    5  rule off: no L2, and L1 = the elements that pass S1
+//    2  Eq. 4 on hand-made records: every branch, the fall-back of an L2
+//       candidate that fails F, and parts that follow their building
+//    3  the measured records at the paper defaults: three buildings L2
+//    4  the Figure 6 caption: w0 = 7 px lifts the nearest left house, and
+//       tau above 0.79 sends the passage back to L1
+//    5  rule off: no L2, and L1 = the buildings that pass S1
 //    6  judges: at delta 0 and beta -0.5 the naive rule keeps most
 //       candidates and the blind rule almost none; the blind rule is flat
 //       in beta at delta 0.5
 //    7  data.js: every decimal number in index.html is in data.js; the
 //       "best" claims in the text hold in the tables
-//    8  drawList gives finite primitives; pick() finds a landmark
-//    9  module link: main.js links (lod-lab, world, judge, data) without
+//    8  every image exists and is in use, every id of main.js is in
+//       index.html, figures are in order, record counts match data.js
+//    9  module link: main.js links (viewer, lod, judge, data) without
 //       running
 // ============================================================================
 import fs from 'fs';
 import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
-import { makeWorld, measure, classify, drawList, pick, camera, project } from './world.js';
+import { classify } from './lod.js';
+import { ELEMENTS, SEQ } from './lod-data.js';
 import { signTest, acceptCurve } from './judge.js';
 import * as D from './data.js';
 
 let fails = 0;
 function check(name, ok, info) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!ok) fails++; }
 const here = new URL('.', import.meta.url);
-const THR = { ...D.LOD_DEFAULTS, a2: 0, m0: 0 };
+const THR = { ...D.LOD_DEFAULTS };
 
 // 1
 {
@@ -38,38 +39,27 @@ const THR = { ...D.LOD_DEFAULTS, a2: 0, m0: 0 };
 }
 // 2
 {
-  const rec = (n, a, parts, iou) => ({ frames: Array.from({ length: n }, (_, i) => i), a: Array(n).fill(a), parts, iou: Array(n).fill(iou) });
-  const world = { els: Array.from({ length: 5 }, () => ({ kind: 'house' })) };
-  const M = [
-    rec(5, 0.02, Array(20).fill(20), 0.8),   // L2
-    rec(5, 0.02, Array(20).fill(20), 0.4),   // S1 S2, F fails -> L1
-    rec(5, 0.005, Array(20).fill(5), 0.9),   // S1 only -> L1
-    rec(1, 0.02, Array(20).fill(20), 0.9),   // |T| < n1 -> L0
-    rec(0, 0, [], 0),                         // never seen -> L0, unseen
-  ];
-  const c = classify(world, M, THR);
-  const lv = c.rows.map(r => r.level).join(''), pr = c.rows.map(r => r.proposed).join('');
-  check('2 Eq. 4 branches', lv === '21100' && pr === '22100' && c.fellBack === 1 && c.unseen === 1, `levels ${lv}, proposed ${pr}, fell back ${c.fellBack}, unseen ${c.unseen}`);
+  const rec = (n, a, w, F) => ({ k: 'b', n: '', f: Array.from({ length: n }, (_, i) => i), a: Array(n).fill(a), w, m: 20, F });
+  const c = classify([rec(5, 2, 20, 0.8), rec(5, 2, 20, 0.4), rec(5, 0.5, 5, 0.9), rec(1, 2, 20, 0.9), { k: 'window', p: 0, T: 5, s: 0.2 }, { k: 'window', p: 0, T: 5, s: 0.01 }, { k: 'window', p: 1, T: 5, s: 0.2 }], THR);
+  const lv = c.rows.map(r => r.level).join(' '), pr = c.rows.slice(0, 4).map(r => r.proposed).join('');
+  check('2 Eq. 4 branches, and parts follow their building', lv === '2 1 1 0 1 0 -1' && pr === '2210' && c.fellBack === 1, `levels ${lv}, proposed ${pr}, fell back ${c.fellBack}`);
 }
 // 3
-const city = makeWorld('city', 7), CM = measure(city), C0 = classify(city, CM, THR);
 {
-  const by = k => C0.rows.filter((r, i) => city.els[i].kind === k);
-  const lm2 = by('landmark').filter(r => r.level === 2).length, h1 = by('house').filter(r => r.level === 1).length, h0 = by('house').filter(r => r.level === 0).length;
-  check('3 city at the defaults', lm2 >= 2 && h1 > 50 && h0 > h1 * 5 && C0.unseen > 100, `landmarks L2 ${lm2}/4, houses L1 ${h1}, L0 ${h0}, never seen ${C0.unseen}, counts ${C0.count}`);
+  const c = classify(ELEMENTS, THR), of = l => ELEMENTS.filter((e, i) => e.k === 'b' && c.rows[i].level === l).map(e => e.n).join(', ');
+  check('3 the shot at the paper defaults', of(2) === 'Hermitage Theatre, Old Hermitage, passage' && of(0) === '', `L2: ${of(2)}; L1: ${of(1)}`);
 }
 // 4
 {
-  const c = classify(city, CM, { ...THR, a0: 0.3, w0: 6 });
-  const hs = c.rows.map((r, i) => [r, city.els[i]]).filter(([, e]) => e.kind === 'house');
-  const l2 = hs.filter(([r]) => r.level === 2).length, fell = c.rows.map((r, i) => [r, city.els[i]]).filter(([r]) => r.proposed === 2 && r.level === 1);
-  check('4 Figure 2 note holds', l2 > 5 && fell.length > 0 && fell.every(([, e]) => e.sep < 0.5), `houses L2 ${l2}, fell back ${fell.length}, all terraced ${fell.every(([, e]) => e.sep < 0.5)}`);
+  const at = (n, t) => classify(ELEMENTS, { ...THR, ...t }).rows[ELEMENTS.findIndex(e => e.n === n)].level;
+  const l2 = t => classify(ELEMENTS, { ...THR, ...t }).count[2];
+  check('4 Figure 6 caption holds', at('left house A', {}) === 1 && at('left house A', { w0: D.OURS.w0Demo }) === 2 && l2({ w0: D.OURS.w0Demo }) === 4 && at('passage', { tau: 0.79 }) === 2 && at('passage', { tau: 0.8 }) === 1,
+    `house A L${at('left house A', {})} -> L${at('left house A', { w0: D.OURS.w0Demo })}; passage L${at('passage', { tau: 0.79 })} -> L${at('passage', { tau: 0.8 })}`);
 }
 // 5
 {
-  const c = classify(city, CM, THR, false);
-  const s1 = c.rows.filter(r => r.S1).length;
-  check('5 rule off', c.count[2] === 0 && c.count[1] === s1, `L2 ${c.count[2]}, L1 ${c.count[1]}, S1 ${s1}`);
+  const c = classify(ELEMENTS, THR, false), s1 = ELEMENTS.filter((e, i) => e.k === 'b' && c.rows[i].S1).length;
+  check('5 rule off', c.count[2] === 0 && c.count[1] === s1 && c.parts[0] + c.parts[1] === 0, `L1 ${c.count[1]}, S1 ${s1}`);
 }
 // 6
 {
@@ -97,15 +87,16 @@ const city = makeWorld('city', 7), CM = measure(city), C0 = classify(city, CM, T
 }
 // 8
 {
-  let ok = true, n = 0;
-  for (const mode of ['render', 'levels']) for (const t of [0, 23, 47]) for (const p of drawList(city, C0, t, mode)) {
-    n++;
-    const nums = p.t === 'poly' ? p.p : p.t === 'grad' ? [p.y0, p.y1] : [p.x, p.y, p.w ?? p.rx, p.h ?? p.ry];
-    if (!nums.every(Number.isFinite)) ok = false;
-  }
-  const lm = city.els.find(e => e.kind === 'landmark'), C = camera(city, 0), q = project(C, lm.x, lm.h * 0.5, lm.z);
-  const id = pick(city, 0, q[0], q[1]);
-  check('8 draw list finite; pick finds a landmark', ok && city.els[id] && city.els[id].kind === 'landmark', `${n} primitives; picked #${id} ${city.els[id] && city.els[id].kind}`);
+  const html = fs.readFileSync(new URL('index.html', here), 'utf8').replace(/<!--[\s\S]*?-->/g, ''), js = fs.readFileSync(new URL('main.js', here), 'utf8');
+  const imgs = [...html.matchAll(/src="(img\/[^"]+)"/g)].map(m => m[1]).concat(Object.values(D.STAGE_ART).map(a => `img/${a[0]}.webp`), SEQ.flatMap(i => ['v', 'r', 'm'].map(k => `img/${k}${String(i).padStart(2, '0')}.webp`)));
+  const lost = [...new Set(imgs)].filter(f => !fs.existsSync(new URL(f, here)));
+  const used = new Set([...new Set(imgs)].map(f => f.slice(4))), idle = fs.readdirSync(new URL('img/', here)).filter(f => !used.has(f));
+  const htmlIds = new Set([...html.matchAll(/ id="([^"]+)"/g)].map(m => m[1]));
+  const noId = [...js.matchAll(/\$\('([A-Za-z]+)'\)/g)].map(m => m[1]).filter(i => !htmlIds.has(i));
+  const figs = [...html.matchAll(/<figure id="fig(\d+)"[\s\S]*?<b>Figure (\d+)\.<\/b>/g)].every((m, i) => +m[1] === i + 1 && +m[2] === i + 1);
+  const O = D.OURS, buildings = ELEMENTS.filter(e => e.k === 'b').length;
+  check('8 images, ids, figure numbers, record counts', !lost.length && !idle.length && !noId.length && figs && buildings === O.buildings && ELEMENTS.length - buildings === O.parts && ELEMENTS.every(e => e.k !== 'b' || e.f.length === e.a.length),
+    `${new Set(imgs).size} images, lost [${lost}], unused [${idle}], ids missing [${noId}], figures in order ${figs}`);
 }
 // 9
 {

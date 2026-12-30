@@ -22,7 +22,7 @@
 //  grep -n: "function signTest"  "function verdict"  "function runBlind"
 //           "function runNaive"  "function acceptCurve"
 // ============================================================================
-import { rng } from './world.js';
+import { rng } from './lod.js';
 
 export const TIE = 0.35;
 

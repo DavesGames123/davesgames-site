@@ -12,7 +12,7 @@
 //  tests.mjs check 6.
 //
 //  grep -n: "PAPER"  "LINKS"  "STAGES"  "DIRECT"  "T1"  "T2"  "AUTHORS"
-//           "COST"  "MOTION"  "LOD_DEFAULTS"  "JUDGE"  "SETUP"  "AUDIT"
+//           "COST"  "MOTION"  "LOD_DEFAULTS"  "JUDGE"  "SETUP"  "AUDIT"  "OURS"  "STAGE_ART"
 // ============================================================================
 
 export const PAPER = {
@@ -135,3 +135,18 @@ export const AUDIT = { floatCm: 3, albedoLo: 0.02, albedoHi: 1, interp: 31 };
 
 // Camera model bounds (supplement S1).
 export const CAMERA = { gammaLo: 0.9, gammaHi: 1.1, sMin: 8, parallaxPx: 30 };
+
+// Our own re-enactment of the method on one of the paper's source videos.
+// These are measurements of OUR scene (tools/scene/), not of the authors'.
+export const OURS = {
+  video: 'https://commons.wikimedia.org/wiki/File:Saint_Petersburg_Winter_Palace_Embankment_facade_en_2018.ogv',
+  licence: 'https://creativecommons.org/licenses/by-sa/4.0/', author: 'Pierre André',
+  seconds: 11.8, cameras: 31, tracks: 1478, observations: 9077, medPx: 0.32, p95Px: 0.92, hfov: 61.7,
+  bay: 4.88, bayResidualCm: 5.9, mainW: 1.36, mainH: 3.42, windows: 44, columns: 9, colW: 1.92,
+  buildings: 9, parts: 359, iouTheatre: 0.89, iouBridge: 0.71, iouBoat: 0.46, w0Demo: 7,
+};
+// How each stage looks on our example: image, caption, and the figure with detail.
+export const STAGE_ART = {
+  init: ['v34', 'one frame of the shot', 3], cams: ['cameras', '31 cameras, seen from above', 4], seg: ['masks', 'masks of buildings and parts', 4],
+  plan: ['mass', 'measured blocks', 5], build: ['meshes', 'one colour per mesh', 5], light: ['r34', 'sun, sky and water', 8], rev: ['pair', 'parent | candidate', 9],
+};
