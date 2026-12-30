@@ -37,12 +37,13 @@ function loop(el, want, step) {       // step(dt) while on screen and want()
 // ── head ────────────────────────────────────────────────────────────────────
 const SAY = [
   'Shape only: one grey surface. You read a mannequin.',
-  'The colour of real skin, from a scan: redder nose and cheeks, lips, brows, moles. Plate 2 shows where such colours come from.',
+  'The colour of real skin, from a scan: lips, brows, stubble, spots of sun. Plate 2 shows where such colours come from.',
   'Light spreads under the skin: the shadow edge softens and turns warm. With the lamp behind him, thin parts glow.',
   'Two GGX lobes add the shine that says the surface is a little oily.',
   'The wrinkles of the scan, and a fine 3D cell pattern on top, break the shine into the grain of skin. Turn on "Close up" to see it.',
+  'Real strands, each with its own root, bend, colour and shadow: cropped hair, brows, lashes and stubble. Nothing is painted on the scalp.',
 ];
-const head = { yaw: 0.45, pitch: 0.02, step: 5, gpu: null, ctx: null, pending: false };
+const head = { yaw: 0.36, pitch: -0.07, step: 6, gpu: null, ctx: null, pending: false };
 const headCanvas = $('head');
 function headDraw() {
   if (head.pending) return;
@@ -54,7 +55,9 @@ function headDraw() {
     const k = Math.min(window.devicePixelRatio || 1, 1.5, 1100 / Math.max(cw, ch, 1));
     const w = Math.max(2, Math.round(cw * k)), h = Math.max(2, Math.round(ch * k));
     if (headCanvas.width !== w || headCanvas.height !== h) { headCanvas.width = w; headCanvas.height = h; }
-    head.gpu.draw(head.ctx.getCurrentTexture().createView(), { w, h, yaw: head.yaw, pitch: head.pitch, step: head.step, back: $('back').checked, close: $('close').checked });
+    // the picture gets finer while nothing changes
+    const more = head.gpu.draw(head.ctx.getCurrentTexture().createView(), { w, h, yaw: head.yaw, pitch: head.pitch, step: head.step, back: $('back').checked, close: $('close').checked });
+    if (more && !document.hidden) headDraw();
   });
 }
 function noGPU(why) {
@@ -357,7 +360,7 @@ window.snSaver = {
     const hold = 5 + 7 * (opts.calm ?? 0.5), seed = Math.abs(Math.floor(opts.seed ?? Math.random() * 1e6)), t0 = performance.now();
     const tick = now => {
       const t = (now - t0) / 1000;
-      head.step = [5, 3, 4, 1, 2][(seed + Math.floor(t / hold)) % 5];
+      head.step = [6, 3, 5, 1, 4, 2][(seed + Math.floor(t / hold)) % 6];
       head.yaw = 0.75 * Math.sin(t * 0.22 + seed);
       headDraw();
       saver.raf = requestAnimationFrame(tick);

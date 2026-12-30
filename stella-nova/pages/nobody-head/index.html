@@ -34,7 +34,7 @@
 </section>
 
 <section id="layers">
-  <h2><span class="pl">Plate 1</span> One head, five layers</h2>
+  <h2><span class="pl">Plate 1</span> One head, six layers</h2>
   <p><i>What it is.</i> A head made with Google's GNM head model. Add one layer at a time. Drag to turn it.</p>
   <figure class="plate">
     <div class="head-wrap">
@@ -47,14 +47,15 @@
         <label><input type="radio" name="step" value="2"><span>2 skin colour</span></label>
         <label><input type="radio" name="step" value="3"><span>3 under the surface</span></label>
         <label><input type="radio" name="step" value="4"><span>4 highlight</span></label>
-        <label><input type="radio" name="step" value="5" checked><span>5 pores</span></label>
+        <label><input type="radio" name="step" value="5"><span>5 pores</span></label>
+        <label><input type="radio" name="step" value="6" checked><span>6 hair</span></label>
       </fieldset>
-      <label class="sl">Turn the head <input type="range" id="yaw" min="-2.2" max="2.2" step="0.01" value="0.45"></label>
+      <label class="sl">Turn the head <input type="range" id="yaw" min="-2.2" max="2.2" step="0.01" value="0.36"></label>
       <label class="ck"><input type="checkbox" id="close"> Close up</label>
       <label class="ck"><input type="checkbox" id="back"> Lamp behind him</label>
     </div>
     <p class="say" id="stepSay" aria-live="polite"></p>
-    <figcaption id="headCap">The shape is <a href="https://github.com/google/GNM" target="_blank" rel="noopener">GNM</a>, the open head model of Google, with a random mix of its shape controls, so he is nobody too. The skin is a real <a href="https://huggingface.co/datasets/digitalrealitylab/HSRD-100" target="_blank" rel="noopener">photo scan</a> of one person. The head is also baked and then drawn live: the shape, how much open sky each point sees and a softened copy of its surface direction were computed once. Each view draws only the shadows and the light. Step 3 is a stand-in: red light reads the softened surface and wraps further round the shadow edge.</figcaption>
+    <figcaption id="headCap">The shape is <a href="https://github.com/google/GNM" target="_blank" rel="noopener">GNM</a>, the open head model of Google, with a random mix of its shape controls, so he is nobody too. The skin is a real <a href="https://huggingface.co/datasets/digitalrealitylab/HSRD-100" target="_blank" rel="noopener">photo scan</a> of one person. The head is also baked and then drawn live: the shape, how much open sky each point sees a softened copy of its surface direction and the root of each hair were computed once. Each view draws the shadows, the light and about 400,000 strands of hair. Hold still and the picture gets finer: 63 frames are averaged. The scan covers only the face, so the skin of the scalp, ears and neck is filled with patches of his cheeks. Step 3 is a stand-in: red light reads the softened surface and wraps further round the shadow edge.</figcaption>
   </figure>
   <p><i>Why it works.</i> Each layer answers one thing that the eye looks for. Without colour variation a face reads as plaster. Without light that spreads under the surface it reads as painted stone. Without small relief the highlight is one smooth patch, like plastic.</p>
   <p><i>What the author does instead.</i> A coarse control mesh is subdivided three times, a distance field shapes it at build time, and the screen pass shades the mesh. Light under the skin is a sum of blurs: the narrow part inside the pixel, the wide part (0.5 to 4 mm) on an unwrapped map of the head (from the code).</p>
@@ -206,8 +207,8 @@
   <h2>Sources and credit</h2>
   <ul>
     <li>Ediz Ege Mercan, <a href="https://github.com/EddizEge/nobody" target="_blank" rel="noopener">Nobody</a>, MIT licence, commit 285b40c. The picture <code>layers.jpg</code> is his; the <a href="LICENSE">licence text</a> is kept with it. No code and no data table of the project is used on this page.</li>
-    <li>Google, <a href="https://github.com/google/GNM" target="_blank" rel="noopener">GNM head model</a>, version 4, <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache 2.0</a>. Changed: one random shape, without teeth and tongue.</li>
-    <li>Digital Reality Lab, <a href="https://huggingface.co/datasets/digitalrealitylab/HSRD-100" target="_blank" rel="noopener">HSRD-100</a>, scan HSR0023-Body-054, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Changed: cut to the head, hair removed, moved to the GNM layout, light of the photo evened out.</li>
+    <li>Google, <a href="https://github.com/google/GNM" target="_blank" rel="noopener">GNM head model</a>, version 4, <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache 2.0</a>. Changed: one random shape with a small set expression, without teeth and tongue, with hair and a shirt added.</li>
+    <li>Digital Reality Lab, <a href="https://huggingface.co/datasets/digitalrealitylab/HSRD-100" target="_blank" rel="noopener">HSRD-100</a>, scan HSR0040-Body-004, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Changed: cut to the face, moved to the GNM layout, light of the photo partly evened out, colour spots made stronger, the rest of the head filled with patches of the cheeks.</li>
     <li>Scott Prahl, <a href="https://omlc.org/spectra/hemoglobin/summary.html" target="_blank" rel="noopener">Optical absorption of hemoglobin</a>, OMLC, from data of W. B. Gratzer and N. Kollias.</li>
     <li>Steven L. Jacques, <a href="https://omlc.org/news/jan98/skinoptics.html" target="_blank" rel="noopener">Skin optics</a>, OMLC, 1998.</li>
     <li>Paul Kubelka and Franz Munk, 1931; Chris Wyman, Peter-Pike Sloan and Peter Shirley, <a href="https://jcgt.org/published/0002/02/01/" target="_blank" rel="noopener">Simple analytic approximations to the CIE XYZ color matching functions</a>, JCGT, 2013.</li>

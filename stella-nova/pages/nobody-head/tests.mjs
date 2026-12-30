@@ -1,7 +1,7 @@
 // NOBODY, TAKEN APART · node tests.   node stella-nova/pages/nobody-head/tests.mjs
 import fs from 'fs';
 import * as M from './models.js';
-import { readHead } from './head-gpu.js';
+import { readHead, strands } from './head-gpu.js';
 
 let fails = 0;
 const check = (name, ok, info = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!ok) fails++; };
@@ -80,6 +80,12 @@ check('7 passes: shared passes come before the view passes', M.PASSES.findIndex(
   const f = fs.readFileSync(new URL('head.bin', import.meta.url)), h = readHead(f.buffer.slice(f.byteOffset, f.byteOffset + f.length)), d = new DataView(h.verts.buffer, h.verts.byteOffset);
   let bad = 0, low = 1; for (let i = 0; i < h.nv; i++) { const n = [12, 13, 14].map(k => d.getInt8(20 * i + k) / 127), l = Math.hypot(...n); if (Math.abs(l - 1) > 0.02) bad++; low = Math.min(low, d.getUint16(20 * i + 6, true) / 65535); }
   check('9 head.bin: indices in range, unit normals, two eyes', h.index.length === h.ni && h.index.every(i => i < h.nv) && !bad && h.eyes.length === 2, `${h.nv} vertices, ${h.ni / 3} triangles, least open sky ${low.toFixed(3)}`);
+  const s = strands(h), n = s.length / 16, kinds = [0, 0, 0, 0]; let off = 0;
+  for (let i = 0; i < n; i++) {
+    const o = 16 * i; kinds[s[o + 3]]++;
+    if (![0, 1, 2].every(k => s[o + k] >= h.low[k] - 0.2 && s[o + k] <= h.low[k] + h.span[k] + 0.2) || !(s[o + 7] > 0 && s[o + 7] < 1.5)) off++;
+  }
+  check('10 hair: each strand is rooted on the head and shorter than 1.5 cm; scalp, stubble, brows and lashes are there', !off && kinds.every(k => k > 100), `${n} strands, ${kinds.join(' ')}, ${off} bad`);
 }
 { // page
   const at = f => new URL(f, import.meta.url), html = fs.readFileSync(at('index.html'), 'utf8'), js = fs.readFileSync(at('main.js'), 'utf8');
