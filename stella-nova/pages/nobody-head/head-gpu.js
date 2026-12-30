@@ -12,7 +12,7 @@
 //    createHead(device, format, { bin, skin, relief }) -> { draw(view, opts) }
 //      bin: ArrayBuffer of head.bin. skin, relief: ImageBitmap, or
 //      { data, width, height } with RGBA bytes.
-//    opts: { w, h, yaw, pitch, step 1..6, back 0|1, close 0|1,
+//    opts: { w, h, yaw, pitch, step 1..5, back 0|1, close 0|1,
 //            lite 0|1: less hair while the view changes }
 //    idle() -> a promise: the GPU finished what draw sent.
 //    draw returns true while more frames make the picture better.
@@ -81,6 +81,7 @@ fn wall(frag: vec2f) -> vec3f {
 }
 @fragment fn fsBack(@builtin(position) frag: vec4f) -> @location(0) vec4f { return vec4f(wall(frag.xy), 1.0); }
 
+const CLAY = vec3f(0.62, 0.62, 0.58);
 fn hash3(c: vec3f) -> vec3f {
   var v = vec3u(vec3i(c) + 1000) * 1664525u + 1013904223u;
   v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
@@ -141,8 +142,7 @@ fn onto(l: Lamp, k: i32, spin: f32) -> vec3f {     // a direction to a point of 
 fn onIris(d: vec3f, e: Eye) -> vec2f {             // in the plane across the gaze
   let g = normalize(e.iris.xyz - e.ball.xyz); let x = normalize(cross(vec3f(0.0, 1.0, 0.0), g)); return vec2f(dot(d, x), dot(d, cross(g, x)));
 }
-fn eye(p: vec3f, e: Eye, W: vec3f, n: vec3f, colour: bool) -> vec3f {
-  if (!colour) { return vec3f(0.40, 0.385, 0.36); }
+fn eye(p: vec3f, e: Eye, W: vec3f, n: vec3f) -> vec3f {
   let g = normalize(e.iris.xyz - e.ball.xyz); let bent = refract(-W, n, 0.75); let white = onIris(p - e.iris.xyz, e) / e.iris.w; let q = white + onIris(bent, e) / max(-dot(bent, g), 0.3) * 0.16 / e.iris.w;
   let d = length(q); let o = length(white); let a = atan2(q.y, q.x);
   let fibre = 0.55 + 0.9 * bumps(vec3f(a * 14.0, d * 3.0, 4.0)) * (0.5 + bumps(vec3f(a * 37.0, d * 5.0, 9.0)));
@@ -175,29 +175,30 @@ fn room(n: vec3f) -> vec3f {                       // the dim studio round him
   var N = normalize(v.n); let G = N; let S = normalize(v.soft.xyz);
   let W = normalize(u.aim.xyz + u.toward.xyz * DIST - v.p);
   let spin = grain(v.at.xy) * 6.2831853;
-  var base = vec3f(0.40, 0.385, 0.36); var rough = 0.42; var cavity = 1.0; var oil = 0.5; var wide = N; var sky = v.sky; var hairy = 0.0;
+  var base = CLAY; var rough = 0.42; var cavity = 1.0; var oil = 0.5; var wide = N; var sky = v.sky; var hairy = 0.0;
   if (isEye) {
     var ball = u.eyes[1]; if (v.p.x > 0.0) { ball = u.eyes[0]; }
     // the cornea stands out of the ball
     let g = normalize(ball.iris.xyz - ball.ball.xyz); let q = v.p - ball.iris.xyz; let flat_ = q - g * dot(q, g); let r = length(flat_) / ball.iris.w; N = normalize(v.p - ball.ball.xyz);
     N = normalize(N + flat_ * 0.42 * (1.0 - smoothstep(0.85, 1.25, r))); wide = normalize(v.p - ball.ball.xyz);
-    base = eye(v.p, ball, W, N, step >= 2); rough = 0.06;
+    base = eye(v.p, ball, W, N); rough = 0.06;
+    if (step == 2) { let q = length(onIris(v.p - ball.iris.xyz, ball)) / ball.iris.w; base = CLAY * mix(0.02, mix(0.30, 0.95, smoothstep(0.92, 1.06, q)), smoothstep(0.38, 0.46, q)); }
   } else {
     let a = cross(py, N); let b = cross(N, px); let T = a * tx.x + b * ty.x; let Q = -(a * tx.y + b * ty.y);
     let k = inverseSqrt(max(max(dot(T, T), dot(Q, Q)), 1e-20));
     N = normalize(T * k * bump.x + Q * k * bump.y + N * max(bump.z, 0.2)); wide = N;
-    if (step >= 2) { base = pow(texel, vec3f(1.08)) * vec3f(0.74, 0.635, 0.63); }
-    if (v.uv.x > 0.846 && v.uv.y < 0.104) { base = vec3f(0.05, 0.012, 0.010); oil = 0.0; }   // inside the mouth
-    let ear = smoothstep(6.6, 7.4, abs(v.p.x)) * smoothstep(1.2, 0.4, v.p.y) * smoothstep(-7.5, -6.5, v.p.y) * f32(step >= 2);
+    if (step >= 3) { base = pow(texel, vec3f(1.08)) * vec3f(0.78, 0.60, 0.585); }
+    if (step >= 3 && v.uv.x > 0.846 && v.uv.y < 0.104) { base = vec3f(0.05, 0.012, 0.010); oil = 0.0; }   // inside the mouth
+    let ear = smoothstep(6.6, 7.4, abs(v.p.x)) * smoothstep(1.2, 0.4, v.p.y) * smoothstep(-7.5, -6.5, v.p.y) * f32(step >= 3);
     base *= mix(vec3f(1.0), vec3f(1.0, 0.80, 0.78), ear);
     // the forehead, the nose and the lips are smoother and more oily than the cheeks
     let X = abs(v.p.x);
     oil = clamp(0.30 + 0.55 * smoothstep(1.0, 4.0, v.p.y) + 0.60 * (1.0 - smoothstep(0.8, 2.2, X)) * smoothstep(1.5, 3.0, v.p.z) - 0.35 * smoothstep(-8.0, -12.0, v.p.y) + 0.5 * (bumps(v.p * 1.7) - 0.5), 0.0, 1.0);
-    if (step >= 5) {
+    {
       // dark dots of the photo are pits: relief at the full detail of the scan
       let lum = max(dot(around, grey), 0.05);
-      N = normalize(N - (T * k * hx + Q * k * hy) / lum * 0.75);
-      cavity = clamp(0.55 + 0.45 * dot(texel, grey) / lum, 0.35, 1.05);
+      N = normalize(N - (T * k * hx + Q * k * hy) / lum * select(0.75, 0.22, step == 2));
+      cavity = select(clamp(0.55 + 0.45 * dot(texel, grey) / lum, 0.35, 1.05), 1.0, step == 2);
       let near = 1.0 - smoothstep(0.25, 0.9, cell);
       if (near > 0.0) {
         let q = v.p * 17.0; let h = pore(q); let d = 0.06;
@@ -206,12 +207,15 @@ fn room(n: vec3f) -> vec3f {                       // the dim studio round him
       }
     }
     rough = mix(0.50, 0.34, oil);
-    if (step >= 6) { hairy = clamp(v.soft.w, 0.0, 1.0); sky *= 1.0 - 0.75 * hairy; base *= 1.0 - 0.65 * hairy; }   // the skin between the hairs gets little light
+    if (step >= 5) { hairy = clamp(v.soft.w, 0.0, 1.0); sky *= 1.0 - 0.75 * hairy; base *= 1.0 - 0.65 * hairy; }   // the skin between the hairs gets little light
   }
+  if (step == 2) { sky = pow(sky, 1.5); }
+  if (step == 1) { return vec4f(vec3f(0.010, 0.0105, 0.012) * (0.5 + 1.5 * max(dot(N, W), 0.0)), 1.0); }
+  if (step == 3) { return vec4f(base * 0.95, 1.0); }   // the colour alone: no lamp, no shadow
   var light = bounce(sky, base) * room(mix(N, S, 0.2)); var shine = vec3f(0.0);
   // only the ears and the nose are thin (hair in the shadow map looks thin too)
   let thin = max(0.32 * smoothstep(7.0, 7.8, abs(v.p.x)) * smoothstep(1.2, 0.4, v.p.y), 0.05 * smoothstep(2.6, 3.4, v.p.z) * smoothstep(-1.0, -2.0, v.p.y) * smoothstep(-5.6, -5.0, v.p.y));
-  let nv = max(dot(N, W), 0.02); let under = step >= 3 && !isEye;
+  let nv = max(dot(N, W), 0.02); let under = step >= 4 && !isEye;
   for (var i = 0; i < 3; i++) {
     if (i == 2 && u.back < 0.5) { continue; }
     let l = lamps[i]; let L = l.to.xyz;
@@ -226,7 +230,7 @@ fn room(n: vec3f) -> vec3f {                       // the dim studio round him
       light += l.light.rgb * wrap * mix(vec3f(s.x), vec3f(s.y), vec3f(0.20, 0.10, 0.05) * (1.0 - hairy));
       light += l.light.rgb * thin * exp(-max(s.z, 0.25) * vec3f(1.4, 4.2, 5.4)) * smoothstep(0.15, -0.6, dot(S, L));
     } else { light += l.light.rgb * max(dot(N, L), 0.0) * s.x; }
-    if (isEye && step >= 2) {
+    if (isEye && step >= 4) {
       // the wet eye mirrors the lamp as a window
       // (the large lamp has a card below it, which only the eyes show)
       var R = reflect(-W, N); if (i == 0) { R = normalize(R + u.up.xyz * 0.42); } let z = dot(R, L); let q = abs(vec2f(dot(R, l.right.xyz), dot(R, l.up.xyz)) / max(z, 0.01)) / vec2f(l.right.w, l.up.w);
@@ -243,7 +247,7 @@ fn room(n: vec3f) -> vec3f {                       // the dim studio round him
     }
   }
   if (isEye) { light *= mix(0.45, 1.15, smoothstep(0.03, 0.40, sky)); }
-  if (step >= 4 || (isEye && step >= 2)) { shine += room(reflect(-W, N)) * (0.03 + 0.5 * pow(1.0 - nv, 5.0)) * sky * sky; }
+  if (step >= 4) { shine += room(reflect(-W, N)) * (0.03 + 0.5 * pow(1.0 - nv, 5.0)) * sky * sky; }
   return vec4f(min(base * light * mix(1.0, cavity, 0.5) + shine, vec3f(12.0)), 1.0);
 }
 
@@ -257,9 +261,23 @@ fn room(n: vec3f) -> vec3f {                       // the dim studio round him
   var light = room(N) * v.sky;
   for (var i = 0; i < 3; i++) { if (i == 2 && u.back < 0.5) { continue; } light += lamps[i].light.rgb * max(dot(N, lamps[i].to.xyz), 0.0) * lit(i, v.p, G, spin).x; }
   var col = vec3f(0.0135, 0.014, 0.0155) * light * (1.0 + 2.5 * pow(1.0 - max(dot(N, W), 0.0), 3.0));
-  if (u.step < 1.5) { col = vec3f(0.30, 0.29, 0.27) * light; }
+  if (u.step < 1.5) { col = vec3f(0.006, 0.0063, 0.007); } else if (u.step < 2.5) { col = CLAY * light; } else if (u.step < 3.5) { col = vec3f(0.004); }
   return vec4f(mix(col, wall(v.at.xy), smoothstep(8.5, 12.5, abs(v.p.x) + 0.25 * d)), 1.0);
 }
+
+// The mesh: each edge of the model is a ribbon that faces the camera. The
+// shirt pushes its edges out as vsCloth does.
+struct E { @builtin(position) at: vec4f, @location(0) side: f32, @location(1) glow: f32, @location(2) wide: f32, @location(3) far: f32 };
+fn dressed(p: vec3f, m: vec3f) -> vec3f { let d = collar(p); return p + m * select(0.0, 0.22 + 0.16 * smoothstep(0.0, 0.5, d) * (1.0 - smoothstep(1.0, 1.5, d)) + 0.25 * smoothstep(1.5, 5.0, d), d > 0.0); }
+@vertex fn vsEdge(@builtin(vertex_index) i: u32, @location(0) a: vec4f, @location(1) b: vec4f, @location(2) na: vec4f, @location(3) nb: vec4f) -> E {
+  let pa = dressed(a.xyz, na.xyz); let pb = dressed(b.xyz, nb.xyz); let first = i < 2u; let p = select(pb, pa, first); let n = select(nb.xyz, na.xyz, first);
+  let W = normalize(u.aim.xyz + u.toward.xyz * DIST - p); let across = normalize(cross(pb - pa, W)); let pixel = u.right.w / min(u.res.x, u.res.y);
+  let real = mix(0.014, 0.050, a.w); let w = max(real, 1.1 * pixel); let s = f32(i & 1u) * 2.0 - 1.0;
+  var o: E; o.at = project(p + n * 0.02 + W * 0.05 + across * s * 0.5 * w); o.side = s; o.wide = min(real / w, 1.0);
+  let key = max(dot(n, normalize(-0.5 * u.right.xyz + 0.6 * u.up.xyz + 0.6 * u.toward.xyz)), 0.0);
+  o.glow = smoothstep(0.0, 0.45, dot(n, W)) * (0.10 + 0.90 * key) * mix(0.70, 1.0, a.w); o.far = smoothstep(8.5, 12.5, abs(p.x) + 0.25 * max(collar(p), 0.0)); return o;
+}
+@fragment fn edge(v: E) -> @location(0) vec4f { return vec4f(vec3f(0.95, 0.97, 1.0) * v.glow, v.wide * (1.0 - v.far) * (0.35 + 0.65 * v.glow)); }
 
 // Hair: each strand is a ribbon of two or four pieces that faces the camera or the lamp.
 struct H { @builtin(position) at: vec4f, @location(0) p: vec3f, @location(1) t: vec3f, @location(2) n: vec3f, @location(3) @interpolate(flat) id: vec4f, @location(4) q: vec2f, @location(5) @interpolate(flat) open: vec4f };
@@ -387,19 +405,57 @@ export function strands(mesh) {
   return out;
 }
 
+// The edges of the model, 16 floats each: end + bold, end, two normals. GNM is
+// made of quads and the file has triangles: two triangles in sequence that share
+// an edge were one quad, and the shared edge is not an edge of the model.
+// Each second line is bold: a line keeps its kind through a point with four
+// edges, and the two opposite sides of a quad are of different kinds.
+export function edges(mesh) {
+  const v = new DataView(mesh.verts.buffer, mesh.verts.byteOffset), ix = mesh.index, all = new Map(), at = new Map(), across = new Map();
+  const xyz = i => [0, 1, 2].map(k => v.getUint16(20 * i + 2 * k, true)), point = i => xyz(i).map((x, k) => mesh.low[k] + mesh.span[k] * x / 65535), normal = i => [0, 1, 2].map(k => v.getInt8(20 * i + 12 + k) / 127);
+  const place = i => { const [x, y, z] = xyz(i); return x + 65536 * (y + 65536 * z); }, key = (a, b) => { const x = place(a), y = place(b); return x < y ? x + '_' + y : y + '_' + x; };
+  const push = (map, k, x) => map.has(k) ? map.get(k).push(x) : map.set(k, [x]), sides = t => [0, 1, 2].map(k => [ix[t + k], ix[t + (k + 1) % 3]]);
+  for (let t = 0; t < ix.length;) {
+    const one = sides(t), two = t + 3 < ix.length ? sides(t + 3) : [], other = new Set(two.map(e => key(...e))), cut = one.findIndex(e => other.has(key(...e)));
+    const loop = cut < 0 ? one : [...one, ...two].filter(e => key(...e) !== key(...one[cut])), ks = loop.map(e => key(...e));
+    loop.forEach((e, i) => { if (!all.has(ks[i])) { all.set(ks[i], e); for (const x of e) push(at, place(x), ks[i]); } });
+    if (cut >= 0) for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) if (!loop[i].some(x => loop[j].some(y => place(x) === place(y)))) { push(across, ks[i], ks[j]); push(across, ks[j], ks[i]); }
+    // at a point, the two sides of one quad are not one line
+    if (cut >= 0) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (i !== j && loop[i].some(x => loop[j].some(y => place(x) === place(y)))) push(across, 'corner' + ks[i], ks[j]);
+    t += cut < 0 ? 3 : 6;
+  }
+  const bold = new Map();
+  for (const start of all.keys()) {
+    if (bold.has(start)) continue;
+    bold.set(start, 1); const queue = [start];
+    for (let i = 0; i < queue.length; i++) {
+      const k = queue[i], me = bold.get(k), beside = new Set(across.get('corner' + k)), give = (x, b) => { if (!bold.has(x)) { bold.set(x, b); queue.push(x); } };
+      for (const p of all.get(k)) { const here = at.get(place(p)); if (here.length === 4) for (const x of here) if (x !== k && !beside.has(x)) give(x, me); }
+      for (const x of across.get(k) || []) give(x, 1 - me);
+    }
+  }
+  const out = new Float32Array(16 * all.size); let o = 0;
+  for (const [k, [a, b]] of all) { out.set([...point(a), bold.get(k), ...point(b), 0, ...normal(a), 0, ...normal(b), 0], o); o += 16; }
+  return out;
+}
+
 const STILL = 33;                                  // frames of a finished picture; the first, with less hair, is not in the mean
 // Lamps, fixed to the camera: direction, half size (tangent), colour x power.
 const LAMPS = [
-  { to: [-0.80, 0.56, 0.36], size: [0.45, 0.45], light: [1.62, 1.50, 1.38] },     // large soft lamp, left, high
+  { to: [-0.62, 0.52, 0.62], size: [0.50, 0.50], light: [1.75, 1.63, 1.50] },     // large soft lamp, left, high
   { to: [0.95, 0.34, -0.20], size: [0.16, 0.50], light: [1.65, 1.68, 1.75] },     // tall strip, right, a little behind
   { to: [0.55, 0.28, -0.85], size: [0.22, 0.22], light: [3.6, 3.3, 3.0] },        // the lamp behind him
 ];
+
+// The white surface has one near lamp from the left and a weak fill.
+const PLAIN = [{ to: [-0.60, 0.62, 0.50], size: [0.30, 0.30], light: [1.45, 1.45, 1.38] }, { to: [0.80, 0.25, 0.30], size: [0.6, 0.6], light: [0.16, 0.16, 0.17] }, LAMPS[2]];
 
 export async function createHead(device, format, { bin, skin, relief }) {
   device.pushErrorScope('validation');
   const mesh = readHead(bin), HDR = 'rgba16float';
   const make = (data, usage) => { const b = device.createBuffer({ size: Math.ceil(data.byteLength / 4) * 4, usage: usage | GPUBufferUsage.COPY_DST, mappedAtCreation: true }); new Uint8Array(b.getMappedRange()).set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)); b.unmap(); return b; };
   const verts = make(mesh.verts, GPUBufferUsage.VERTEX), index = make(mesh.index, GPUBufferUsage.INDEX), comb_ = strands(mesh), hair = make(comb_, GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE), nHair = comb_.length / 16, someHair = copies => mesh.nh + copies * (nHair - mesh.nh) / (THICK - 1);
+  const edge_ = edges(mesh), wires = make(edge_, GPUBufferUsage.VERTEX), nEdge = edge_.length / 16;
   const seen = device.createBuffer({ size: 4 * nHair, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE });
   const cut = HEAD_WGSL.indexOf('// The picture:'), pick = f => HEAD_WGSL.slice(HEAD_WGSL.indexOf(f), HEAD_WGSL.indexOf('\n}\n', HEAD_WGSL.indexOf(f)) + 3);
   const module = device.createShaderModule({ code: HEAD_WGSL.slice(0, cut) }), post = device.createShaderModule({ code: pick('@vertex fn vsBack') + pick('fn hash3') + HEAD_WGSL.slice(cut) });
@@ -417,7 +473,7 @@ export async function createHead(device, format, { bin, skin, relief }) {
   const draw = (vertex, entryPoint, primitive = { cullMode: 'back' }, depthStencil = solid, extra = {}) => device.createRenderPipelineAsync({ layout, vertex, fragment: { module, entryPoint, targets: [{ format: HDR }] }, depthStencil, multisample: { count: 4, ...extra }, primitive });
   const full = (entryPoint, target) => device.createRenderPipelineAsync({ layout: layoutOf(picture), vertex: { module: post, entryPoint: 'vsBack' }, fragment: { module: post, entryPoint, targets: [target] } });
   const depth32 = { format: 'depth32float', depthCompare: 'less', depthWriteEnabled: true }, mean = { srcFactor: 'constant', dstFactor: 'one-minus-constant' }, strip = { topology: 'triangle-strip' };
-  const [body, shirt, wall, hairPipe, lampPipe, hairLamp, keep, film, combPipe] = await Promise.all([
+  const [body, shirt, wall, hairPipe, lampPipe, hairLamp, keep, film, combPipe, edgePipe] = await Promise.all([
     draw({ module, entryPoint: 'vs', buffers }, 'shade'), draw({ module, entryPoint: 'vsCloth', buffers }, 'cloth'),
     draw({ module, entryPoint: 'vsBack' }, 'fsBack', {}, { format: 'depth24plus', depthCompare: 'always', depthWriteEnabled: false }),
     draw({ module, entryPoint: 'vsHair', buffers: litIn }, 'strand', strip, solid, { alphaToCoverageEnabled: true }),
@@ -425,6 +481,7 @@ export async function createHead(device, format, { bin, skin, relief }) {
     device.createRenderPipelineAsync({ layout: lampPL, vertex: { module, entryPoint: 'vsHairLamp', buffers: strandsIn }, fragment: { module, entryPoint: 'fsHairLamp', targets: [] }, depthStencil: depth32, primitive: strip }),
     full('keep', { format: HDR, blend: { color: mean, alpha: mean } }), full('film', { format }),
     device.createComputePipelineAsync({ layout: layoutOf(scene, combLayout), compute: { module, entryPoint: 'comb' } }),
+    draw({ module, entryPoint: 'vsEdge', buffers: strandsIn }, 'edge', strip, { ...solid, depthWriteEnabled: false }, { alphaToCoverageEnabled: true }),
   ]);
   const uniform = size => device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const ubo = uniform(192), lampBuf = uniform(192), lampOne = LAMPS.map(() => uniform(64));
@@ -456,11 +513,11 @@ export async function createHead(device, format, { bin, skin, relief }) {
       if (frame < STILL) {
         const cp = Math.cos(o.pitch), sp = Math.sin(o.pitch), cy = Math.cos(o.yaw), sy = Math.sin(o.yaw);
         const turn = ([x, y, z]) => { const b = cp * y - sp * z, c = sp * y + cp * z; return [cy * x + sy * c, b, -sy * x + cy * c]; };
-        const aim = o.close ? turn([1.9, -2.2, 3]).map((x, i) => x + [0, 0, -3][i]) : [0, -3.7, -5.5];
+        const aim = o.close ? turn([1.9, -2.2, 3]).map((x, i) => x + [0, 0, -3][i]) : [0, -3.4, -5.5];
         // while the view changes: less and wider hair, of fewer pieces
         const copies = frame ? THICK - 1 : o.lite ? 0 : 2, wide = [3.5, 0, 2][copies] || 1, pieces = frame ? 4 : 2, count = someHair(copies);
-        const f = new Float32Array(48), hairOn = o.step >= 6;
-        f.set([w, h, o.step, o.back ? 1 : 0, ...turn([1, 0, 0]), o.close ? 8.4 : 29.5, ...turn([0, 1, 0]), o.close ? 1 : 0, ...turn([0, 0, 1]), 0, ...aim, 0, ...mesh.low, pieces, ...mesh.span, 0]);
+        const f = new Float32Array(48), hairOn = o.step >= 5, lamps = o.step === 2 ? PLAIN : LAMPS;
+        f.set([w, h, o.step, o.back ? 1 : 0, ...turn([1, 0, 0]), o.close ? 8.4 : 28.5, ...turn([0, 1, 0]), o.close ? 1 : 0, ...turn([0, 0, 1]), 0, ...aim, 0, ...mesh.low, pieces, ...mesh.span, 0]);
         // he looks at the camera as far as eyes turn
         const cam = turn([0, 0, 95]).map((x, i) => x + aim[i]);
         mesh.eyes.forEach((e, i) => {
@@ -472,7 +529,7 @@ export async function createHead(device, format, { bin, skin, relief }) {
         device.queue.writeBuffer(ubo, 0, f);
         // The lamps stay with the camera, so the shadow maps are drawn for each view.
         const all = new Float32Array(48);
-        LAMPS.forEach((l, i) => {
+        lamps.forEach((l, i) => {
           const to = unit(turn(l.to)), right = unit(cross([0, 1, 0], to)), up = cross(to, right), a = new Float32Array([...right, l.size[0], ...up, l.size[1], ...to, 0, ...l.light, 0]);
           all.set(a, 16 * i); device.queue.writeBuffer(lampOne[i], 0, a);
         });
@@ -486,7 +543,8 @@ export async function createHead(device, format, { bin, skin, relief }) {
         }
         if (shade && hairOn) { const c = enc.beginComputePass(); c.setPipeline(combPipe); c.setBindGroup(0, bind); c.setBindGroup(1, bindComb); c.dispatchWorkgroups(Math.ceil(count / 64)); c.end(); }
         const p = enc.beginRenderPass({ colorAttachments: [{ view: t.colour, resolveTarget: t.now, loadOp: 'clear', storeOp: 'discard' }], depthStencilAttachment: { view: t.depth, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' } });
-        p.setBindGroup(0, bind); p.setPipeline(wall); p.draw(3); p.setPipeline(shirt); mount(p); p.setPipeline(body); mount(p); if (hairOn) comb(p, hairPipe); p.end();
+        p.setBindGroup(0, bind); p.setPipeline(wall); p.draw(3); p.setPipeline(shirt); mount(p); p.setPipeline(body); mount(p); if (hairOn) comb(p, hairPipe);
+        if (o.step === 1) { p.setPipeline(edgePipe); p.setVertexBuffer(0, wires); p.draw(4, nEdge); } p.end();
         const q = enc.beginRenderPass({ colorAttachments: [{ view: t.sum, loadOp: frame > 1 ? 'load' : 'clear', storeOp: 'store' }] });
         q.setPipeline(keep); q.setBindGroup(0, t.bindNow); q.setBlendConstant(Array(4).fill(1 / Math.max(1, frame))); q.draw(3); q.end();
         frame++;

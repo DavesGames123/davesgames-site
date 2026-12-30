@@ -1,7 +1,7 @@
 // NOBODY, TAKEN APART · node tests.   node stella-nova/pages/nobody-head/tests.mjs
 import fs from 'fs';
 import * as M from './models.js';
-import { readHead, strands } from './head-gpu.js';
+import { edges, readHead, strands } from './head-gpu.js';
 
 let fails = 0;
 const check = (name, ok, info = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!ok) fails++; };
@@ -91,7 +91,7 @@ check('7 passes: shared passes come before the view passes', M.PASSES.findIndex(
   const at = f => new URL(f, import.meta.url), html = fs.readFileSync(at('index.html'), 'utf8'), js = fs.readFileSync(at('main.js'), 'utf8');
   const ids = [...js.matchAll(/\$\('([\w-]+)'\)/g)].map(m => m[1]), missing = ids.filter(i => !html.includes(`id="${i}"`));
   check('8a every id in main.js is in index.html', !missing.length, `${new Set(ids).size} ids ${missing.join(' ')}`);
-  check('8b files exist; layers.jpg is at most 200 KB', ['layers.jpg', 'head.bin', 'skin.webp', 'relief.webp', 'LICENSE', 'style.css', 'main.js'].every(f => fs.existsSync(at(f))) && fs.statSync(at('layers.jpg')).size <= 200 * 1024, fs.statSync(at('layers.jpg')).size + ' B');
+  check('8b files exist; layers.jpg is at most 200 KB', ['layers.jpg', 'ours.jpg', 'head.bin', 'skin.webp', 'relief.webp', 'LICENSE', 'style.css', 'main.js'].every(f => fs.existsSync(at(f))) && fs.statSync(at('layers.jpg')).size <= 200 * 1024, fs.statSync(at('layers.jpg')).size + ' B');
 }
 { // the pace of Plate 1: the code of main.js with a slow GPU that is not real
   const js = fs.readFileSync(new URL('main.js', import.meta.url), 'utf8'), code = js.slice(js.indexOf('const head = {'), js.indexOf('function noGPU(why) {')), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -103,6 +103,11 @@ check('7 passes: shared passes come before the view passes', M.PASSES.findIndex(
   for (let i = 0; i < 40; i++) { head.yaw = i; headDraw(); await wait(16); }
   const slow = head.slow, small = canvas.width; await wait(700); const done = n; await wait(200);
   check('11 pace: nothing off screen, one frame at a time, smaller when slow, full size and quiet at rest', !hidden && !overlap && slow === 3 && small < 600 && canvas.width === 1100 && n === done && frame === 5, `level ${slow}, ${small} then ${canvas.width} pixels wide, ${overlap} overlaps`);
+}
+{ // the mesh of stage 1: edges of the model, no diagonals of its quads
+  const m = readHead(fs.readFileSync(new URL('head.bin', import.meta.url)).buffer.slice(0)), e = edges(m), n = e.length / 16, bold = Array.from({ length: n }, (_, i) => e[16 * i + 3]).filter(Boolean).length;
+  let longest = 0; for (let i = 0; i < n; i++) longest = Math.max(longest, Math.hypot(e[16 * i] - e[16 * i + 4], e[16 * i + 1] - e[16 * i + 5], e[16 * i + 2] - e[16 * i + 6]));
+  check('12 mesh: about two edges for each quad, about half of them bold, no edge longer than 3 cm', Math.abs(n / (m.ni / 6) - 2) < 0.15 && bold / n > 0.35 && bold / n < 0.65 && longest < 3, `${n} edges, ${bold} bold, longest ${longest.toFixed(2)} cm`);
 }
 console.log(fails ? fails + ' FAILED' : 'all passed');
 process.exit(fails ? 1 : 0);

@@ -34,37 +34,37 @@
 </section>
 
 <section id="layers">
-  <h2><span class="pl">Plate 1</span> One head, six layers</h2>
-  <p><i>What it is.</i> A head made with Google's GNM head model. Add one layer at a time. Drag to turn it.</p>
+  <h2><span class="pl">Plate 1</span> One head, five stages</h2>
+  <p><i>What it is.</i> A head made with Google's GNM head model. Go through the five stages that the author shows for his own head. Drag to turn it.</p>
   <figure class="plate">
     <div class="head-wrap">
       <canvas id="head" tabindex="0" role="img" aria-label="The head of a bald man. Drag or use the arrow keys to turn it."></canvas>
       <div id="nogpu" class="nogpu" hidden><p><b>This figure needs WebGPU, and this browser did not give the page a graphics device.</b></p><p id="nogpuWhy"></p><p>The <a href="#authors">author's own picture of the five stages</a> is below. Plates 2 to 7 work without WebGPU.</p></div>
     </div>
     <div class="controls" id="headControls">
-      <fieldset class="seg"><legend>Layers on</legend>
-        <label><input type="radio" name="step" value="1"><span>1 shape</span></label>
-        <label><input type="radio" name="step" value="2"><span>2 skin colour</span></label>
-        <label><input type="radio" name="step" value="3"><span>3 under the surface</span></label>
-        <label><input type="radio" name="step" value="4"><span>4 highlight</span></label>
-        <label><input type="radio" name="step" value="5"><span>5 pores</span></label>
-        <label><input type="radio" name="step" value="6" checked><span>6 hair</span></label>
+      <fieldset class="seg"><legend>Stage</legend>
+        <label><input type="radio" name="step" value="1"><span>1 mesh</span></label>
+        <label><input type="radio" name="step" value="2"><span>2 surface</span></label>
+        <label><input type="radio" name="step" value="3"><span>3 skin colour</span></label>
+        <label><input type="radio" name="step" value="4"><span>4 studio light</span></label>
+        <label><input type="radio" name="step" value="5" checked><span>5 hair</span></label>
       </fieldset>
-      <label class="sl">Turn the head <input type="range" id="yaw" min="-2.2" max="2.2" step="0.01" value="0.36"></label>
+      <label class="sl">Turn the head <input type="range" id="yaw" min="-2.2" max="2.2" step="0.01" value="0.30"></label>
       <label class="ck"><input type="checkbox" id="close"> Close up</label>
       <label class="ck"><input type="checkbox" id="back"> Lamp behind him</label>
     </div>
     <p class="say" id="stepSay" aria-live="polite"></p>
-    <figcaption id="headCap">The shape is <a href="https://github.com/google/GNM" target="_blank" rel="noopener">GNM</a>, the open head model of Google, with a random mix of its shape controls, so he is nobody too. The skin is a real <a href="https://huggingface.co/datasets/digitalrealitylab/HSRD-100" target="_blank" rel="noopener">photo scan</a> of one person. The head is also baked and then drawn live: the shape, how much open sky each point sees a softened copy of its surface direction and the root of each hair were computed once. Each view draws the shadows, the light and about 400,000 strands of hair. Hold still and the picture gets finer: 32 frames are averaged. The scan covers only the face, so the skin of the scalp, ears and neck is filled with patches of his cheeks. Step 3 is a stand-in: red light reads the softened surface and wraps further round the shadow edge.</figcaption>
+    <figcaption id="headCap">The shape is <a href="https://github.com/google/GNM" target="_blank" rel="noopener">GNM</a>, the open head model of Google, with a random mix of its shape controls, so he is nobody too. The skin is a real <a href="https://huggingface.co/datasets/digitalrealitylab/HSRD-100" target="_blank" rel="noopener">photo scan</a> of one person. The head is also baked and then drawn live: the shape, how much open sky each point sees a softened copy of its surface direction and the root of each hair were computed once. Each view draws the shadows, the light and about 400,000 strands of hair. Hold still and the picture gets finer: 32 frames are averaged. The scan covers only the face, so the skin of the scalp, ears and neck is filled with patches of his cheeks. The light under the skin (stages 4 and 5) is a stand-in: red light reads the softened surface and wraps further round the shadow edge.</figcaption>
   </figure>
-  <p><i>Why it works.</i> Each layer answers one thing that the eye looks for. Without colour variation a face reads as plaster. Without light that spreads under the surface it reads as painted stone. Without small relief the highlight is one smooth patch, like plastic.</p>
+  <p><i>Why it works.</i> Each stage answers one thing that the eye looks for. Without colour variation a face reads as plaster. Without light that spreads under the surface it reads as painted stone. Without small relief the highlight is one smooth patch, like plastic.</p>
   <p><i>What the author does instead.</i> A coarse control mesh is subdivided three times, a distance field shapes it at build time, and the screen pass shades the mesh. Light under the skin is a sum of blurs: the narrow part inside the pixel, the wide part (0.5 to 4 mm) on an unwrapped map of the head (from the code).</p>
   <p><i>Cost.</i> In his renderer the wide blur takes 8 compute passes, about 16 million texture reads each time it runs, and the textures of light and blur take about 40 MB (both estimated in our reading of the code, not timed).</p>
 </section>
 
 <figure class="wide" id="authors">
+  <img src="ours.jpg" width="1600" height="464" loading="lazy" alt="Our five stages: the mesh of the GNM head, a white surface, skin colour without light, skin in studio light, and the finished man with cropped hair.">
   <img src="layers.jpg" width="1600" height="464" loading="lazy" alt="Five stages of the author's head: a grid of points, a white surface, skin without light, skin in studio light, and the finished man with hair and wet eyes.">
-  <figcaption>The stages of the author's head, for comparison: <code>docs/layers.jpg</code> from <a href="https://github.com/EddizEge/nobody" target="_blank" rel="noopener">Nobody</a>, © 2026 Ediz Ege Mercan, <a href="LICENSE">MIT licence</a>, unchanged.</figcaption>
+  <figcaption>Above: the five stages of Plate 1. Below: the same stages of the author's head, <code>docs/layers.jpg</code> from <a href="https://github.com/EddizEge/nobody" target="_blank" rel="noopener">Nobody</a>, © 2026 Ediz Ege Mercan, <a href="LICENSE">MIT licence</a>, unchanged.</figcaption>
 </figure>
 
 <section id="skin">
